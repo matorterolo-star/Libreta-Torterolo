@@ -1366,8 +1366,8 @@
       }
       return '<div class="searchbox"><label class="sr" for="q">Caravana, nombre o ID electrónico (últimos 8 números)</label>' +
         '<svg class="mag" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>' +
-        '<input id="q" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Caravana, nombre o ID" ' + tecladoAttr() + ' value="' + esc(state.q) + '">' +
-        '<button type="button" class="kbtog" id="kbtog" aria-label="Cambiar teclado">' + (tecladoNum() ? 'ABC' : '123') + '</button></div>' + catsHTML() +
+        '<input id="q" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Caravana, nombre o ID" style="padding-right:72px" ' + tecladoAttr() + ' value="' + esc(state.q) + '">' +
+        '<button type="button" class="kbtog" id="kbtog" aria-label="Cambiar teclado" style="position:absolute;right:12px;top:50%;transform:translateY(-62%);min-width:52px;height:38px;padding:0 10px;border:0;border-radius:10px;background:var(--bg);color:var(--muted);font:700 14px var(--sans);letter-spacing:.04em;margin:0">' + (tecladoNum() ? 'ABC' : '123') + '</button></div>' + catsHTML() +
         '<div class="filters" role="group" aria-label="Filtrar por estado">' + fl.map(function (f) {
           return '<button class="fchip ' + f[0] + '" data-f="' + f[0] + '" aria-pressed="' + (state.filtro === f[0]) + '">' + f[1] + ' <b>' + f[2] + '</b></button>';
         }).join('') + '</div><div id="results"></div>';
