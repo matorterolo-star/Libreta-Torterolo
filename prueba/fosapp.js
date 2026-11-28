@@ -151,9 +151,10 @@
         var x = porF[c[0]] || (porF[c[0]] = { v: 0, l: 0, d: 0, nd: 0 }); x.v++; x.l += c[1];
         if (lp) { x.d += diffDays(c[0], lp[0]); x.nd++; }
       });
-      // controles guardados en la ficha: lactancia actual y anterior (como con SysCaw)
+      // controles guardados: toda la historia (para las curvas de Siempre abajo); de la lactancia actual y la anterior, completos;
+      // de las más viejas, solo fecha y litros, para que el tambo guardado pese poco
       var desde = n > 1 ? g.pa[n - 2][0] : n ? g.pa[0][0] : null;
-      g.ct = desde ? g.ctAll.filter(function (c) { return c[0] >= desde; }) : [];
+      g.ct = desde ? g.ctAll.map(function (c) { return c[0] >= desde ? c : [c[0], c[1]]; }) : [];
     });
     var ctrls = Object.keys(porF).sort().filter(function (f) { return porF[f].v >= 5; }).map(function (f) { var x = porF[f]; return [f, 0, x.v, Math.round(x.l), x.nd ? Math.round(x.d / x.nd) : null, null]; });
 

@@ -3721,7 +3721,8 @@
     function prodHistHTML(a, h) {
       var lastP = h.pa.length ? h.pa[h.pa.length - 1][0] : '0000';
       var cur = h.ct.filter(function (c) { return c[0] >= lastP; });
-      var prev = h.ct.filter(function (c) { return c[0] < lastP; });
+      var antP = h.pa.length > 1 ? h.pa[h.pa.length - 2][0] : '0000';
+      var prev = h.ct.filter(function (c) { return c[0] < lastP && c[0] >= antP; });
       var d1 = function (v) { return v == null ? '–' : Number(v).toLocaleString('es-UY', { minimumFractionDigits: 1, maximumFractionDigits: 2 }); };
       var rows = function (l) {
         return l.slice().reverse().map(function (c) {
