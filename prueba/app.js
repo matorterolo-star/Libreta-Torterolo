@@ -1300,6 +1300,21 @@
     var GL = { todas: 'Todas', vaca: 'En ordeñe', seca: 'Secas', vaquillona: 'Vaquillonas', ternera: 'Terneras' };
     function grupo(a) { return a.cat || 'vaca'; }
     function grupos() { var g = {}; DB.animales.forEach(function (a) { g[grupo(a)] = (g[grupo(a)] || 0) + 1; }); return g; }
+    // teclado del buscador: numérico si todas las caravanas del tambo son solo números; si alguna tiene letras (p. ej. TZ0079), el de letras. El botón ABC/123 lo cambia a mano.
+    function caravanasConLetras() {
+      if (DB._kbF === DB.animales) return DB._kbL;
+      DB._kbF = DB.animales; DB._kbL = DB.animales.some(function (a) { return /[^0-9\s.\-\/]/.test(String(a.rp || '')); });
+      return DB._kbL;
+    }
+    function tecladoNum() { return state.kbForzado ? state.kbForzado === 'num' : !caravanasConLetras(); }
+    function tecladoAttr() { return tecladoNum() ? 'inputmode="numeric" pattern="[0-9]*"' : 'inputmode="text"'; }
+    function cambiarTeclado() {
+      state.kbForzado = tecladoNum() ? 'txt' : 'num';
+      var q = $('#q'), b = $('#kbtog'); if (!q) return;
+      if (tecladoNum()) { q.setAttribute('inputmode', 'numeric'); q.setAttribute('pattern', '[0-9]*'); } else { q.setAttribute('inputmode', 'text'); q.removeAttribute('pattern'); }
+      if (b) b.textContent = tecladoNum() ? 'ABC' : '123';
+      q.blur(); setTimeout(function () { q.focus(); }, 30); // el teclado se cambia al volver a enfocar
+    }
     function lista() {
       var g = grupos(), orden = ['vaca', 'seca', 'vaquillona', 'ternera'].filter(function (k) { return g[k]; });
       if (state.cat === 'todas') return DB.animales;
@@ -1351,7 +1366,8 @@
       }
       return '<div class="searchbox"><label class="sr" for="q">Caravana, nombre o ID electrónico (últimos 8 números)</label>' +
         '<svg class="mag" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>' +
-        '<input id="q" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Caravana, nombre o ID" value="' + esc(state.q) + '"></div>' + catsHTML() +
+        '<input id="q" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Caravana, nombre o ID" ' + tecladoAttr() + ' value="' + esc(state.q) + '">' +
+        '<button type="button" class="kbtog" id="kbtog" aria-label="Cambiar teclado">' + (tecladoNum() ? 'ABC' : '123') + '</button></div>' + catsHTML() +
         '<div class="filters" role="group" aria-label="Filtrar por estado">' + fl.map(function (f) {
           return '<button class="fchip ' + f[0] + '" data-f="' + f[0] + '" aria-pressed="' + (state.filtro === f[0]) + '">' + f[1] + ' <b>' + f[2] + '</b></button>';
         }).join('') + '</div><div id="results"></div>';
@@ -7287,6 +7303,7 @@
 
     /* ----- eventos ----- */
     document.addEventListener('click', function (e) {
+      if (e.target.closest && e.target.closest('#kbtog')) { e.preventDefault(); cambiarTeclado(); return; }
       var tb = e.target.closest('[data-tambo]');
       if (tb) { elegirTambo(tb.dataset.tambo); return; }
       if ((tb = e.target.closest('[data-tdel]'))) { quitarTambo(tb.dataset.tdel); return; }
