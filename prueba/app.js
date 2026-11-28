@@ -3292,11 +3292,11 @@
       'Evolución': ['', '<path d="M4 4v20h20M7.5 19l5-5.5 4 3 6.5-8M19.5 8.5H23V12"/>'],
       'Control': ['', '<path d="M4 4v20h20"/><circle cx="9" cy="17" r="1.6"/><circle cx="13" cy="11" r="1.6"/><circle cx="17" cy="13" r="1.6"/><circle cx="21" cy="17" r="1.6"/><circle cx="12" cy="18" r="1.6"/>'],
       'Mastitis': ['', '<path d="M14 3.5s-7.5 8.6-7.5 14a7.5 7.5 0 0 0 15 0c0-5.4-7.5-14-7.5-14z"/><path d="M14 13v8M10 17h8"/>'],
-      'No defienden la plata': ['', '<circle cx="14" cy="14" r="9.5"/><path d="M17 10.8c-.5-1-1.6-1.6-3-1.6-1.7 0-3 .9-3 2.2 0 2.9 6 1.5 6 4.6 0 1.3-1.3 2.2-3 2.2-1.4 0-2.6-.6-3.1-1.7M14 7.2v13.6M4.5 4.5l19 19"/>'],
+      'Siempre abajo': ['', '<circle cx="14" cy="14" r="9.5"/><path d="M17 10.8c-.5-1-1.6-1.6-3-1.6-1.7 0-3 .9-3 2.2 0 2.9 6 1.5 6 4.6 0 1.3-1.3 2.2-3 2.2-1.4 0-2.6-.6-3.1-1.7M14 7.2v13.6M4.5 4.5l19 19"/>'],
       'Las vacas': ['', '<path d="M6 10h16l-2 14H8zM6 10c0-3 3.5-5 8-5s8 2 8 5M14 13.5s-2.5 3-2.5 4.6a2.5 2.5 0 0 0 5 0c0-1.6-2.5-4.6-2.5-4.6z"/>'] };
     var MS_DESC = { 'Lo que pasó': 'Partos, ordeñe y secas, salidas', 'Reproducción': 'Ciclos de 21 días, tactos y celos', 'Lo que viene': 'Partos, rodeo y guachera', 'El rodeo': 'Vacas por año, índice, condición',
       'Para hacer': 'Tactar, secar y partos', 'Listas para llevar': 'Listados y planillas en Excel', 'Gestión': 'Venta e inseminadores', 'Sanidad': 'Plan sanitario del tambo',
-      'Control': 'Último control, curva y vacas por debajo', 'Evolución': 'Últimos 12 meses y curva de lactancia', 'Las vacas': 'Por lactancia, por lote, las que más bajaron', 'Mastitis': 'Casos, metas y días en leche', 'No defienden la plata': 'Bajas en la mayoría de sus lactancias' };
+      'Control': 'Último control, curva y vacas por debajo', 'Evolución': 'Últimos 12 meses y curva de lactancia', 'Las vacas': 'Por lactancia, por lote, las que más bajaron', 'Mastitis': 'Casos, metas y días en leche', 'Siempre abajo': 'Bajas en la mayoría de sus lactancias' };
     // G: [título, html, crudo] (crudo = el html ya trae su propio título)
     function mosaicoHTML(tab, G) {
       G = G.filter(function (g) { return g[1]; }); state.msec = state.msec || {};
@@ -3863,7 +3863,7 @@
       var R = rinde(), L = rindLista(), c = R.corte;
       var per = esVet() ? '<div class="secrng"><div class="secrv"><span>Baja: menos de</span><b id="rindv">' + c + '%</b><span>de su grupo</span></div><input type="range" id="rindr" min="60" max="90" step="5" value="' + c + '" aria-label="Corte para lactancia baja"><div class="secrt2"><span>60</span><span>70</span><span>80</span><span>90</span></div></div>' : '';
       var fila = function (x) { return rowHTML(x.a, { right: '<span class="rdots">' + x.D.map(function (r) { return rindDot(r, false); }).join('') + '</span>' }); };
-      return RIND_CSS + '<section class="card fijo"><h2>No defienden la plata · ' + nf(L.length) + (L.length === 1 ? ' vaca' : ' vacas') + '</h2>' +
+      return RIND_CSS + '<section class="card fijo"><h2>Siempre abajo · ' + nf(L.length) + (L.length === 1 ? ' vaca' : ' vacas') + '</h2>' +
         '<p class="cap" style="margin:0 0 8px">Vacas con la mayoría de sus lactancias por debajo del ' + c + '% de la vaca del medio de su grupo (las lactancias cerradas del tambo con su mismo número), ' + (R.sol ? 'en kg de sólidos' : 'en litros') + ' por día de lactancia, hasta 305 días: una lactancia más corta porque la vaca volvió a parir rápido no la perjudica. La que está en curso se compara con las vacas en ordeñe de su lactancia con días en leche parecidos y cuenta para el listado desde los ' + RIND_VOTO + ' días en leche. Un punto por lactancia, de la 1ª a la última.</p>' + per +
         (L.length ? L.map(fila).join('') + rindLeyenda() +
           '<button class="btn share" data-a="comprind" style="margin-top:14px"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 4v11M7.5 8.5L12 4l4.5 4.5M5 14v5h14v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Mandar por WhatsApp</span></button>'
@@ -3871,7 +3871,7 @@
     }
     function compartirRind() {
       var R = rinde(), L = rindLista(); if (!L.length) return;
-      var txt = '*No defienden la plata' + (PERFIL.nombre ? ' — ' + PERFIL.nombre : '') + '*\n' +
+      var txt = '*Siempre abajo' + (PERFIL.nombre ? ' — ' + PERFIL.nombre : '') + '*\n' +
         'Vacas con la mayoría de sus lactancias por debajo del ' + R.corte + '% de su grupo, ' + (R.sol ? 'en sólidos' : 'en litros') + ' por día de lactancia\n\n' +
         L.map(function (x) { return '*' + x.a.rp + '* · ' + x.D.map(function (r) { return 'L' + r.n + ' ' + r.pc + '%' + (r.curso ? ' (en curso)' : ''); }).join(' · '); }).join('\n') +
         '\n\nTotal: ' + L.length + (L.length === 1 ? ' vaca' : ' vacas') + '\nDr. Mauro Torterolo';
@@ -4647,7 +4647,7 @@
             sub: (i + 1) + 'º · ' + (pv != null ? 'antes ' + nf(pv, 1) + ' L (' + (d >= 0 ? '+' : '−') + nf(Math.abs(d), 1) + ')' : 'sin control anterior') + ' · ' + v.del + ' días en leche · ' + (v.n === 1 ? '1ª lactancia' : v.n + 'ª lactancia') });
         }).join('') + '</section>';
       var grp = function (t, html) { return html ? '<p class="grp">' + t + '</p><div class="glist">' + html + '</div>' : ''; };
-      return '<h1 class="ptitle">Leche</h1>' + mosaicoHTML('leche', [['Control', res + ctlGrafHTML(V)], ['Evolución', evolHTML() + curvasHTML()], ['Las vacas', porLote + top5 + caida + tabla], ['Mastitis', mastitisHTML()], ['No defienden la plata', rindListaHTML()]]);
+      return '<h1 class="ptitle">Leche</h1>' + mosaicoHTML('leche', [['Control', res + ctlGrafHTML(V)], ['Evolución', evolHTML() + curvasHTML()], ['Las vacas', porLote + top5 + caida + tabla], ['Mastitis', mastitisHTML()], ['Siempre abajo', rindListaHTML()]]);
     }
 
     /* ----- activación por tambo: links firmados por el Dr. Mauro Torterolo ----- */
