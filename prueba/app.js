@@ -7321,7 +7321,25 @@
       ['leche', 'Leche', '<path d="M12 3.5s-6 6.6-6 10.8a6 6 0 0 0 12 0c0-4.2-6-10.8-6-10.8z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>'],
       ['rodeo', 'Rodeo', '<path d="M5 20V11M12 20V4M19 20v-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>']
     ];
+    // criterio ICAR (Sección 2, 8.1.1): un control hecho el día del parto o dentro de los 4 días siguientes no cuenta.
+    // Se aparta una vez por tambo cargado (queda en h.ct4) y no entra en ningún cálculo ni gráfico.
+    var ICAR_DIAS = 4, ICAR_OK = typeof WeakSet === 'function' ? new WeakSet() : null;
+    function icarCt() {
+      if (!DB.hist || (ICAR_OK && ICAR_OK.has(DB.hist))) return;
+      Object.keys(DB.hist).forEach(function (k) {
+        var h = DB.hist[k]; if (!h || !h.ct || !h.ct.length || !h.pa || !h.pa.length) return;
+        var fuera = [];
+        h.ct = h.ct.filter(function (c) {
+          var p = null; h.pa.forEach(function (q) { if (q[0] <= c[0]) p = q[0]; });
+          if (p && A.diffDays(c[0], p) <= ICAR_DIAS) { fuera.push(c); return false; }
+          return true;
+        });
+        if (fuera.length) h.ct4 = (h.ct4 || []).concat(fuera);
+      });
+      if (ICAR_OK) ICAR_OK.add(DB.hist);
+    }
     function render() {
+      icarCt();
       try { var tv = esVet(); document.documentElement.classList.toggle('tvet', tv); var mt = document.querySelector('meta[name=theme-color]'); if (mt) mt.content = tv ? '#2B3034' : '#12274A'; } catch (e) {}
       if (suspendido()) {
         var nv = $('#nav'); if (nv) nv.hidden = true; $('#ubtn').hidden = true; $('#tbtn').hidden = true; $('#meta').textContent = 'Acceso suspendido';
