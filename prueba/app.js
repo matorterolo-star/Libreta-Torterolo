@@ -3773,7 +3773,7 @@
     // y si no en litros a 305 días. La lactancia en curso, contra lo que llevan por día las vacas en ordeñe de su número con días en leche parecidos.
     // Rojo: menos del corte (por defecto 75% del promedio); ámbar: hasta 90%; verde: 90% o más.
     var RIND = null, RIND_DEF = 75, RIND_VERDE = 90, RIND_VOTO = 100;
-    function rindCorte() { var v = parseInt(getP('rindcorte'), 10); return v >= 60 && v <= 90 ? v : RIND_DEF; }
+    function rindCorte() { var v = parseInt(getP('rindcorte'), 10); return v >= 60 && v <= 80 ? v : RIND_DEF; }
     function rindOrd(n) { return n + 'ª'; }
     function rinde() {
       var corte = rindCorte();
@@ -3937,7 +3937,9 @@
     function rindListaHTML() {
       if (!DB.hist) return '';
       var R = rinde(), L = rindLista(), c = R.corte;
-      var per = esVet() ? '<div class="secrng noimg"><div class="secrv"><span>Baja: menos de</span><b id="rindv">' + c + '%</b><span>de su grupo</span></div><input type="range" id="rindr" min="60" max="90" step="5" value="' + c + '" aria-label="Corte para lactancia baja"><div class="secrt2"><span>60</span><span>70</span><span>80</span><span>90</span></div></div>' : '';
+      // corte elegible por todos (veterinario, productor y operario), con botones: no se mueve sin querer al hacer scroll
+      var per = '<p class="cap noimg" style="margin:4px 0 6px">Baja: menos de este % de su grupo</p><div class="rcut noimg" role="group" aria-label="Corte para lactancia baja">' + [60, 65, 70, 75, 80].map(function (v) { return '<button data-rindcut="' + v + '" aria-pressed="' + (v === c) + '">' + v + '%</button>'; }).join('') + '</div>' +
+        '<style>.rcut{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:0 0 12px}.rcut button{flex:1;border:0;border-right:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:15px;padding:10px 0;cursor:pointer}.rcut button:last-child{border-right:0}.rcut button[aria-pressed="true"]{background:var(--gold);color:var(--on-gold);font-weight:700}</style>';
       var fila = function (x) { return rowHTML(x.a, { right: '<span class="rdots">' + x.D.map(function (r) { return rindDot(r, false); }).join('') + '</span>' }).replace('data-rp=', 'data-rindver='); };
       return RIND_CSS + '<section class="card fijo"><h2>Siempre abajo · ' + nf(L.length) + (L.length === 1 ? ' vaca' : ' vacas') + '</h2>' +
         '<p class="cap" style="margin:0 0 8px">Vacas con la mayoría de sus lactancias por debajo del ' + c + '% de la vaca del medio de su grupo (las lactancias cerradas del tambo con su mismo número), ' + (R.sol ? 'en kg de sólidos' : 'en litros') + ' por día de lactancia, hasta 305 días: una lactancia más corta porque la vaca volvió a parir rápido no la perjudica. La que está en curso se compara con las vacas en ordeñe de su lactancia con días en leche parecidos y cuenta para el listado desde los ' + RIND_VOTO + ' días en leche. Un punto por lactancia, de la 1ª a la última.</p>' + per +
@@ -7515,6 +7517,7 @@
       if ((cpt = e.target.closest('[data-rtip]'))) { var rsec = cpt.closest('section'), rt = rsec && rsec.querySelector('.rtip'); if (rt) { var ya = cpt.classList.contains('sel'); Array.prototype.forEach.call(rsec.querySelectorAll('.rdot.sel'), function (x) { x.classList.remove('sel'); }); if (ya) rt.hidden = true; else { cpt.classList.add('sel'); rt.textContent = cpt.dataset.rtip; rt.hidden = false; } } return; }
       if ((cpt = e.target.closest('[data-rindver]'))) { state.rindVer = cpt.dataset.rindver || null; state.rindLac = null; render(); window.scrollTo(0, 0); return; }
       if ((cpt = e.target.closest('[data-rindnav]'))) { var rl = rindLista(), ri = -1; rl.forEach(function (x, j) { if (x.a.rp === state.rindVer) ri = j; }); if (rl.length) { state.rindVer = rl[(ri + +cpt.dataset.rindnav + rl.length) % rl.length].a.rp; state.rindLac = null; render(); } return; }
+      if ((cpt = e.target.closest('[data-rindcut]'))) { setP('rindcorte', cpt.dataset.rindcut); render(); return; }
       if ((cpt = e.target.closest('[data-rindlac]'))) { state.rindLac = +cpt.dataset.rindlac; render(); return; }
       if ((cpt = e.target.closest('[data-secck]'))) { secToggle(cpt); return; }
       if ((cpt = e.target.closest('[data-ayud]'))) { ayuToggle(cpt.dataset.ayud); return; }
