@@ -3886,8 +3886,17 @@
     function rindVisorHTML() {
       var L = rindLista(), i = -1; L.forEach(function (x, j) { if (x.a.rp === state.rindVer) i = j; });
       if (i < 0) { state.rindVer = null; return null; }
-      var x = L[i], h = DB.hist[x.a.rp], D = x.D, sel = D.filter(function (r) { return r.n === state.rindLac; })[0];
-      if (!sel) { sel = D.slice().reverse().filter(function (r) { return rindPuntos(h, r.n).length >= 2; })[0] || D[D.length - 1]; state.rindLac = sel.n; }
+      // solo las lactancias con curva (2 controles o más); si ninguna tiene, se dice y no se dibuja nada
+      var x = L[i], h = DB.hist[x.a.rp], D = x.D.filter(function (r) { return rindPuntos(h, r.n).length >= 2; }), sel = D.filter(function (r) { return r.n === state.rindLac; })[0];
+      if (!sel && D.length) { sel = D[D.length - 1]; state.rindLac = sel.n; }
+      if (!sel) {
+        return RIND_CSS + '<section class="card fijo"><h2>Siempre abajo</h2><div class="rvhd" style="display:flex;align-items:center;justify-content:space-between;gap:8px">' +
+          '<button class="rvnav" data-rindnav="-1" aria-label="Vaca anterior" style="width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--navy)">‹</button>' +
+          '<div style="text-align:center;flex:1"><b style="display:block;font-size:24px;color:var(--navy)">' + esc(x.a.rp) + '</b><small style="color:var(--muted)">' + esc(labelOf(x.a)) + ' · ' + (i + 1) + ' de ' + L.length + '</small></div>' +
+          '<button class="rvnav" data-rindnav="1" aria-label="Vaca siguiente" style="width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--navy)">›</button></div>' +
+          '<p class="hint" style="margin:10px 0 0">El respaldo no trae los controles de sus lactancias, así que no hay curvas para mostrar. Está en el listado por el total de cada lactancia: <span class="rdots">' + x.D.map(function (r) { return rindDot(r, false); }).join('') + '</span></p>' +
+          '<div class="rvbtns noimg" style="display:flex;gap:8px;margin-top:14px"><button class="btn" style="flex:1" data-rp="' + esc(x.a.rp) + '">Ver ficha</button></div></section>';
+      }
       var G = rindCurvas(sel.n), P = rindPuntos(h, sel.n);
       var W = 330, Hh = 200, ml = 30, mr = 12, mt = 20, mb = 32;
       var xm = Math.max(305, Math.min(400, Math.ceil(Math.max.apply(null, [0].concat(P.map(function (p) { return p.d; }))) / 50) * 50));
@@ -3906,8 +3915,7 @@
         P.forEach(function (p) { g += '<circle cx="' + X(p.d) + '" cy="' + Y(p.l) + '" r="3.4" fill="var(--navy)"/>'; });
       }
       var graf = P.length || G.length > 1 ? '<svg class="rvsvg" viewBox="0 0 ' + W + ' ' + Hh + '" width="100%" role="img" aria-label="Curva de la vaca ' + esc(x.a.rp) + ' en su lactancia ' + sel.n + ' contra sus compañeras">' + g + '</svg>' : '';
-      var lac = null; h.la.forEach(function (l) { if (l[0] === sel.n) lac = l; });
-      var nada = !P.length ? '<p class="hint" style="margin:8px 0 0">De esta lactancia el respaldo trae el total' + (lac ? ' (' + nf(lac[2] || lac[1]) + ' L' + (lac[2] ? ' a 305 días' : '') + ')' : '') + ', pero no los controles de cada mes: por eso no está su curva. El porcentaje sale de ese total, comparado con el de sus compañeras.</p>' : '';
+      var nada = '';
       var hx = { r: '#D64541', a: '#B97F0A', g: '#2E9E5B' };
       var flecha = function (k, lbl, path) { return '<button class="rvnav" data-rindnav="' + k + '" aria-label="' + lbl + '"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="' + path + '" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>'; };
       return RIND_CSS + '<style>.rvnav{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--navy);display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}' +
