@@ -3301,7 +3301,7 @@
     function mosaicoHTML(tab, G) {
       G = G.filter(function (g) { return g[1]; }); state.msec = state.msec || {};
       var sel = G.filter(function (g) { return g[0] === state.msec[tab]; })[0];
-      if (sel) return '<button class="rvolver" data-msec="' + tab + '|"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver</button>' +
+      if (sel) return (sel[3] || '<button class="rvolver" data-msec="' + tab + '|"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver</button>') +
         (sel[2] ? sel[1] : '<p class="grp">' + sel[0] + '</p><div class="glist">' + sel[1] + '</div>');
       state.msec[tab] = null;
       return '<div class="mosaico">' + G.map(function (g) {
@@ -3906,20 +3906,20 @@
         P.forEach(function (p) { g += '<circle cx="' + X(p.d) + '" cy="' + Y(p.l) + '" r="3.4" fill="var(--navy)"/>'; });
       }
       var graf = P.length || G.length > 1 ? '<svg class="rvsvg" viewBox="0 0 ' + W + ' ' + Hh + '" width="100%" role="img" aria-label="Curva de la vaca ' + esc(x.a.rp) + ' en su lactancia ' + sel.n + ' contra sus compañeras">' + g + '</svg>' : '';
-      var nada = !P.length ? '<p class="hint" style="margin:6px 0 0">El respaldo no trae controles de esta lactancia: va solo el porcentaje.</p>' : '';
+      var lac = null; h.la.forEach(function (l) { if (l[0] === sel.n) lac = l; });
+      var nada = !P.length ? '<p class="hint" style="margin:8px 0 0">De esta lactancia el respaldo trae el total' + (lac ? ' (' + nf(lac[2] || lac[1]) + ' L' + (lac[2] ? ' a 305 días' : '') + ')' : '') + ', pero no los controles de cada mes: por eso no está su curva. El porcentaje sale de ese total, comparado con el de sus compañeras.</p>' : '';
       var hx = { r: '#D64541', a: '#B97F0A', g: '#2E9E5B' };
       var flecha = function (k, lbl, path) { return '<button class="rvnav" data-rindnav="' + k + '" aria-label="' + lbl + '"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="' + path + '" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>'; };
       return RIND_CSS + '<style>.rvnav{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--navy);display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}' +
         '.rvhd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 6px}.rvcv{text-align:center;flex:1}.rvcv b{display:block;font-size:24px;color:var(--navy);line-height:1.15}.rvcv small{color:var(--muted);font-size:13px}' +
         '.rvchips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.rvchips .fchip{display:inline-flex;align-items:center;gap:6px}.rvchips .rdot{margin:0;cursor:inherit}' +
-        '.rvsvg{display:block;font-size:11px;fill:var(--muted)}.rvleg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted);margin:6px 0 0}.rvleg i{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}' +
+        '.rvsvg{display:block;font-size:11px;fill:var(--muted)}.rvleg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted);margin:6px 0 0}.rvleg span{display:inline-flex;align-items:center;gap:6px}' +
         '.rvtxt{font-size:14px;margin:10px 0 0;line-height:1.45}.rvbtns{display:flex;gap:8px;margin-top:14px}.rvbtns .btn{flex:1}</style>' +
-        '<button class="lnk noimg" data-rindver="" style="display:block;margin:0 0 10px">‹ Volver al listado</button>' +
-        '<section class="card fijo"><h2>Siempre abajo · ' + esc(x.a.rp) + '</h2>' +
+        '<section class="card fijo"><h2>Siempre abajo</h2>' +
         '<div class="rvhd">' + flecha(-1, 'Vaca anterior', 'M15 6l-6 6 6 6') + '<div class="rvcv"><b>' + esc(x.a.rp) + '</b><small>' + esc(labelOf(x.a)) + ' · ' + (i + 1) + ' de ' + L.length + '</small></div>' + flecha(1, 'Vaca siguiente', 'M9 6l6 6-6 6') + '</div>' +
         '<div class="rvchips">' + D.map(function (r) { return '<button class="fchip" data-rindlac="' + r.n + '" data-ctx="Vaca ' + esc(x.a.rp) + ' · lactancia ' + r.n + (r.curso ? ' (en curso)' : '') + '" aria-pressed="' + (r.n === sel.n) + '"><span class="rdot ' + r.c + (r.curso ? ' cur' : '') + '" aria-hidden="true"></span>L' + r.n + '</button>'; }).join('') + '</div>' +
         graf + nada +
-        (graf ? '<div class="rvleg"><span><i style="background:var(--navy)"></i>Ella</span><span><i style="background:var(--gold)"></i>Vaca del medio</span><span><i style="background:var(--gold);opacity:.3;height:9px"></i>La mitad del medio de sus compañeras</span></div>' : '') +
+        (graf ? '<div class="rvleg">' + (P.length ? '<span><svg width="18" height="8" aria-hidden="true"><line x1="0" x2="18" y1="4" y2="4" stroke="var(--navy)" stroke-width="2.4"/></svg>Ella</span>' : '') + '<span><svg width="18" height="8" aria-hidden="true"><line x1="0" x2="18" y1="4" y2="4" stroke="var(--gold)" stroke-width="2.2" stroke-dasharray="5 3"/></svg>Vaca del medio</span><span><svg width="18" height="10" aria-hidden="true"><rect width="18" height="10" rx="2" fill="var(--gold)" fill-opacity=".16"/></svg>La mitad del medio de sus compañeras</span></div>' : '') +
         '<p class="rvtxt">Lactancia ' + sel.n + (sel.curso ? ', en curso' : '') + ': <b style="color:' + hx[sel.c] + '">' + sel.pc + '%</b> de la vaca del medio de su grupo' + (R_SOLTXT() ? ' (en ' + R_SOLTXT() + ')' : '') + '.</p>' +
         '<p class="cap" style="margin:6px 0 0">Curvas con los litros de cada control lechero, contra las ' + (sel.n >= 5 ? 'lactancias de 5ª o más' : sel.n + 'ª lactancias') + ' del tambo; la franja es donde está la mitad del medio de sus compañeras.</p>' +
         '<div class="rvbtns noimg"><button class="btn" data-rp="' + esc(x.a.rp) + '">Ver ficha</button><button class="btn primary" data-a="cardimg">Compartir imagen</button></div></section>';
@@ -3927,7 +3927,6 @@
     function R_SOLTXT() { return rinde().sol ? 'kg de sólidos por día' : ''; }
     function rindListaHTML() {
       if (!DB.hist) return '';
-      if (state.rindVer) { var vh = rindVisorHTML(); if (vh) return vh; }
       var R = rinde(), L = rindLista(), c = R.corte;
       var per = esVet() ? '<div class="secrng noimg"><div class="secrv"><span>Baja: menos de</span><b id="rindv">' + c + '%</b><span>de su grupo</span></div><input type="range" id="rindr" min="60" max="90" step="5" value="' + c + '" aria-label="Corte para lactancia baja"><div class="secrt2"><span>60</span><span>70</span><span>80</span><span>90</span></div></div>' : '';
       var fila = function (x) { return rowHTML(x.a, { right: '<span class="rdots">' + x.D.map(function (r) { return rindDot(r, false); }).join('') + '</span>' }).replace('data-rp=', 'data-rindver='); };
@@ -4707,7 +4706,7 @@
             sub: (i + 1) + 'º · ' + (pv != null ? 'antes ' + nf(pv, 1) + ' L (' + (d >= 0 ? '+' : '−') + nf(Math.abs(d), 1) + ')' : 'sin control anterior') + ' · ' + v.del + ' días en leche · ' + (v.n === 1 ? '1ª lactancia' : v.n + 'ª lactancia') });
         }).join('') + '</section>';
       var grp = function (t, html) { return html ? '<p class="grp">' + t + '</p><div class="glist">' + html + '</div>' : ''; };
-      return '<h1 class="ptitle">Leche</h1>' + mosaicoHTML('leche', [['Control', res + ctlGrafHTML(V)], ['Evolución', evolHTML() + curvasHTML()], ['Las vacas', porLote + top5 + caida + tabla], ['Mastitis', mastitisHTML()], ['Siempre abajo', rindListaHTML()]]);
+      return '<h1 class="ptitle">Leche</h1>' + mosaicoHTML('leche', [['Control', res + ctlGrafHTML(V)], ['Evolución', evolHTML() + curvasHTML()], ['Las vacas', porLote + top5 + caida + tabla], ['Mastitis', mastitisHTML()], (function () { var vh = state.rindVer ? rindVisorHTML() : null; return vh ? ['Siempre abajo', vh, true, '<button class="rvolver" data-rindver=""><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver al listado</button>'] : ['Siempre abajo', rindListaHTML()]; })()]);
     }
 
     /* ----- activación por tambo: links firmados por el Dr. Mauro Torterolo ----- */
