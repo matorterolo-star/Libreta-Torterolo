@@ -77,9 +77,15 @@
     var par = {}; filas(db, 'select trim(ParamProdId), trim(ParamProdValor) from ParamProd').forEach(function (r) { par[r[0]] = r[1]; });
     // animales: machos = toros (nombre por alias); hembras = la libreta
     var toro = {}, H = [];
-    filas(db, 'select AnimalGUID, AnimalId, AnimalFchNac, AnimalSexo, AnimalEstadoId, AnimalTAlias, AnimalVUbicacion, AnimalVLactancia, AnimalTRP from Animal').forEach(function (r) {
+    // ID electrónico (trazabilidad, SNIG): si la base trae una columna con ese dato se usa; si no, el RP largo cuando es un número de trazabilidad (858 + 12 cifras)
+    var colId = null; try { filas(db, 'pragma table_info(Animal)').forEach(function (c) { if (!colId && /traz|snig|electr|rfid|chip|idelec|caravanaof/i.test(String(c[1]))) colId = String(c[1]); }); } catch (e) {}
+    filas(db, 'select AnimalGUID, AnimalId, AnimalFchNac, AnimalSexo, AnimalEstadoId, AnimalTAlias, AnimalVUbicacion, AnimalVLactancia, AnimalTRP' + (colId ? ', "' + colId + '"' : ', null') + ' from Animal').forEach(function (r) {
       if (r[3] === 'M') toro[r[0]] = tx(r[5]) || tx(r[8]) || (r[1] ? String(r[1]) : '');
-      else H.push({ g: r[0], rp: r[1] != null && String(r[1]).trim() !== '' ? String(r[1]).trim() : tx(r[8]), fn: fch(r[2]), est: r[4], ub: tx(r[6]).toUpperCase(), vl: r[7] || 0 });
+      else {
+        var idE = String(r[9] == null ? '' : r[9]).replace(/\D/g, ''), trp = String(r[8] == null ? '' : r[8]).replace(/\D/g, '');
+        if (idE.length < 8) idE = /^858\d{12}$/.test(trp) ? trp : '';
+        H.push({ g: r[0], rp: r[1] != null && String(r[1]).trim() !== '' ? String(r[1]).trim() : tx(r[8]), fn: fch(r[2]), est: r[4], ub: tx(r[6]).toUpperCase(), vl: r[7] || 0, idE: idE || null });
+      }
     });
     var G = {}; H.forEach(function (a) { G[a.g] = { pa: [], ev: [], ta: [], la: [], ct: [], ab: [], sec: [], baja: null, desc: null, ec: null, ctAll: [], sa: [], an: [] }; });
     var maxF = '0000';
@@ -211,7 +217,7 @@
       var desc = g.desc && (!lp || g.desc[0] >= lpf) ? g.desc : null;
       animales.push({
         rp: rp, nombre: null, cat: cat, edad: a.fn ? Math.round(diffDays(ref, a.fn) / 365.25 * 10) / 10 : null,
-        rod: a.ub ? nom(a.ub.replace('ORDENE', 'ORDEÑE')) : null, idElec: null,
+        rod: a.ub ? nom(a.ub.replace('ORDENE', 'ORDEÑE')) : null, idElec: a.idE || null,
         pFecha: lp ? lp[0] : null, pN: lp ? lp[1] : null, r1: lp ? (lp[2].split('/')[0] || null) : null, r2: lp ? (lp[2].split('/')[1] || null) : null,
         sFecha: le ? le[0] : null, sN: le ? servs.length : null, toro: le ? (le[1] === 'C' ? 'Celo' : (le[2] || null)) : null,
         tFecha: lt ? lt[0] : null, result: res, partoProb: conc ? addDays(conc, GEST) : null, estado: estado,
