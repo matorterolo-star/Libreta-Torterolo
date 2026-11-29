@@ -240,8 +240,10 @@
     var desde = {};
     Object.keys(G).forEach(function (id) { var pa = G[id].pa; desde[id] = pa.length > 1 ? pa[pa.length - 2][0] : (pa.length ? pa[0][0] : null); });
     T.ctrl.forEach(function (r) {
-      var g = G[r[0]], f = okDate(r[1]); if (!g || !f || !desde[r[0]] || f < desde[r[0]]) return;
+      // toda la historia (para las curvas de Siempre abajo): de la lactancia actual y la anterior, completos; de las más viejas, solo fecha y litros
+      var g = G[r[0]], f = okDate(r[1]); if (!g || !f || !desde[r[0]]) return;
       var lt = (r[2] || 0) + (r[3] || 0) + (r[4] || 0);
+      if (f < desde[r[0]]) { if (lt > 0) g.ct.push([f, Math.round(lt * 10) / 10]); return; }
       g.ct.push([f, Math.round(lt * 10) / 10, r[5] || null, r[6] || null, r[7] || null]); if (f > maxF) maxF = f;
     });
     Object.keys(G).forEach(function (id) { G[id].ct.sort(cmp); });

@@ -3292,15 +3292,16 @@
       'Evolución': ['', '<path d="M4 4v20h20M7.5 19l5-5.5 4 3 6.5-8M19.5 8.5H23V12"/>'],
       'Control': ['', '<path d="M4 4v20h20"/><circle cx="9" cy="17" r="1.6"/><circle cx="13" cy="11" r="1.6"/><circle cx="17" cy="13" r="1.6"/><circle cx="21" cy="17" r="1.6"/><circle cx="12" cy="18" r="1.6"/>'],
       'Mastitis': ['', '<path d="M14 3.5s-7.5 8.6-7.5 14a7.5 7.5 0 0 0 15 0c0-5.4-7.5-14-7.5-14z"/><path d="M14 13v8M10 17h8"/>'],
+      'Siempre abajo': ['', '<circle cx="14" cy="14" r="9.5"/><path d="M17 10.8c-.5-1-1.6-1.6-3-1.6-1.7 0-3 .9-3 2.2 0 2.9 6 1.5 6 4.6 0 1.3-1.3 2.2-3 2.2-1.4 0-2.6-.6-3.1-1.7M14 7.2v13.6M4.5 4.5l19 19"/>'],
       'Las vacas': ['', '<path d="M6 10h16l-2 14H8zM6 10c0-3 3.5-5 8-5s8 2 8 5M14 13.5s-2.5 3-2.5 4.6a2.5 2.5 0 0 0 5 0c0-1.6-2.5-4.6-2.5-4.6z"/>'] };
     var MS_DESC = { 'Lo que pasó': 'Partos, ordeñe y secas, salidas', 'Reproducción': 'Ciclos de 21 días, tactos y celos', 'Lo que viene': 'Partos, rodeo y guachera', 'El rodeo': 'Vacas por año, índice, condición',
       'Para hacer': 'Tactar, secar y partos', 'Listas para llevar': 'Listados y planillas en Excel', 'Gestión': 'Venta e inseminadores', 'Sanidad': 'Plan sanitario del tambo',
-      'Control': 'Último control, curva y vacas por debajo', 'Evolución': 'Últimos 12 meses y curva de lactancia', 'Las vacas': 'Por lactancia, por lote, las que más bajaron', 'Mastitis': 'Casos, metas y días en leche' };
+      'Control': 'Último control, curva y vacas por debajo', 'Evolución': 'Últimos 12 meses y curva de lactancia', 'Las vacas': 'Por lactancia, por lote, las que más bajaron', 'Mastitis': 'Casos, metas y días en leche', 'Siempre abajo': 'Bajas en la mayoría de sus lactancias' };
     // G: [título, html, crudo] (crudo = el html ya trae su propio título)
     function mosaicoHTML(tab, G) {
       G = G.filter(function (g) { return g[1]; }); state.msec = state.msec || {};
       var sel = G.filter(function (g) { return g[0] === state.msec[tab]; })[0];
-      if (sel) return '<button class="rvolver" data-msec="' + tab + '|"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver</button>' +
+      if (sel) return (sel[3] || '<button class="rvolver" data-msec="' + tab + '|"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver</button>') +
         (sel[2] ? sel[1] : '<p class="grp">' + sel[0] + '</p><div class="glist">' + sel[1] + '</div>');
       state.msec[tab] = null;
       return '<div class="mosaico">' + G.map(function (g) {
@@ -3720,7 +3721,8 @@
     function prodHistHTML(a, h) {
       var lastP = h.pa.length ? h.pa[h.pa.length - 1][0] : '0000';
       var cur = h.ct.filter(function (c) { return c[0] >= lastP; });
-      var prev = h.ct.filter(function (c) { return c[0] < lastP; });
+      var antP = h.pa.length > 1 ? h.pa[h.pa.length - 2][0] : '0000';
+      var prev = h.ct.filter(function (c) { return c[0] < lastP && c[0] >= antP; });
       var d1 = function (v) { return v == null ? '–' : Number(v).toLocaleString('es-UY', { minimumFractionDigits: 1, maximumFractionDigits: 2 }); };
       var rows = function (l) {
         return l.slice().reverse().map(function (c) {
@@ -3756,12 +3758,195 @@
     function lactHTML(h) {
       if (!h.la.length) return '';
       var d2 = function (v) { return v == null ? '–' : Number(v).toLocaleString('es-UY', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
-      var maxN = h.la[h.la.length - 1][0];
+      var maxN = h.la[h.la.length - 1][0], rq = rinde().M.get(h);
       var rows = h.la.slice().reverse().map(function (l) {
-        return '<tr' + (l[0] === maxN ? ' class="cur"' : '') + '><td>' + l[0] + (l[0] === maxN ? ' (actual)' : '') + '</td><td>' + nf(l[1]) + '</td><td>' + (l[2] ? nf(l[2]) : '–') + '</td><td>' + d2(l[3]) + '</td><td>' + d2(l[4]) + '</td></tr>';
+        var rd = rq && rq[l[0]];
+        return '<tr' + (l[0] === maxN ? ' class="cur"' : '') + '><td>' + l[0] + (l[0] === maxN ? ' (actual)' : '') + (rd ? rindDot(rd, true) : '') + '</td><td>' + nf(l[1]) + '</td><td>' + (l[2] ? nf(l[2]) : '–') + '</td><td>' + d2(l[3]) + '</td><td>' + d2(l[4]) + '</td></tr>';
       }).join('');
       return '<section class="card"><h2>Lactancias</h2><div class="scroll"><table class="htbl"><thead><tr><th>N°</th><th>Litros</th><th>305 días</th><th>% G</th><th>% P</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+        (rq ? RIND_CSS + '<div class="rtip" hidden></div>' + rindLeyenda() : '') +
         (h.vit ? '<p class="cap">Producción vitalicia: <b>' + nf(h.vit) + ' lts</b></p>' : '') + '</section>';
+    }
+
+    // ----- rinde de cada lactancia (nov 2026): cada lactancia cerrada contra las lactancias cerradas del tambo con su mismo número
+    // (5ª o más juntas; si son pocas, con la 4ª), en kg de sólidos si el respaldo trae grasa y proteína (tambos con varias razas)
+    // y si no en litros a 305 días. La lactancia en curso, contra lo que llevan por día las vacas en ordeñe de su número con días en leche parecidos.
+    // Rojo: menos del corte (por defecto 75% del promedio); ámbar: hasta 90%; verde: 90% o más.
+    var RIND = null, RIND_DEF = 75, RIND_VERDE = 90, RIND_VOTO = 100;
+    function rindCorte() { var v = parseInt(getP('rindcorte'), 10); return v >= 60 && v <= 80 ? v : RIND_DEF; }
+    function rindOrd(n) { return n + 'ª'; }
+    function rinde() {
+      var corte = rindCorte();
+      if (RIND && RIND.db === DB && RIND.corte === corte) return RIND;
+      var L = [], H = DB.hist || {};
+      (DB.animales || []).forEach(function (a) { var h = H[a.rp]; if (h && h.la && h.la.length) L.push({ a: a, h: h }); });
+      (DB.bajas || []).forEach(function (b) { var h = H[b.key]; if (h && h.la && h.la.length) L.push({ a: b, h: h, baja: true }); });
+      var nT = 0, nS = 0; L.forEach(function (x) { x.h.la.forEach(function (l) { nT++; if (l[3] > 0 && l[4] > 0) nS++; }); });
+      var sol = nT > 0 && nS / nT >= 0.5;
+      var val = function (l, v) { if (!(v > 0)) return null; if (!sol) return v; return l[3] > 0 && l[4] > 0 ? v * (l[3] + l[4]) / 100 : null; };
+      var fP = function (h, n) { var f = null; (h.pa || []).forEach(function (p) { if (p[1] === n) f = p[0]; }); return f; };
+      // largo de la lactancia: hasta el cierre que trae el programa, o hasta el parto siguiente menos 60 días de seca
+      var largo = function (h, n) {
+        var pa = h.pa || [], i = -1; pa.forEach(function (p, j) { if (p[1] === n) i = j; }); if (i < 0) return null;
+        var p = pa[i]; if (p[5] && p[5] > p[0]) return A.diffDays(p[5], p[0]);
+        return pa[i + 1] ? A.diffDays(pa[i + 1][0], p[0]) - 60 : null;
+      };
+      var med = function (P) { var w = P.map(function (z) { return z.v; }).sort(function (a, b) { return a - b; }), k = Math.floor(w.length / 2); return w.length % 2 ? w[k] : (w[k - 1] + w[k]) / 2; };
+      var C = {}, E = {}, gk = function (n) { return Math.min(n, 5); };
+      L.forEach(function (x) {
+        var maxN = x.h.la[x.h.la.length - 1][0];
+        x.h.la.forEach(function (l) {
+          var ult = l[0] === maxN;
+          if (ult && !x.baja && (x.a.cat === 'vaca' || !x.a.cat) && !l[2]) {
+            var d = delDe(x.a), v = val(l, l[1]);
+            if (d >= 30 && v) (E[gk(l[0])] = E[gk(l[0])] || []).push({ h: x.h, n: l[0], d: d, v: v / d, tot: v });
+            return;
+          }
+          if (ult && x.baja && !l[2]) return; // salió del tambo con la lactancia sin terminar
+          // por día de lactancia: las de 305 días o más, con lo de los primeros 305; las más cortas (240 días o más), por sus días,
+          // así una vaca que se secó antes porque volvió a parir rápido no queda baja; menos de 240 días cuenta como 305 (lactancia corta de verdad)
+          var bruto = l[2] || l[1], ln = l[2] ? 305 : largo(x.h, l[0]), dias = l[2] ? 305 : ln && ln >= 240 ? ln : 305, v2 = val(l, bruto);
+          if (!v2 || bruto < 500) return;
+          (C[gk(l[0])] = C[gk(l[0])] || []).push({ h: x.h, n: l[0], v: v2 / dias, f: fP(x.h, l[0]) });
+        });
+      });
+      var junta = function (O) { if (O[5] && O[5].length < 8) { O[4] = (O[4] || []).concat(O[5]); delete O[5]; } };
+      junta(C); junta(E);
+      var kDe = function (O, n) { var k = gk(n); return O[k] ? k : (k === 5 && O[4] ? 4 : null); };
+      var nomG = function (O, k) { return k === 5 ? '5ª o más' : k === 4 && O[4] && O[4].some(function (y) { return y.n >= 5; }) ? '4ª o más' : rindOrd(k); };
+      var un = sol ? 'kg de sólidos' : 'litros', fmtV = function (v) { return nf(v) + ' ' + un; };
+      var M = new Map(), put = function (h, r) { var q = M.get(h); if (!q) M.set(h, q = {}); q[r.n] = r; };
+      var col = function (pc) { return pc < corte ? 'r' : pc < RIND_VERDE ? 'a' : 'g'; };
+      Object.keys(C).forEach(function (k) {
+        var G = C[k];
+        G.forEach(function (y) {
+          var P = y.f ? G.filter(function (z) { return z !== y && z.f && Math.abs(A.diffDays(z.f, y.f)) <= 730; }) : [];
+          if (P.length < 8) P = G.filter(function (z) { return z !== y; });
+          if (P.length < 5) return;
+          var m = med(P), pc = Math.round(y.v / m * 100);
+          put(y.h, { n: y.n, pc: pc, c: col(pc), tip: 'Lactancia ' + y.n + ': ' + pc + '% de la vaca del medio de las lactancias cerradas de ' + nomG(C, +k) + ' del tambo (' + nf(y.v, sol ? 2 : 1) + ' contra ' + nf(m, sol ? 2 : 1) + ' ' + un + ' por día de lactancia).' });
+        });
+      });
+      Object.keys(E).forEach(function (k) {
+        var G = E[k];
+        G.forEach(function (y) {
+          var P = G.filter(function (z) { return z !== y && Math.abs(z.d - y.d) <= 30; });
+          if (P.length < 5) return;
+          var m = med(P), pc = Math.round(y.v / m * 100);
+          put(y.h, { n: y.n, pc: pc, c: col(pc), curso: true, d: y.d, tip: 'Lactancia ' + y.n + ', en curso (' + y.d + ' días en leche): ' + pc + '% de la vaca del medio de las vacas en ordeñe de ' + nomG(E, +k) + ' lactancia con días en leche parecidos (' + nf(y.v, sol ? 2 : 1) + ' contra ' + nf(m, sol ? 2 : 1) + ' ' + un + ' por día).' + (y.d < RIND_VOTO ? ' Todavía no cuenta para el listado: cuenta desde los ' + RIND_VOTO + ' días en leche.' : '') });
+        });
+      });
+      RIND = { db: DB, corte: corte, sol: sol, M: M };
+      return RIND;
+    }
+    function rindDot(r, tip) {
+      return '<span class="rdot ' + r.c + (r.curso ? ' cur' : '') + '"' + (tip ? ' role="button" tabindex="0" data-rtip="' + esc(r.tip) + '" aria-label="' + esc(r.tip) + '"' : ' aria-hidden="true"') + '></span>';
+    }
+    var RIND_CSS = '<style>.rdot{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-left:7px;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent}' +
+      '.rdot.r{background:#D64541}.rdot.a{background:#E8A317}.rdot.g{background:#2E9E5B}.rdot.cur{background:transparent;border:2px dashed}.rdot.cur.r{border-color:#D64541}.rdot.cur.a{border-color:#E8A317}.rdot.cur.g{border-color:#2E9E5B}' +
+      '.rdot.sel{box-shadow:0 0 0 4px rgba(214,69,65,.18)}.rtip{background:var(--navy);color:var(--on-navy);border-radius:10px;padding:9px 12px;font-size:13px;line-height:1.45;margin:10px 0 0}' +
+      '.rdots{display:inline-flex;gap:5px;align-items:center}.rdots .rdot{margin:0;cursor:default}.rleg{font-size:12px;color:var(--muted);margin:8px 0 0}.rleg .rdot{margin:0 4px 0 10px;cursor:default}.rleg .rdot:first-child{margin-left:0}</style>';
+    function rindLeyenda() { return '<p class="rleg"><span class="rdot g"></span>bien<span class="rdot a"></span>justa<span class="rdot r"></span>baja · punteado: en curso</p>'; }
+    // vacas del tambo con punto rojo en la mayoría de sus lactancias (contando la que está en curso)
+    function rindLista() {
+      var R = rinde(), out = [];
+      (DB.animales || []).forEach(function (a) {
+        if (a.cat && a.cat !== 'vaca' && a.cat !== 'seca') return;
+        var h = DB.hist && DB.hist[a.rp], q = h && R.M.get(h); if (!q) return;
+        var D = Object.keys(q).map(Number).sort(function (x, y) { return x - y; }).map(function (n) { return q[n]; });
+        var V = D.filter(function (r) { return !r.curso || r.d >= RIND_VOTO; }), rojos = V.filter(function (r) { return r.c === 'r'; }).length;
+        if (V.length >= 2 && rojos * 2 > V.length) out.push({ a: a, D: D });
+      });
+      return out.sort(function (x, y) { return numRp(x.a, y.a); });
+    }
+    // ----- visor de Siempre abajo (opción A): la curva de la vaca en una lactancia contra la de sus compañeras del mismo número
+    // (franja de la mitad del medio, P25 a P75, y la vaca del medio), con los controles lecheros del respaldo, en litros
+    function rindCurvas(n) {
+      var R = rinde(); R.cur = R.cur || {};
+      var k = Math.min(n, 5); if (R.cur[k]) return R.cur[k];
+      var B = {}, H = DB.hist || {};
+      Object.keys(H).forEach(function (key) {
+        var h = H[key]; if (!h || !h.ct || !h.ct.length || !h.pa) return;
+        h.pa.forEach(function (p, i) {
+          if (Math.min(p[1] || 0, 5) !== k || !p[1]) return;
+          var hasta = h.pa[i + 1] ? h.pa[i + 1][0] : '9999';
+          h.ct.forEach(function (c) { if (c[0] < p[0] || c[0] >= hasta || !(c[1] > 0)) return; var d = A.diffDays(c[0], p[0]); if (d > 330) return; var b = Math.floor(d / 20); (B[b] = B[b] || []).push(c[1]); });
+        });
+      });
+      var q = function (w, f) { var x = (w.length - 1) * f, i = Math.floor(x); return w[i] + (w[Math.min(i + 1, w.length - 1)] - w[i]) * (x - i); };
+      var out = Object.keys(B).map(Number).sort(function (a, b) { return a - b; }).filter(function (b) { return B[b].length >= 8; }).map(function (b) {
+        var w = B[b].sort(function (x, y) { return x - y; }); return { d: b * 20 + 10, p25: q(w, 0.25), p50: q(w, 0.5), p75: q(w, 0.75) };
+      });
+      R.cur[k] = out; return out;
+    }
+    function rindPuntos(h, n) {
+      var pa = h.pa || [], i = -1; pa.forEach(function (p, j) { if (p[1] === n) i = j; }); if (i < 0) return [];
+      var p = pa[i], hasta = pa[i + 1] ? pa[i + 1][0] : '9999';
+      return (h.ct || []).filter(function (c) { return c[0] >= p[0] && c[0] < hasta && c[1] > 0; }).map(function (c) { return { d: A.diffDays(c[0], p[0]), l: c[1] }; });
+    }
+    function rindVisorHTML() {
+      var L = rindLista(), i = -1; L.forEach(function (x, j) { if (x.a.rp === state.rindVer) i = j; });
+      if (i < 0) { state.rindVer = null; return null; }
+      // solo las lactancias con curva (2 controles o más); si ninguna tiene, se dice y no se dibuja nada
+      var x = L[i], h = DB.hist[x.a.rp], D = x.D.filter(function (r) { return rindPuntos(h, r.n).length >= 2; }), sel = D.filter(function (r) { return r.n === state.rindLac; })[0];
+      if (!sel && D.length) { sel = D[D.length - 1]; state.rindLac = sel.n; }
+      if (!sel) {
+        return RIND_CSS + '<section class="card fijo"><h2>Siempre abajo</h2><div class="rvhd" style="display:flex;align-items:center;justify-content:space-between;gap:8px">' +
+          '<button class="rvnav" data-rindnav="-1" aria-label="Vaca anterior" style="width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--navy)">‹</button>' +
+          '<div style="text-align:center;flex:1"><b style="display:block;font-size:24px;color:var(--navy)">' + esc(x.a.rp) + '</b><small style="color:var(--muted)">' + esc(labelOf(x.a)) + ' · ' + (i + 1) + ' de ' + L.length + '</small></div>' +
+          '<button class="rvnav" data-rindnav="1" aria-label="Vaca siguiente" style="width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--navy)">›</button></div>' +
+          '<p class="hint" style="margin:10px 0 0">El respaldo no trae los controles de sus lactancias, así que no hay curvas para mostrar. Está en el listado por el total de cada lactancia: <span class="rdots">' + x.D.map(function (r) { return rindDot(r, false); }).join('') + '</span></p>' +
+          '<div class="rvbtns noimg" style="display:flex;gap:8px;margin-top:14px"><button class="btn" style="flex:1" data-rp="' + esc(x.a.rp) + '">Ver ficha</button></div></section>';
+      }
+      var G = rindCurvas(sel.n), P = rindPuntos(h, sel.n);
+      var W = 330, Hh = 200, ml = 30, mr = 12, mt = 20, mb = 32;
+      var xm = Math.max(305, Math.min(400, Math.ceil(Math.max.apply(null, [0].concat(P.map(function (p) { return p.d; }))) / 50) * 50));
+      var ym = Math.max(20, Math.ceil(Math.max.apply(null, [0].concat(G.map(function (g) { return g.p75; }), P.map(function (p) { return p.l; }))) / 10) * 10);
+      var X = function (d) { return (ml + d / xm * (W - ml - mr)).toFixed(1); }, Y = function (l) { return (mt + (1 - l / ym) * (Hh - mt - mb)).toFixed(1); };
+      var g = '', y, d;
+      for (y = 0; y <= ym; y += 10) g += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + Y(y) + '" y2="' + Y(y) + '" stroke="var(--line)" stroke-width="1"/><text x="' + (ml - 5) + '" y="' + (+Y(y) + 3.5) + '" text-anchor="end">' + y + '</text>';
+      for (d = 0; d <= xm; d += 100) g += '<text x="' + X(d) + '" y="' + (Hh - 17) + '" text-anchor="middle">' + d + '</text>';
+      g += '<text x="' + (W - mr) + '" y="' + (Hh - 2) + '" text-anchor="end">días en leche</text><text x="' + (ml + 4) + '" y="11" text-anchor="start">litros por control</text>';
+      if (G.length > 1) {
+        g += '<polygon fill="var(--gold)" fill-opacity=".16" points="' + G.map(function (q) { return X(q.d) + ',' + Y(q.p75); }).concat(G.slice().reverse().map(function (q) { return X(q.d) + ',' + Y(q.p25); })).join(' ') + '"/>';
+        g += '<polyline fill="none" stroke="var(--gold)" stroke-width="2.2" stroke-dasharray="6 4" stroke-linejoin="round" points="' + G.map(function (q) { return X(q.d) + ',' + Y(q.p50); }).join(' ') + '"/>';
+      }
+      if (P.length) {
+        g += '<polyline fill="none" stroke="var(--navy)" stroke-width="2.4" stroke-linejoin="round"' + (sel.curso ? ' stroke-dasharray="5 3"' : '') + ' points="' + P.map(function (p) { return X(p.d) + ',' + Y(p.l); }).join(' ') + '"/>';
+        P.forEach(function (p) { g += '<circle cx="' + X(p.d) + '" cy="' + Y(p.l) + '" r="3.4" fill="var(--navy)"/>'; });
+      }
+      var graf = P.length || G.length > 1 ? '<svg class="rvsvg" viewBox="0 0 ' + W + ' ' + Hh + '" width="100%" role="img" aria-label="Curva de la vaca ' + esc(x.a.rp) + ' en su lactancia ' + sel.n + ' contra sus compañeras">' + g + '</svg>' : '';
+      var nada = '';
+      var hx = { r: '#D64541', a: '#B97F0A', g: '#2E9E5B' };
+      var flecha = function (k, lbl, path) { return '<button class="rvnav" data-rindnav="' + k + '" aria-label="' + lbl + '"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="' + path + '" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>'; };
+      return RIND_CSS + '<style>.rvnav{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--navy);display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}' +
+        '.rvhd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 6px}.rvcv{text-align:center;flex:1}.rvcv b{display:block;font-size:24px;color:var(--navy);line-height:1.15}.rvcv small{color:var(--muted);font-size:13px}' +
+        '.rvchips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.rvchips .fchip{display:inline-flex;align-items:center;gap:6px}.rvchips .rdot{margin:0;cursor:inherit}' +
+        '.rvsvg{display:block;font-size:11px;fill:var(--muted)}.rvleg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted);margin:6px 0 0}.rvleg span{display:inline-flex;align-items:center;gap:6px}' +
+        '.rvtxt{font-size:14px;margin:10px 0 0;line-height:1.45}.rvbtns{display:flex;gap:8px;margin-top:14px}.rvbtns .btn{flex:1}</style>' +
+        '<section class="card fijo"><h2>Siempre abajo</h2>' +
+        '<div class="rvhd">' + flecha(-1, 'Vaca anterior', 'M15 6l-6 6 6 6') + '<div class="rvcv"><b>' + esc(x.a.rp) + '</b><small>' + esc(labelOf(x.a)) + ' · ' + (i + 1) + ' de ' + L.length + '</small></div>' + flecha(1, 'Vaca siguiente', 'M9 6l6 6-6 6') + '</div>' +
+        '<div class="rvchips">' + D.map(function (r) { return '<button class="fchip" data-rindlac="' + r.n + '" data-ctx="Vaca ' + esc(x.a.rp) + ' · lactancia ' + r.n + (r.curso ? ' (en curso)' : '') + '" aria-pressed="' + (r.n === sel.n) + '"><span class="rdot ' + r.c + (r.curso ? ' cur' : '') + '" aria-hidden="true"></span>L' + r.n + '</button>'; }).join('') + '</div>' +
+        graf + nada +
+        (graf ? '<div class="rvleg">' + (P.length ? '<span><svg width="18" height="8" aria-hidden="true"><line x1="0" x2="18" y1="4" y2="4" stroke="var(--navy)" stroke-width="2.4"/></svg>Ella</span>' : '') + '<span><svg width="18" height="8" aria-hidden="true"><line x1="0" x2="18" y1="4" y2="4" stroke="var(--gold)" stroke-width="2.2" stroke-dasharray="5 3"/></svg>Vaca del medio</span><span><svg width="18" height="10" aria-hidden="true"><rect width="18" height="10" rx="2" fill="var(--gold)" fill-opacity=".16"/></svg>Lo normal del tambo</span></div>' : '') +
+        '<p class="rvtxt">Lactancia ' + sel.n + (sel.curso ? ', en curso' : '') + ': <b style="color:' + hx[sel.c] + '">' + sel.pc + '%</b> de la vaca del medio de su grupo' + (R_SOLTXT() ? ' (en ' + R_SOLTXT() + ')' : '') + '.</p>' +
+        '<p class="cap" style="margin:6px 0 0">Curvas con los litros de cada control lechero, contra las ' + (sel.n >= 5 ? 'lactancias de 5ª o más' : sel.n + 'ª lactancias') + ' del tambo; la franja es lo normal del tambo: la mitad de sus compañeras, sin el cuarto que da menos ni el cuarto que da más.</p>' +
+        '<div class="rvbtns noimg"><button class="btn" data-rp="' + esc(x.a.rp) + '">Ver ficha</button><button class="btn primary" data-a="cardimg">Compartir imagen</button></div></section>';
+    }
+    function R_SOLTXT() { return rinde().sol ? 'kg de sólidos por día' : ''; }
+    function rindListaHTML() {
+      if (!DB.hist) return '';
+      var R = rinde(), L = rindLista(), c = R.corte;
+      // corte elegible por todos (veterinario, productor y operario), con botones: no se mueve sin querer al hacer scroll
+      var per = '<p class="cap noimg" style="margin:4px 0 6px">Baja: menos de este % de su grupo</p><div class="rcut noimg" role="group" aria-label="Corte para lactancia baja">' + [60, 65, 70, 75, 80].map(function (v) { return '<button class="fchip" data-rindcut="' + v + '" aria-pressed="' + (v === c) + '">' + v + '%</button>'; }).join('') + '</div>' +
+        '<style>.rcut{display:flex;gap:6px;margin:0 0 12px}.rcut .fchip{flex:1;padding:7px 0;text-align:center}</style>';
+      var fila = function (x) { return rowHTML(x.a, { right: '<span class="rdots">' + x.D.map(function (r) { return rindDot(r, false); }).join('') + '</span>' }).replace('data-rp=', 'data-rindver='); };
+      return RIND_CSS + '<section class="card fijo"><h2>Siempre abajo · ' + nf(L.length) + (L.length === 1 ? ' vaca' : ' vacas') + '</h2>' +
+        '<p class="cap" style="margin:0 0 8px">Vacas con la mayoría de sus lactancias por debajo del ' + c + '% de la vaca del medio de su grupo (las lactancias cerradas del tambo con su mismo número), ' + (R.sol ? 'en kg de sólidos' : 'en litros') + ' por día de lactancia, hasta 305 días: una lactancia más corta porque la vaca volvió a parir rápido no la perjudica. La que está en curso se compara con las vacas en ordeñe de su lactancia con días en leche parecidos y cuenta para el listado desde los ' + RIND_VOTO + ' días en leche. Un punto por lactancia, de la 1ª a la última.</p>' + per +
+        (L.length ? L.map(fila).join('') + rindLeyenda() +
+          '<p class="cap" style="margin:10px 0 0">Tocá una vaca para ver su curva en cada lactancia contra sus compañeras.</p>' +
+          '<button class="btn share noimg" data-a="cardimg" style="margin-top:14px"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 4v11M7.5 8.5L12 4l4.5 4.5M5 14v5h14v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Compartir imagen del listado</span></button>'
+          : '<p class="hint">Ninguna vaca queda baja en la mayoría de sus lactancias.</p>') + '</section>';
     }
 
     // ----- ficha: franja de estado -----
@@ -3985,7 +4170,7 @@
     function shLimpio(sec) {
       var c = sec.cloneNode(true);
       c.classList.add('open'); c.style.cssText = 'border:0;padding:0;margin:0;background:transparent;box-shadow:none';
-      Array.prototype.forEach.call(c.querySelectorAll('.shbtn,.shic,.pdesc,.chev,details.nota,.despbtn,.insbtns,.filters,.secfecha,button.lnk,p.cap,.ralhint,h2,.clclave,.secsel,.mxls'), function (x) { x.remove(); });
+      Array.prototype.forEach.call(c.querySelectorAll('.shbtn,.shic,.pdesc,.chev,details.nota,.despbtn,.insbtns,.filters,.secfecha,button.lnk,p.cap,.ralhint,h2,.clclave,.secsel,.mxls,.noimg,.rvnav'), function (x) { x.remove(); });
       Array.prototype.forEach.call(c.querySelectorAll('.plgh'), function (x) { x.remove(); });
       return c;
     }
@@ -4532,7 +4717,7 @@
             sub: (i + 1) + 'º · ' + (pv != null ? 'antes ' + nf(pv, 1) + ' L (' + (d >= 0 ? '+' : '−') + nf(Math.abs(d), 1) + ')' : 'sin control anterior') + ' · ' + v.del + ' días en leche · ' + (v.n === 1 ? '1ª lactancia' : v.n + 'ª lactancia') });
         }).join('') + '</section>';
       var grp = function (t, html) { return html ? '<p class="grp">' + t + '</p><div class="glist">' + html + '</div>' : ''; };
-      return '<h1 class="ptitle">Leche</h1>' + mosaicoHTML('leche', [['Control', res + ctlGrafHTML(V)], ['Evolución', evolHTML() + curvasHTML()], ['Las vacas', porLote + top5 + caida + tabla], ['Mastitis', mastitisHTML()]]);
+      return '<h1 class="ptitle">Leche</h1>' + mosaicoHTML('leche', [['Control', res + ctlGrafHTML(V)], ['Evolución', evolHTML() + curvasHTML()], ['Las vacas', porLote + top5 + caida + tabla], ['Mastitis', mastitisHTML()], (function () { var vh = state.rindVer ? rindVisorHTML() : null; return vh ? ['Siempre abajo', vh, true, '<button class="rvolver" data-rindver=""><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver al listado</button>'] : ['Siempre abajo', rindListaHTML()]; })()]);
     }
 
     /* ----- activación por tambo: links firmados por el Dr. Mauro Torterolo ----- */
@@ -7215,7 +7400,25 @@
       ['leche', 'Leche', '<path d="M12 3.5s-6 6.6-6 10.8a6 6 0 0 0 12 0c0-4.2-6-10.8-6-10.8z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>'],
       ['rodeo', 'Rodeo', '<path d="M5 20V11M12 20V4M19 20v-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>']
     ];
+    // criterio ICAR (Sección 2, 8.1.1): un control hecho el día del parto o dentro de los 4 días siguientes no cuenta.
+    // Se aparta una vez por tambo cargado (queda en h.ct4) y no entra en ningún cálculo ni gráfico.
+    var ICAR_DIAS = 4, ICAR_OK = typeof WeakSet === 'function' ? new WeakSet() : null;
+    function icarCt() {
+      if (!DB.hist || (ICAR_OK && ICAR_OK.has(DB.hist))) return;
+      Object.keys(DB.hist).forEach(function (k) {
+        var h = DB.hist[k]; if (!h || !h.ct || !h.ct.length || !h.pa || !h.pa.length) return;
+        var fuera = [];
+        h.ct = h.ct.filter(function (c) {
+          var p = null; h.pa.forEach(function (q) { if (q[0] <= c[0]) p = q[0]; });
+          if (p && A.diffDays(c[0], p) <= ICAR_DIAS) { fuera.push(c); return false; }
+          return true;
+        });
+        if (fuera.length) h.ct4 = (h.ct4 || []).concat(fuera);
+      });
+      if (ICAR_OK) ICAR_OK.add(DB.hist);
+    }
     function render() {
+      icarCt();
       try { var tv = esVet(); document.documentElement.classList.toggle('tvet', tv); var mt = document.querySelector('meta[name=theme-color]'); if (mt) mt.content = tv ? '#2B3034' : '#12274A'; } catch (e) {}
       if (suspendido()) {
         var nv = $('#nav'); if (nv) nv.hidden = true; $('#ubtn').hidden = true; $('#tbtn').hidden = true; $('#meta').textContent = 'Acceso suspendido';
@@ -7311,6 +7514,11 @@
       if (cpt) { ctlToque(cpt, e); return; }
       if ((cpt = e.target.closest('[data-ctlmax]'))) { setP('ctlmax', cpt.dataset.ctlmax); render(); return; }
       if ((cpt = e.target.closest('[data-ctlmas]'))) { var mm = cpt.previousElementSibling; if (mm) mm.hidden = false; cpt.remove(); return; }
+      if ((cpt = e.target.closest('[data-rtip]'))) { var rsec = cpt.closest('section'), rt = rsec && rsec.querySelector('.rtip'); if (rt) { var ya = cpt.classList.contains('sel'); Array.prototype.forEach.call(rsec.querySelectorAll('.rdot.sel'), function (x) { x.classList.remove('sel'); }); if (ya) rt.hidden = true; else { cpt.classList.add('sel'); rt.textContent = cpt.dataset.rtip; rt.hidden = false; } } return; }
+      if ((cpt = e.target.closest('[data-rindver]'))) { state.rindVer = cpt.dataset.rindver || null; state.rindLac = null; render(); window.scrollTo(0, 0); return; }
+      if ((cpt = e.target.closest('[data-rindnav]'))) { var rl = rindLista(), ri = -1; rl.forEach(function (x, j) { if (x.a.rp === state.rindVer) ri = j; }); if (rl.length) { state.rindVer = rl[(ri + +cpt.dataset.rindnav + rl.length) % rl.length].a.rp; state.rindLac = null; render(); } return; }
+      if ((cpt = e.target.closest('[data-rindcut]'))) { setP('rindcorte', cpt.dataset.rindcut); render(); return; }
+      if ((cpt = e.target.closest('[data-rindlac]'))) { state.rindLac = +cpt.dataset.rindlac; render(); return; }
       if ((cpt = e.target.closest('[data-secck]'))) { secToggle(cpt); return; }
       if ((cpt = e.target.closest('[data-ayud]'))) { ayuToggle(cpt.dataset.ayud); return; }
       if ((cpt = e.target.closest('[data-ayuk]'))) { state.ayu = cpt.dataset.ayuk; render(); window.scrollTo(0, 0); return; }
@@ -7338,7 +7546,7 @@
       }
       if ((el = e.target.closest('[data-cat]'))) { state.cat = el.dataset.cat; state.filtro = 'todas'; state.n = 60; render(); return; }
       if ((el = e.target.closest('[data-f]'))) { state.filtro = el.dataset.f; state.n = 60; render(); return; }
-      if ((el = e.target.closest('[data-msec]'))) { var mp = el.dataset.msec.split('|'); state.msec = state.msec || {}; state.msec[mp[0]] = mp[1] || null; render(); window.scrollTo(0, 0); return; }
+      if ((el = e.target.closest('[data-msec]'))) { var mp = el.dataset.msec.split('|'); state.msec = state.msec || {}; state.msec[mp[0]] = mp[1] || null; state.rindVer = null; render(); window.scrollTo(0, 0); return; }
       if ((el = e.target.closest('[data-pev]'))) { state.pev = +el.dataset.pev; setP('pev', state.pev); render(); return; }
       if ((el = e.target.closest('[data-clper]'))) { state.clPer = el.dataset.clper; render(); return; }
       if ((el = e.target.closest('[data-clg]'))) { state.clG = +el.dataset.clg; render(); return; }
@@ -7490,6 +7698,7 @@
       else if (a === 'ucancel') cerrarUnidad(null);
     });
     document.addEventListener('change', function (e) {
+      if (e.target.id === 'rindr') { setP('rindcorte', String(Math.round(e.target.value))); render(); return; }
       if ((e.target.id === 'vomes' || e.target.id === 'pomes') && e.target.value) { state.vomes = e.target.value; render(); return; }
       if (e.target.dataset && e.target.dataset.gp) { var gP = gParams(), gv = String(e.target.value).trim(); gP[e.target.dataset.gp] = gv === '' ? '' : gv; setP('guach', JSON.stringify(gP)); render(); return; }
       if (e.target.id === 'simDesc') { state.simDesc = e.target.checked; setP('simdesc', state.simDesc ? '1' : ''); render(); return; }
@@ -7504,6 +7713,7 @@
       if (e.target.dataset && e.target.dataset.ip) { var Pp = insPrecios(), v = parseFloat(String(e.target.value).replace(',', '.')); Pp[e.target.dataset.ip] = isFinite(v) && v >= 0 ? v : null; setP('insprec', JSON.stringify(Pp)); if (state.insR) render(); return; }
       if (e.target.dataset && e.target.dataset.sf && e.target.tagName === 'SELECT') { sanInput(e.target); return; }
       if (e.target.id === 'seclr') { var ln = Math.round(e.target.value); if (SECLTS.indexOf(ln) >= 0) { state.secLts = ln; try { localStorage.setItem('libreta:seclts', String(ln)); } catch (x) {} render(); } return; }
+      if (e.target.id === 'rindr') { var rv = document.getElementById('rindv'); if (rv) rv.textContent = Math.round(e.target.value) + '%'; return; }
       if (e.target.id === 'secr') { var sn = Math.round(e.target.value); if (SECS.indexOf(sn) >= 0) { A.setSecado(sn); try { localStorage.setItem('libreta:secado', String(sn)); } catch (x) {} render(); } return; }
       if (e.target.id === 'fsec' && e.target.value) { state.fsec = e.target.value; setP('fsec', state.fsec); render(); }
     });
