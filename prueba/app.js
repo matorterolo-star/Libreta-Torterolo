@@ -6928,17 +6928,25 @@
         ws = root.XLSX.utils.aoa_to_sheet([head].concat(L.map(fila)));
         ws['!cols'] = [{ wch: 12 }, { wch: 22 }];
       } else {
-        ws = root.XLSX.utils.aoa_to_sheet([[tit], [], head].concat(L.map(fila)));
-        ws['!cols'] = head.map(function (h, i) { return { wch: i === 4 ? 34 : i === 1 ? 18 : Math.max(9, h.length + 2) }; });
+        // lista para revisación (opción A, 29/11/2026): una sola tabla compacta para imprimir, con encabezado y una columna en blanco para anotar el tacto
+        head = ['Caravana', 'Lact', 'DEL', 'Estado', 'Servicio', 'Tacto'];
+        fila = function (x) {
+          var a = x.a, del = delDe(a), serv = a.sFecha && (!a.pFecha || a.sFecha > a.pFecha);
+          return [/^\d+$/.test(a.rp) ? +a.rp : a.rp, a.pN || '', del != null ? del : '', estadoCorto(x.m), serv ? A.fmt(a.sFecha).slice(0, 5) : '', ''];
+        };
       }
-      var wb = root.XLSX.utils.book_new(); root.XLSX.utils.book_append_sheet(wb, ws, etq);
-      var nombre = (etq + ' ' + (PERFIL.nombre || '') + ' ' + ref).replace(/[\\/:*?"<>|]+/g, '').trim() + '.xlsx';
-      var buf = root.XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+      var nombre = (etq + ' ' + (PERFIL.nombre || '') + ' ' + ref).replace(/[\\/:*?"<>|]+/g, '').trim() + '.xlsx', wb = null, buf;
+      if (!todos && !parches) {
+        buf = xlsxConEncabezado({ hoja: 'Lista', titulo: 'Lista para revisación', tambo: PERFIL.nombre || 'Tambo', fecha: A.fmt(ref), n: L.length, crit: criteriosLista(state.xf), head: head, filas: L.map(fila), anchos: [11, 6, 7, 26, 10, 22], anotar: 5 });
+      } else {
+        wb = root.XLSX.utils.book_new(); root.XLSX.utils.book_append_sheet(wb, ws, etq);
+        buf = root.XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+      }
       var file = null; try { file = new File([buf], nombre, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }); } catch (e) {}
       // CSV separado por comas (como lo lee Excel en el celular) para los teléfonos que no dejan compartir .xlsx
       var csv = '\ufeff' + [head].concat(L.map(fila)).map(function (r) { return r.map(function (v) { v = v == null ? '' : String(v); return /[,;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); }).join('\r\n');
       var fcsv = null; try { fcsv = new File([csv], nombre.replace(/\.xlsx$/, '.csv'), { type: 'text/csv' }); } catch (e) {}
-      state.xout = { wb: wb, file: file, csv: fcsv, nombre: nombre };
+      state.xout = { wb: wb, blob: wb ? null : new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), file: file, csv: fcsv, nombre: nombre };
       // la lista queda a la vista y después se elige compartir o guardar
       var puedeComp = !!(navigator.share && (file || fcsv));
       $('#sheetXTitle').textContent = etq + ' · ' + L.length + (L.length === 1 ? ' animal' : ' animales');
@@ -7270,6 +7278,80 @@
       return new Blob(partes.concat(cd, [fin]), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     }
     // .xlsx de una hoja (encabezado en negrita); los números van como número y el resto como texto
+    // estado corto para la lista impresa: los días ya van en DEL o en el servicio
+    function estadoCorto(m) {
+      return m.map(function (t) {
+        var q;
+        if ((q = /^Servida hace (\d+) días sin diagnóstico/.exec(t))) return 'Servida ' + q[1] + ' d';
+        if (/^Parida hace \d+ días sin servicio/.test(t)) return 'Sin servicio';
+        if (/^Preñada con celo/.test(t)) return 'Preñada + celo';
+        if ((q = /^Para secar: (\d+) días al parto/.exec(t))) return 'Secar (' + q[1] + ' d al parto)';
+        if (/^Para venta/.test(t)) return 'Venta';
+        return t;
+      }).join(' · ');
+    }
+    function criteriosLista(f) {
+      var c = [];
+      if (f.sdx > 0) c.push('Servidas +' + f.sdx + ' días sin diagnóstico');
+      if (f.psv > 0) c.push('Paridas +' + f.psv + ' días sin servicio');
+      if (f.celo) c.push('Preñadas con celo');
+      if (f.secar) c.push('Para secar al ' + A.fmt(fechaSecado()));
+      if (f.venta) c.push('Para venta');
+      var cat = [f.ord && 'en ordeñe', f.sec && 'secas', f.vaq && 'vaquillonas'].filter(Boolean);
+      return c.join(' · ') + (cat.length ? ' · ' + cat.join(', ') : '') + (f.sinDesc ? ' · sin descartes' : '');
+    }
+    // Excel con encabezado (Dr. Mauro Torterolo · Libreta, título, tambo, fecha, cantidad y criterios) y listo para imprimir:
+    // A4 vertical, ancho ajustado a la hoja, encabezado de columnas repetido en cada página y número de página abajo
+    function xlsxConEncabezado(o) {
+      var X = function (v) { return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+      var col = function (i) { return String.fromCharCode(65 + i); }, nc = o.head.length, H = 6;
+      var celda = function (v, r, c, st) {
+        var ref = col(c) + r, s = st ? ' s="' + st + '"' : '';
+        if (v === '' || v == null) return st ? '<c r="' + ref + '"' + s + '/>' : '';
+        return typeof v === 'number' ? '<c r="' + ref + '"' + s + '><v>' + v + '</v></c>' : '<c r="' + ref + '"' + s + ' t="inlineStr"><is><t>' + X(v) + '</t></is></c>';
+      };
+      var linea = function (r, v, st, todo) { var t = celda(v, r, 0, st); for (var c = 1; todo && c < nc; c++) t += celda('', r, c, st); return '<row r="' + r + '">' + t + '</row>'; };
+      var rows = [
+        linea(1, 'Dr. Mauro Torterolo · Libreta', 2),
+        '<row r="2" ht="22" customHeight="1">' + celda(o.titulo, 2, 0, 3) + '</row>',
+        linea(3, o.tambo + ' · ' + o.fecha + ' · ' + o.n + (o.n === 1 ? ' animal' : ' animales'), 4),
+        linea(4, o.crit || '', 8, true),
+        '<row r="5"/>',
+        '<row r="' + H + '" ht="18" customHeight="1">' + o.head.map(function (h, c) { return celda(h, H, c, 5); }).join('') + '</row>'
+      ].concat(o.filas.map(function (f, i) { var r = H + 1 + i; return '<row r="' + r + '" ht="18" customHeight="1">' + f.map(function (v, c) { return celda(v, r, c, c === o.anotar ? 7 : 6); }).join('') + '</row>'; }));
+      var ult = col(nc - 1) + (H + o.filas.length);
+      var hoja = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+        '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:' + ult + '"/>' +
+        '<sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="' + H + '" topLeftCell="A' + (H + 1) + '" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+        '<cols>' + o.anchos.map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols>' +
+        '<sheetData>' + rows.join('') + '</sheetData>' +
+        '<printOptions horizontalCentered="1"/><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>' +
+        '<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>' +
+        '<headerFooter><oddFooter>&amp;L&amp;8' + X(o.titulo + ' · ' + o.tambo + ' · ' + o.fecha) + '&amp;R&amp;8Página &amp;P de &amp;N</oddFooter></headerFooter></worksheet>';
+      var estilos = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+        '<fonts count="6"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><sz val="9"/><color rgb="FF888780"/><name val="Calibri"/></font><font><b/><sz val="15"/><color rgb="FF3A3F47"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><sz val="11"/><color rgb="FF5F5E5A"/><name val="Calibri"/></font></fonts>' +
+        '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF3A3F47"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+        '<borders count="4"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFD3D1C7"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style="medium"><color rgb="FF2EC4B6"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FF5F5E5A"/></bottom><diagonal/></border></borders>' +
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="9">' +
+        '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+        '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+        '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+        '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+        '<xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+        '<xf numFmtId="0" fontId="4" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center"/></xf>' +
+        '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>' +
+        '<xf numFmtId="0" fontId="0" fillId="0" borderId="3" xfId="0" applyBorder="1"/>' +
+        '<xf numFmtId="0" fontId="2" fillId="0" borderId="2" xfId="0" applyFont="1" applyBorder="1"/>' +
+        '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+      var hn = X(o.hoja);
+      return zipStore([
+        ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+        ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+        ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="' + hn + '" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">\'' + hn + '\'!$' + H + ':$' + H + '</definedName></definedNames></workbook>'],
+        ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+        ['xl/styles.xml', estilos], ['xl/worksheets/sheet1.xml', hoja]
+      ]);
+    }
     function xlsxSimple(nombreHoja, head, filas, anchos) {
       var X = function (v) { return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
       var col = function (i) { return String.fromCharCode(65 + i); };
