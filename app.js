@@ -923,7 +923,7 @@
           if (!q) return;
           var d = q.d, nom = q.nom, cambio = prepararDestino(nom, d.idProd || []);
           if ((!d.tambo || externo(d.origen)) && tamboAct() && tamboAct().nombre) nom = tamboAct().nombre; // sin nombre en el respaldo: se mantiene el que ya tenía
-          var nuevo = { animales: [], todos: d.animales, idProd: d.idProd || [], vovsH: d.vovsH || null, ctrls: d.ctrls || [], curvas: d.curvas || null, bajasT: d.bajas || [], config: d.config || {}, unidades: d.unidades.length > 1 ? d.unidades : null, sel: d.sel, hist: d.hist, codes: d.codes, fecha: d.fecha, desdeHist: d.desdeHist, cargada: today(), archivo: f.name, fuente: 'syscaw', origen: d.origen || 'syscaw' };
+          var nuevo = { animales: [], todos: d.animales, idProd: d.idProd || [], vovsH: d.vovsH || null, ctrls: d.ctrls || [], curvas: d.curvas || null, bajasT: d.bajas || [], config: d.config || {}, unidades: d.unidades.length > 1 ? d.unidades : null, sel: d.sel, hist: d.hist, codes: d.codes, fecha: d.fecha, desdeHist: d.desdeHist, cargada: today(), archivo: f.name, fuente: 'syscaw', origen: d.origen || 'syscaw', idsMano: d.idsMano || null };
           return leerDB(TAMBOS.activo).then(function (viejo) { return { cambio: cambio, nom: nom, n: unirRespaldo(nuevo, viejo) }; }, function () { return { cambio: cambio, nom: nom, n: { db: nuevo, bajas: 0 } }; });
         }).then(function (r) {
           if (!r) return;
@@ -952,6 +952,7 @@
     // (bajas viejas que quedaron fuera de los 2 años, su historia y controles lecheros anteriores). Lo del respaldo nuevo manda.
     function unirRespaldo(N, V) {
       var out = { db: N, bajas: 0 };
+      if (V && V.idsMano) N.idsMano = Object.assign({}, V.idsMano, N.idsMano || {}); // los IDs cargados a mano no se pierden con el respaldo nuevo; si el archivo o link nuevo trae los suyos, se suman (en la misma caravana manda el que llega)
       if (!V || V.fuente !== 'syscaw' || !V.hist) return out;
       var ids = N.idProd || [], vids = V.idProd || [];
       if (ids.length && vids.length && !ids.some(function (x) { return vids.indexOf(x) >= 0; })) return out; // otro productor: no se mezcla
@@ -1016,7 +1017,22 @@
       return DB.unidades.filter(function (u) { return ids.indexOf(u.id) >= 0; }).map(function (u) { return u.nombre; }).join(' + ');
     }
     // arma la vista (DB.animales) según las unidades elegidas
+    /* IDs electrónicos cargados a mano (Excel caravana + ID): se guardan con el tambo, aparte de lo que trae el respaldo,
+       y se vuelven a aplicar después de cada respaldo nuevo. Mandan sobre el ID del respaldo. */
+    function rpClave(r) { var t = String(r == null ? '' : r).trim().toUpperCase(); return /^\d+(\.0+)?$/.test(t) ? String(parseInt(t, 10)) : t; }
+    function normIdElec(v) {
+      var d = String(v == null ? '' : v).replace(/\.0+$/, '').replace(/\D/g, '');
+      if (d.length === 8) return '8580000' + d;
+      if (d.length === 9) return '858000' + d;
+      if (d.length > 9 && d.length < 15) return '858' + ('000000000000' + d).slice(-12);
+      return d.length >= 15 ? d.slice(-15) : '';
+    }
+    function aplicarIdsMano(db) {
+      var M = db && db.idsMano; if (!M) return;
+      (db.todos || db.animales || []).forEach(function (a) { var v = M[rpClave(a.rp)]; if (v) a.idElec = v; });
+    }
     function aplicarUnidad() {
+      aplicarIdsMano(DB);
       if (!DB.todos) return;
       var s = DB.sel && DB.sel.length ? DB.sel : null;
       DB.animales = s ? DB.todos.filter(function (a) { return s.indexOf(a.u) >= 0; }) : DB.todos;
@@ -1121,6 +1137,8 @@
       paintLogoPreview();
       $('#btnAct').hidden = !(esVet() && DB.idProd && DB.idProd.length && !externo(DB.origen));
       $('#btnLnk').hidden = !(esVet() && (soloLink(DB.origen) || (DB.idProd && DB.idProd.length && !externo(DB.origen))));
+      $('#btnIds').hidden = !(!esOperario() && DB.animales.length); // veterinario y productor (el operario no) $('#btnIds').textContent = DB.idsMano ? 'IDs electrónicos: ' + Object.keys(DB.idsMano).length + ' cargados con Excel (sumar o cambiar)' : 'Cargar IDs electrónicos (Excel: caravana + ID)';
+      $('#btnIdsB').hidden = !(!esOperario() && DB.idsMano);
       $('#btnArch').hidden = $('#btnLnk').hidden; // el mismo tambo que va por link puede ir por archivo // FOSAPP, DHM y DelPro: solo por link
       $('#btnGh').hidden = !esVet(); $('#btnGh').textContent = ghToken() ? 'Permiso de GitHub para links: cargado (cambiar)' : 'Cargar permiso de GitHub para links';
       $('#btnInf').hidden = !(esVet() && DB.hist && DB.animales.length);
@@ -5246,7 +5264,7 @@
       var t = tamboAct();
       return leerDB(TAMBOS.activo).then(function (o) {
         if (!o || !o.hist) throw new Error('El tambo no tiene datos cargados.');
-        return { animales: o.todos || o.animales || [], bajas: o.bajasT || o.bajas || [], vovsH: o.vovsH || null, ctrls: o.ctrls || [], curvas: o.curvas || null, config: o.config || {}, unidades: o.unidades || [], sel: null, unidadesSel: [], hist: o.hist, codes: o.codes, fecha: o.fecha, desdeHist: o.desdeHist, idProd: o.idProd && o.idProd.length ? o.idProd : ['L' + meta.id], tambo: (t && t.nombre) || PERFIL.nombre || '', origen: o.origen || 'syscaw' };
+        return { animales: o.todos || o.animales || [], bajas: o.bajasT || o.bajas || [], vovsH: o.vovsH || null, ctrls: o.ctrls || [], curvas: o.curvas || null, config: o.config || {}, unidades: o.unidades || [], sel: null, unidadesSel: [], hist: o.hist, codes: o.codes, fecha: o.fecha, desdeHist: o.desdeHist, idProd: o.idProd && o.idProd.length ? o.idProd : ['L' + meta.id], tambo: (t && t.nombre) || PERFIL.nombre || '', origen: o.origen || 'syscaw', idsMano: o.idsMano || null };
       });
     }
     function subirDatos() {
@@ -7297,6 +7315,46 @@
       $('#xbtns').innerHTML = (puede ? '<button class="btn primary big" data-a="xshare">Compartir Excel (WhatsApp, mail…)</button>' : '') + '<button class="btn' + (puede ? '' : ' primary big') + '" data-a="xsave">Guardar Excel en el teléfono</button><button class="btn" data-a="xcancel">Cerrar</button>';
       $('#sheetX').hidden = false;
     }
+    function elegirIdsExcel() {
+      if (esOperario()) return;
+      if (!DB.animales.length) { toast('Primero cargá el respaldo del tambo.'); return; }
+      var inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.xls,.xlsx,.csv,.txt';
+      inp.onchange = function () { var f = inp.files && inp.files[0]; if (f) cargarIdsExcel(f); };
+      inp.click();
+    }
+    function cargarIdsExcel(f) {
+      busy(true, 'Leyendo los IDs…');
+      Promise.all([cargarXlsx(), f.arrayBuffer()]).then(function (r) {
+        var X = r[0], wb = X.read(new Uint8Array(r[1]), { type: 'array' }), ws = wb.Sheets[wb.SheetNames[0]];
+        var F = X.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' }).map(function (fl) { return fl.map(function (x) { return typeof x === 'number' ? String(Math.round(x)) : String(x == null ? '' : x); }); }); // números enteros: así un ID de 15 cifras no se corta
+        // columnas: si hay encabezado con "caravana"/"RP" e "ID"/"electrónico"/"trazabilidad" se usan esas; si no, A = caravana y B = ID
+        var cC = 0, cI = 1, desde = 0;
+        for (var i = 0; i < Math.min(F.length, 10); i++) {
+          var fila = F[i].map(function (x) { return normNom(x); }), ic = -1, ii = -1;
+          fila.forEach(function (x, j) { if (ic < 0 && /^(caravana|rp|vaca|numero|nro)/.test(x)) ic = j; else if (ii < 0 && /(id|electr|traz|snig|rfid|chip)/.test(x)) ii = j; });
+          if (ic >= 0 && ii >= 0) { cC = ic; cI = ii; desde = i + 1; break; }
+        }
+        var M = {}, n = 0, malos = 0;
+        F.slice(desde).forEach(function (fl) {
+          var c = rpClave(fl[cC]), v = normIdElec(fl[cI]);
+          if (!c && !String(fl[cI] || '').trim()) return;
+          if (!c || !v) { malos++; return; }
+          if (!M[c]) n++; M[c] = v;
+        });
+        if (!n) throw new Error('No encontré caravanas con su ID. La columna A tiene que ser la caravana y la B el ID electrónico (8, 9 o 15 números).');
+        var vivos = {}; (DB.todos || DB.animales).forEach(function (a) { vivos[rpClave(a.rp)] = 1; });
+        var fuera = Object.keys(M).filter(function (k) { return !vivos[k]; }).length;
+        DB.idsMano = Object.assign({}, DB.idsMano || {}, M);
+        aplicarIdsMano(DB); aplicarUnidad();
+        busy(false); saveDB();
+        var sinId = DB.animales.filter(function (a) { return a.cat === 'vaca' && !idTraz(a); }).length;
+        toast(n + ' IDs cargados' + (fuera ? ' · ' + fuera + ' caravanas no están en el tambo' : '') + (malos ? ' · ' + malos + ' renglones sin leer' : '') + (sinId ? ' · ' + sinId + ' vacas en ordeñe siguen sin ID' : ' · todas las vacas en ordeñe tienen ID'));
+      }).catch(function (e) { busy(false); toast('No pude leer el Excel: ' + (e && e.message || e)); });
+    }
+    function borrarIdsMano() {
+      if (!DB.idsMano || !confirm('¿Borrar los IDs electrónicos que cargaste con Excel en este tambo? Vuelven los que trae el respaldo (en FOSAPP, ninguno) cuando cargues el próximo.')) return;
+      delete DB.idsMano; saveDB(); toast('IDs del Excel borrados. Cargá el respaldo de nuevo para volver a los del programa.');
+    }
     // ID de trazabilidad para el bastón: 858 0000 + los últimos 8 números del ID electrónico
     function idTraz(a) { var d = String(a.idElec || '').replace(/\D/g, ''); return d.length >= 8 ? '8580000' + d.slice(-8) : ''; }
     function planillaBaston(refV) {
@@ -7310,7 +7368,7 @@
       state.xout = { blob: blob, file: file, csv: null, nombre: nombre };
       $('#sheetXTitle').textContent = 'Planilla para bastón · ' + L.length + ' vacas';
       $('#xopts').innerHTML = '<p class="cap" style="margin:0 0 6px">Columna A: ID de trazabilidad (858 0000 + los 8 números del ID electrónico) · B: caravana · C: lo que dice la planilla completa (parto de las preñadas, REVISAR, PARCHE, PARIDA, DESCARTE…).</p>' +
-        (sinId ? '<p class="ralerta">⚠ ' + sinId + (sinId === 1 ? ' vaca no tiene' : ' vacas no tienen') + ' ID electrónico en el respaldo: van sin ID y el bastón no las va a reconocer.</p>' : '') +
+        (sinId ? '<p class="ralerta">⚠ ' + sinId + (sinId === 1 ? ' vaca no tiene' : ' vacas no tienen') + ' ID electrónico en el respaldo: van sin ID y el bastón no las va a reconocer.' + (!esOperario() ? ' <button class="btn" data-a="idsxls" style="margin-top:6px">Cargar IDs desde Excel (caravana + ID)</button>' : '') + '</p>' : '') +
         '<div class="xprev">' + filas.map(function (f) { return '<div><b>' + esc(String(f[1])) + '</b><span>' + esc((f[0] || 'sin ID') + ' · ' + f[2]) + '</span></div>'; }).join('') + '</div><p class="cap">Archivo: ' + esc(nombre) + '</p>';
       var puede = !!(navigator.share && file);
       $('#xbtns').innerHTML = (puede ? '<button class="btn primary big" data-a="xshare">Compartir Excel (WhatsApp, mail…)</button>' : '') + '<button class="btn' + (puede ? '' : ' primary big') + '" data-a="xsave">Guardar Excel en el teléfono</button><button class="btn" data-a="xcancel">Cerrar</button>';
@@ -7605,6 +7663,8 @@
       else if (a === 'enviaract') enviarActivacion();
       else if (a === 'lnkdatos') linkDatos();
       else if (a === 'archdatos') archDatos();
+      else if (a === 'idsxls') { closeSheet(); $('#sheetX').hidden = true; elegirIdsExcel(); }
+      else if (a === 'idsborrar') { closeSheet(); borrarIdsMano(); }
       else if (a === 'archprod') archDatosRol('prod');
       else if (a === 'archop') archDatosRol('op');
       else if (a === 'archbajar') archBajar();
