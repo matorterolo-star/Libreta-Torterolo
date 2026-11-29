@@ -6937,10 +6937,9 @@
         if (fp.psv > 0) cp.push('Paridas +' + fp.psv + ' días sin servicio');
         if (fp.vac) cp.push('Vacías al tacto');
         // opción C (29/11/2026): solo caravanas, por grupo, 4 por renglón con una casilla para marcar el parche puesto
-        var G = [{ re: /^Servida/, t: cp.filter(function (x) { return /^Servidas/.test(x); })[0] || 'Servidas', l: [] }, { re: /^Parida/, t: 'Paridas +' + fp.psv + ' días sin servicio', l: [] }, { re: /^Vacía/, t: 'Vacías al tacto', l: [] }];
-        L.forEach(function (x) { for (var i = 0; i < G.length; i++) if (x.m.some(function (t) { return G[i].re.test(t); })) { G[i].l.push(x.a.rp); return; } });
         enc = { hoja: 'Parches', titulo: 'Listado de parches', anchos: [3.3, 10, 4, 3.3, 10, 4, 3.3, 10, 4, 3.3, 10], crit: cp.join(' · ') + (fp.sinDesc ? ' · sin descartes' : ''),
-          grupos: G.filter(function (g) { return g.l.length; }).map(function (g) { return { titulo: g.t + ' · ' + g.l.length, items: g.l }; }) };
+          // un solo listado (29/11/2026), sin separar por motivo, de menor a mayor bajando por columnas
+          grupos: [{ titulo: null, items: L.map(function (x) { return x.a.rp; }) }], porColumna: true };
       } else {
         // lista para revisación (opción A, 29/11/2026): una sola tabla compacta para imprimir, con encabezado y una columna en blanco para anotar el tacto
         head = ['Caravana', 'Lact', 'DEL', 'Estado', 'Servicio', 'Tacto'];
@@ -7333,15 +7332,24 @@
       if (o.grupos) {
         // grupos de caravanas en 4 columnas (casilla + caravana), sin encabezado de columnas
         nc = o.anchos.length; rows = rows.slice(0, 5); rows[3] = linea(4, o.crit || '', 8, true);
-        var r = 6;
+        var r = 6, cortes = [];
         o.grupos.forEach(function (g) {
-          r++; rows.push('<row r="' + r + '" ht="20" customHeight="1">' + celda(g.titulo, r, 0, 1) + '</row>'); r++;
-          for (var i = 0; i < g.items.length; i += 4) {
-            var t = '';
-            g.items.slice(i, i + 4).forEach(function (rp, j) { var c0 = j * 3; t += celda('', r, c0, 9) + celda(/^\d+$/.test(rp) ? +rp : rp, r, c0 + 1, 10); });
-            rows.push('<row r="' + r + '" ht="17" customHeight="1">' + t + '</row>'); r++; rows.push('<row r="' + r + '" ht="4" customHeight="1"/>'); r++;
-          }
+          if (g.titulo) { r++; rows.push('<row r="' + r + '" ht="20" customHeight="1">' + celda(g.titulo, r, 0, 1) + '</row>'); }
+          r++;
+          // porColumna: de a bloques de una hoja (30 renglones en la primera, 36 en las siguientes); en cada bloque se baja por la columna y se sigue en la de al lado
+          var B = [], i = 0, R = 30;
+          if (o.porColumna) { while (i < g.items.length) { var tb = g.items.slice(i, i + 4 * R), n = Math.ceil(tb.length / 4); B.push([]); for (var k = 0; k < n; k++) B[B.length - 1].push([0, 1, 2, 3].map(function (j) { return tb[j * n + k]; }).filter(function (v) { return v != null; })); i += 4 * R; R = 36; } }
+          else { B.push([]); for (; i < g.items.length; i += 4) B[0].push(g.items.slice(i, i + 4)); }
+          B.forEach(function (bl, bi) {
+            if (bi) cortes.push(r - 1);
+            bl.forEach(function (fila) {
+              var t = '';
+              fila.forEach(function (rp, j) { var c0 = j * 3; t += celda('', r, c0, 9) + celda(/^\d+$/.test(rp) ? +rp : rp, r, c0 + 1, 10); });
+              rows.push('<row r="' + r + '" ht="17" customHeight="1">' + t + '</row>'); r++; rows.push('<row r="' + r + '" ht="4" customHeight="1"/>'); r++;
+            });
+          });
         });
+        o.cortes = cortes;
         o.filas = new Array(r - H);
       }
       var ult = col(nc - 1) + (H + o.filas.length);
@@ -7352,7 +7360,8 @@
         '<sheetData>' + rows.join('') + '</sheetData>' +
         '<printOptions horizontalCentered="1"/><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>' +
         '<pageSetup paperSize="9" orientation="' + (o.horizontal ? 'landscape' : 'portrait') + '" fitToWidth="1" fitToHeight="0"/>' +
-        '<headerFooter><oddFooter>&amp;L&amp;8' + X(o.titulo + ' · ' + o.tambo + ' · ' + o.fecha) + '&amp;R&amp;8Página &amp;P de &amp;N</oddFooter></headerFooter></worksheet>';
+        '<headerFooter><oddFooter>&amp;L&amp;8' + X(o.titulo + ' · ' + o.tambo + ' · ' + o.fecha) + '&amp;R&amp;8Página &amp;P de &amp;N</oddFooter></headerFooter>' +
+        (o.cortes && o.cortes.length ? '<rowBreaks count="' + o.cortes.length + '" manualBreakCount="' + o.cortes.length + '">' + o.cortes.map(function (x) { return '<brk id="' + x + '" max="16383" man="1"/>'; }).join('') + '</rowBreaks>' : '') + '</worksheet>';
       var estilos = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
         '<fonts count="7"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><sz val="9"/><color rgb="FF888780"/><name val="Calibri"/></font><font><b/><sz val="15"/><color rgb="FF3A3F47"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><sz val="11"/><color rgb="FF5F5E5A"/><name val="Calibri"/></font><font><sz val="12"/><name val="Calibri"/></font></fonts>' +
         '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF3A3F47"/><bgColor indexed="64"/></patternFill></fill></fills>' +
