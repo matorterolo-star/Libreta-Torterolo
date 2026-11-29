@@ -243,13 +243,25 @@
     return { vovsH: root.SysCaw && root.SysCaw.vovsHist ? root.SysCaw.vovsHist(VL, ref) : null, idProd: nro.length >= 3 ? ['DP' + nro] : [], ctrls: ctrls, config: {}, animales: animales, bajas: bajas, hist: hist, codes: CODES, fecha: ref, desdeHist: desdeHist, tambo: tambo, conteoCat: cc, origen: 'delpro', unidades: [], fechaBackup: fch(info.fecha_backup), fantasmas: fantasmas };
   }
 
-  function fromFile(buf, nombre) {
+  // respaldo automático de DelPro (.zip con DelPro.bak): su lector (delprobak.js) se baja recién la primera vez
+  function esBak(buf) {
+    if (!buf || buf.byteLength < 30 || !esZip(buf)) return false;
+    try { var L = listaZip(buf); return Object.keys(L).some(function (k) { return k.toLowerCase() === 'delpro.bak'; }); } catch (e) { return false; }
+  }
+  function cargarBak() {
+    if (root.DelproBak) return Promise.resolve(root.DelproBak);
+    if (typeof document === 'undefined' && typeof require === 'function') return Promise.resolve(require('./delprobak.js'));
+    return new Promise(function (ok, mal) { var s = document.createElement('script'); s.src = 'delprobak.js?v=1'; s.onload = function () { root.DelproBak ? ok(root.DelproBak) : mal(new Error('no se pudo cargar el lector del respaldo de DelPro')); }; s.onerror = function () { mal(new Error('no se pudo descargar el lector del respaldo de DelPro (hace falta internet la primera vez)')); }; document.head.appendChild(s); });
+  }
+
+  function fromFile(buf, nombre, op) {
     return Promise.resolve().then(function () {
+      if (esBak(buf)) return cargarBak().then(function (B) { return B.tablas(buf, nombre, op); }).then(build);
       if (!es(buf, nombre)) throw new Error('El archivo no parece una exportación de DelPro (un .zip con las tablas en CSV).');
       return leer(buf).then(build);
     });
   }
 
-  var api = { fromFile: fromFile, es: es, build: build, leer: leer, CODES: CODES };
+  var api = { fromFile: fromFile, es: es, esBak: esBak, build: build, leer: leer, CODES: CODES };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Delpro = api;
 })(typeof window !== 'undefined' ? window : this);
