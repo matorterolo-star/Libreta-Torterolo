@@ -952,7 +952,7 @@
     // (bajas viejas que quedaron fuera de los 2 años, su historia y controles lecheros anteriores). Lo del respaldo nuevo manda.
     function unirRespaldo(N, V) {
       var out = { db: N, bajas: 0 };
-      if (V && V.idsMano && !N.idsMano) N.idsMano = V.idsMano; // los IDs cargados a mano no se pierden con el respaldo nuevo
+      if (V && V.idsMano) N.idsMano = Object.assign({}, V.idsMano, N.idsMano || {}); // los IDs cargados a mano no se pierden con el respaldo nuevo; si el archivo o link nuevo trae los suyos, se suman (en la misma caravana manda el que llega)
       if (!V || V.fuente !== 'syscaw' || !V.hist) return out;
       var ids = N.idProd || [], vids = V.idProd || [];
       if (ids.length && vids.length && !ids.some(function (x) { return vids.indexOf(x) >= 0; })) return out; // otro productor: no se mezcla
@@ -1137,8 +1137,8 @@
       paintLogoPreview();
       $('#btnAct').hidden = !(esVet() && DB.idProd && DB.idProd.length && !externo(DB.origen));
       $('#btnLnk').hidden = !(esVet() && (soloLink(DB.origen) || (DB.idProd && DB.idProd.length && !externo(DB.origen))));
-      $('#btnIds').hidden = !(esVet() && DB.animales.length); $('#btnIds').textContent = DB.idsMano ? 'IDs electrónicos: ' + Object.keys(DB.idsMano).length + ' cargados con Excel (sumar o cambiar)' : 'Cargar IDs electrónicos (Excel: caravana + ID)';
-      $('#btnIdsB').hidden = !(esVet() && DB.idsMano);
+      $('#btnIds').hidden = !(!esOperario() && DB.animales.length); // veterinario y productor (el operario no) $('#btnIds').textContent = DB.idsMano ? 'IDs electrónicos: ' + Object.keys(DB.idsMano).length + ' cargados con Excel (sumar o cambiar)' : 'Cargar IDs electrónicos (Excel: caravana + ID)';
+      $('#btnIdsB').hidden = !(!esOperario() && DB.idsMano);
       $('#btnArch').hidden = $('#btnLnk').hidden; // el mismo tambo que va por link puede ir por archivo // FOSAPP, DHM y DelPro: solo por link
       $('#btnGh').hidden = !esVet(); $('#btnGh').textContent = ghToken() ? 'Permiso de GitHub para links: cargado (cambiar)' : 'Cargar permiso de GitHub para links';
       $('#btnInf').hidden = !(esVet() && DB.hist && DB.animales.length);
@@ -7316,6 +7316,7 @@
       $('#sheetX').hidden = false;
     }
     function elegirIdsExcel() {
+      if (esOperario()) return;
       if (!DB.animales.length) { toast('Primero cargá el respaldo del tambo.'); return; }
       var inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.xls,.xlsx,.csv,.txt';
       inp.onchange = function () { var f = inp.files && inp.files[0]; if (f) cargarIdsExcel(f); };
@@ -7367,7 +7368,7 @@
       state.xout = { blob: blob, file: file, csv: null, nombre: nombre };
       $('#sheetXTitle').textContent = 'Planilla para bastón · ' + L.length + ' vacas';
       $('#xopts').innerHTML = '<p class="cap" style="margin:0 0 6px">Columna A: ID de trazabilidad (858 0000 + los 8 números del ID electrónico) · B: caravana · C: lo que dice la planilla completa (parto de las preñadas, REVISAR, PARCHE, PARIDA, DESCARTE…).</p>' +
-        (sinId ? '<p class="ralerta">⚠ ' + sinId + (sinId === 1 ? ' vaca no tiene' : ' vacas no tienen') + ' ID electrónico en el respaldo: van sin ID y el bastón no las va a reconocer.' + (esVet() ? ' <button class="btn" data-a="idsxls" style="margin-top:6px">Cargar IDs desde Excel (caravana + ID)</button>' : '') + '</p>' : '') +
+        (sinId ? '<p class="ralerta">⚠ ' + sinId + (sinId === 1 ? ' vaca no tiene' : ' vacas no tienen') + ' ID electrónico en el respaldo: van sin ID y el bastón no las va a reconocer.' + (!esOperario() ? ' <button class="btn" data-a="idsxls" style="margin-top:6px">Cargar IDs desde Excel (caravana + ID)</button>' : '') + '</p>' : '') +
         '<div class="xprev">' + filas.map(function (f) { return '<div><b>' + esc(String(f[1])) + '</b><span>' + esc((f[0] || 'sin ID') + ' · ' + f[2]) + '</span></div>'; }).join('') + '</div><p class="cap">Archivo: ' + esc(nombre) + '</p>';
       var puede = !!(navigator.share && file);
       $('#xbtns').innerHTML = (puede ? '<button class="btn primary big" data-a="xshare">Compartir Excel (WhatsApp, mail…)</button>' : '') + '<button class="btn' + (puede ? '' : ' primary big') + '" data-a="xsave">Guardar Excel en el teléfono</button><button class="btn" data-a="xcancel">Cerrar</button>';
