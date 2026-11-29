@@ -6862,7 +6862,7 @@
       if (state.xmode === 'todos') {
         $('#xopts').innerHTML = '<p class="xlbl">Categoría</p><div class="filters">' + chk('ord', 'Vacas en ordeñe') + chk('sec', 'Secas') + chk('vaq', 'Vaquillonas') + chk('ter', 'Terneras') + '</div>' +
           '<div class="filters" style="margin-top:8px">' + chk('soloDesc', 'Solo descartes') + '</div>' +
-          '<p class="cap">Columnas: caravana, trazabilidad, ubicación, categoría, último parto, días de lactancia, estado reproductivo, lactancia, nº de servicio, leche al último control y descarte. Ordenado por caravana.</p>' +
+          '<p class="cap">Columnas: caravana, trazabilidad, ubicación, categoría, último parto, días de lactancia, estado reproductivo, días desde el servicio y parto probable (preñadas y servidas), lactancia, nº de servicio, leche al último control y descarte. Ordenado por caravana.</p>' +
           '<p class="xcount"><b>' + n + '</b> ' + (n === 1 ? 'animal' : 'animales') + '</p>';
         $('#btnXok').disabled = !n; return;
       }
@@ -6913,13 +6913,21 @@
       var head = ['Caravana', 'Nombre', 'Categoría', 'Rodeo', 'Motivo', 'Lactancia', 'Último parto', 'Días en leche', 'Último servicio', 'Días desde servicio', 'Nº servicio', 'Toro', 'Inseminador', 'Último tacto', 'Resultado', 'Descarte', 'Litros último control'];
       var enc = null;
       if (todos) {
-        head = ['Caravana', 'Trazabilidad', 'Ubicación', 'Categoría', 'Último parto', 'Días de lactancia', 'Estado reproductivo', 'Lactancia', 'Nº servicio', 'Litros último control', 'Descarte'];
+        // días desde el último servicio: en las preñadas, del servicio que la preñó (parto probable − gestación); en las servidas, del último servicio
+        head = ['Caravana', 'Trazabilidad', 'Ubicación', 'Categoría', 'Último parto', 'Días de lactancia', 'Estado reproductivo', 'Días desde servicio', 'Parto probable', 'Lactancia', 'Nº servicio', 'Litros último control', 'Descarte'];
         fila = function (x) {
-          var a = x.a, del = delDe(a);
-          return [/^\d+$/.test(a.rp) ? +a.rp : a.rp, a.idElec || '', a.rod || '', tCat(a), a.pFecha ? A.fmt(a.pFecha) : '', del != null ? del : '', labelOf(a), a.pN || '', tServN(a), tLeche(a), a.rech ? 'Sí' + ((a.rechDet || a.rech) ? ': ' + (a.rechDet || a.rech) : '') : ''];
+          var a = x.a, del = delDe(a), d = A.derive(a, ref), dS = '';
+          if (a.estado === 'prenada' && d.partoProb) dS = A.diffDays(ref, A.addDays(d.partoProb, -A.GEST));
+          else if (a.estado === 'servida' && a.sFecha) dS = A.diffDays(ref, a.sFecha);
+          return [/^\d+$/.test(a.rp) ? +a.rp : a.rp, a.idElec || '', a.rod || '', tCat(a), a.pFecha ? A.fmt(a.pFecha) : '', del != null ? del : '', labelOf(a), dS, a.estado === 'prenada' && d.partoProb ? A.fmt(d.partoProb) : '', a.pN || '', tServN(a), tLeche(a), a.rech ? 'Sí' + ((a.rechDet || a.rech) ? ': ' + (a.rechDet || a.rech) : '') : ''];
         };
-        enc = { hoja: 'Animales', titulo: 'Listado de animales', horizontal: true, anchos: [10, 17, 12, 11, 12, 11, 16, 10, 10, 12, 24],
+        enc = { hoja: 'Animales', titulo: 'Listado de animales', horizontal: true, anchos: [9, 17, 11, 10, 11, 10, 15, 10, 11, 9, 9, 10, 22],
           crit: [state.xf.ord && 'en ordeñe', state.xf.sec && 'secas', state.xf.vaq && 'vaquillonas', state.xf.ter && 'terneras'].filter(Boolean).join(', ').replace(/^./, function (c) { return c.toUpperCase(); }) + (state.xf.soloDesc ? ' · solo descartes' : '') };
+        // la ubicación sale cuando no agrega nada (vacía o igual a la categoría en todos, como en FOSAPP: Ordeñe / Ordeñe)
+        if (L.every(function (x) { var u = normNom(x.a.rod); return !u || u === normNom(tCat(x.a)); })) {
+          var fila0 = fila; fila = function (x) { var r = fila0(x); r.splice(2, 1); return r; };
+          head.splice(2, 1); enc.anchos.splice(2, 1);
+        }
       } else if (parches) {
         // parches: solo caravana (de menor a mayor) y fecha del último servicio de la lactancia; encabezado en la fila 1
         head = ['Caravana', 'Fecha último servicio'];
@@ -6928,7 +6936,11 @@
         if (fp.smin > 0 || fp.smax > 0) cp.push('Servidas ' + (fp.smin > 0 && fp.smax > 0 ? 'entre ' + fp.smin + ' y ' + fp.smax : fp.smin > 0 ? '+' + fp.smin : 'hasta ' + fp.smax) + ' días');
         if (fp.psv > 0) cp.push('Paridas +' + fp.psv + ' días sin servicio');
         if (fp.vac) cp.push('Vacías al tacto');
-        enc = { hoja: 'Parches', titulo: 'Listado de parches', anchos: [12, 22], crit: cp.join(' · ') + (fp.sinDesc ? ' · sin descartes' : '') };
+        // opción C (29/11/2026): solo caravanas, por grupo, 4 por renglón con una casilla para marcar el parche puesto
+        var G = [{ re: /^Servida/, t: cp.filter(function (x) { return /^Servidas/.test(x); })[0] || 'Servidas', l: [] }, { re: /^Parida/, t: 'Paridas +' + fp.psv + ' días sin servicio', l: [] }, { re: /^Vacía/, t: 'Vacías al tacto', l: [] }];
+        L.forEach(function (x) { for (var i = 0; i < G.length; i++) if (x.m.some(function (t) { return G[i].re.test(t); })) { G[i].l.push(x.a.rp); return; } });
+        enc = { hoja: 'Parches', titulo: 'Listado de parches', anchos: [3.3, 10, 4, 3.3, 10, 4, 3.3, 10, 4, 3.3, 10], crit: cp.join(' · ') + (fp.sinDesc ? ' · sin descartes' : ''),
+          grupos: G.filter(function (g) { return g.l.length; }).map(function (g) { return { titulo: g.t + ' · ' + g.l.length, items: g.l }; }) };
       } else {
         // lista para revisación (opción A, 29/11/2026): una sola tabla compacta para imprimir, con encabezado y una columna en blanco para anotar el tacto
         head = ['Caravana', 'Lact', 'DEL', 'Estado', 'Servicio', 'Tacto'];
@@ -7318,20 +7330,34 @@
         '<row r="5"/>',
         '<row r="' + H + '" ht="' + alto + '" customHeight="1">' + o.head.map(function (h, c) { return celda(h, H, c, 5); }).join('') + '</row>'
       ].concat(o.filas.map(function (f, i) { var r = H + 1 + i; return '<row r="' + r + '" ht="18" customHeight="1">' + f.map(function (v, c) { return celda(v, r, c, c === o.anotar ? 7 : 6); }).join('') + '</row>'; }));
+      if (o.grupos) {
+        // grupos de caravanas en 4 columnas (casilla + caravana), sin encabezado de columnas
+        nc = o.anchos.length; rows = rows.slice(0, 5); rows[3] = linea(4, o.crit || '', 8, true);
+        var r = 6;
+        o.grupos.forEach(function (g) {
+          r++; rows.push('<row r="' + r + '" ht="20" customHeight="1">' + celda(g.titulo, r, 0, 1) + '</row>'); r++;
+          for (var i = 0; i < g.items.length; i += 4) {
+            var t = '';
+            g.items.slice(i, i + 4).forEach(function (rp, j) { var c0 = j * 3; t += celda('', r, c0, 9) + celda(/^\d+$/.test(rp) ? +rp : rp, r, c0 + 1, 10); });
+            rows.push('<row r="' + r + '" ht="17" customHeight="1">' + t + '</row>'); r++; rows.push('<row r="' + r + '" ht="4" customHeight="1"/>'); r++;
+          }
+        });
+        o.filas = new Array(r - H);
+      }
       var ult = col(nc - 1) + (H + o.filas.length);
       var hoja = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
         '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:' + ult + '"/>' +
-        '<sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="' + H + '" topLeftCell="A' + (H + 1) + '" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+        '<sheetViews><sheetView workbookViewId="0" showGridLines="0">' + (o.grupos ? '' : '<pane ySplit="' + H + '" topLeftCell="A' + (H + 1) + '" activePane="bottomLeft" state="frozen"/>') + '</sheetView></sheetViews>' +
         '<cols>' + o.anchos.map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols>' +
         '<sheetData>' + rows.join('') + '</sheetData>' +
         '<printOptions horizontalCentered="1"/><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>' +
         '<pageSetup paperSize="9" orientation="' + (o.horizontal ? 'landscape' : 'portrait') + '" fitToWidth="1" fitToHeight="0"/>' +
         '<headerFooter><oddFooter>&amp;L&amp;8' + X(o.titulo + ' · ' + o.tambo + ' · ' + o.fecha) + '&amp;R&amp;8Página &amp;P de &amp;N</oddFooter></headerFooter></worksheet>';
       var estilos = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-        '<fonts count="6"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><sz val="9"/><color rgb="FF888780"/><name val="Calibri"/></font><font><b/><sz val="15"/><color rgb="FF3A3F47"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><sz val="11"/><color rgb="FF5F5E5A"/><name val="Calibri"/></font></fonts>' +
+        '<fonts count="7"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><sz val="9"/><color rgb="FF888780"/><name val="Calibri"/></font><font><b/><sz val="15"/><color rgb="FF3A3F47"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><sz val="11"/><color rgb="FF5F5E5A"/><name val="Calibri"/></font><font><sz val="12"/><name val="Calibri"/></font></fonts>' +
         '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF3A3F47"/><bgColor indexed="64"/></patternFill></fill></fills>' +
-        '<borders count="4"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFD3D1C7"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style="medium"><color rgb="FF2EC4B6"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FF5F5E5A"/></bottom><diagonal/></border></borders>' +
-        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="9">' +
+        '<borders count="5"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFD3D1C7"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style="medium"><color rgb="FF2EC4B6"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FF5F5E5A"/></bottom><diagonal/></border><border><left style="thin"><color rgb="FF5F5E5A"/></left><right style="thin"><color rgb="FF5F5E5A"/></right><top style="thin"><color rgb="FF5F5E5A"/></top><bottom style="thin"><color rgb="FF5F5E5A"/></bottom><diagonal/></border></borders>' +
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="11">' +
         '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
         '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
         '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
@@ -7341,12 +7367,14 @@
         '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>' +
         '<xf numFmtId="0" fontId="0" fillId="0" borderId="3" xfId="0" applyBorder="1"/>' +
         '<xf numFmtId="0" fontId="2" fillId="0" borderId="2" xfId="0" applyFont="1" applyBorder="1"/>' +
+        '<xf numFmtId="0" fontId="0" fillId="0" borderId="4" xfId="0" applyBorder="1"/>' +
+        '<xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center" indent="1"/></xf>' +
         '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
       var hn = X(o.hoja);
       return zipStore([
         ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
         ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
-        ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="' + hn + '" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">\'' + hn + '\'!$' + H + ':$' + H + '</definedName></definedNames></workbook>'],
+        ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="' + hn + '" sheetId="1" r:id="rId1"/></sheets>' + (o.grupos ? '' : '<definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">\'' + hn + '\'!$' + H + ':$' + H + '</definedName></definedNames>') + '</workbook>'],
         ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
         ['xl/styles.xml', estilos], ['xl/worksheets/sheet1.xml', hoja]
       ]);
