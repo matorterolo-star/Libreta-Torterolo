@@ -38,7 +38,7 @@
     if (!M || !B) throw new Error('No se pudo cargar el lector de DHM.');
     var R = new M(B.from(buf instanceof ArrayBuffer ? buf : buf.buffer ? buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) : buf));
     var nombres = {}; R.getTableNames().forEach(function (n) { nombres[n] = 1; });
-    if (!nombres.DHM_Animales || !nombres.DHM_Establecimientos) throw new Error('La base no tiene las tablas de DHM (DHM_Animales, DHM_Establecimientos).');
+    if (!nombres.DHM_Animales || !nombres.DHM_Establecimientos) throw new Error('El respaldo no tiene las tablas de DHM (DHM_Animales, DHM_Establecimientos).');
     return {
       table: function (n, cols) {
         if (!nombres[n]) return [];
@@ -361,9 +361,9 @@
   function fromFile(buf, nombre, opts) {
     opts = opts || {};
     return Promise.resolve().then(function () {
-      if (!es(buf)) throw new Error('El archivo no parece una base de DHM.');
+      if (!es(buf)) throw new Error('El archivo no parece un respaldo de DHM.');
       var D = abrir(buf), us = unidades(D);
-      if (!us.length) throw new Error('La base de DHM no tiene hembras activas.');
+      if (!us.length) throw new Error('El respaldo de DHM no tiene hembras activas.');
       var todo = build(D, { unidades: us, nombreArchivo: nombre });
       us.forEach(function (u) { ['total', 'vaca', 'seca', 'vaquillona', 'ternera'].forEach(function (k) { u[k] = 0; }); });
       var porId = {}; us.forEach(function (u) { porId[u.id] = u; });
@@ -383,7 +383,7 @@
     return opts.unrar.createExtractorFromData({ data: buf, wasmBinary: opts.wasmBinary }).then(function (ex) {
       var l = ex.extract({ files: function (h) { return /\.(mdb|accdb)$/i.test(h.name); } });
       for (var f of l.files) if (f.extraction) return f.extraction.buffer.slice(f.extraction.byteOffset, f.extraction.byteOffset + f.extraction.byteLength);
-      throw new Error('El .rar no trae una base de DHM (.mdb).');
+      throw new Error('El .rar no trae un respaldo de DHM (.mdb).');
     });
   }
 

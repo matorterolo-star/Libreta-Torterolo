@@ -267,9 +267,9 @@
   function fromFile(buf, nombre) {
     return new Promise(function (ok, mal) {
       try {
-        if (!es(buf)) throw new Error('El archivo no parece una base de SIGEA.');
+        if (!es(buf)) throw new Error('El archivo no parece un respaldo de SIGEA.');
         var D = db(buf);
-        if (D.rels.A_ANIMAL == null || D.rels.A_PARTO == null) throw new Error('La base no tiene las tablas de SIGEA (A_ANIMAL, A_PARTO).');
+        if (D.rels.A_ANIMAL == null || D.rels.A_PARTO == null) throw new Error('El respaldo no tiene las tablas de SIGEA (A_ANIMAL, A_PARTO).');
         var d = build(D, { nombreArchivo: nombre });
         d.unidades = []; d.sel = null; d.unidadesSel = [];
         ok(d);

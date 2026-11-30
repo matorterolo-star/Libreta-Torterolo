@@ -31,10 +31,10 @@
   function sacarSqlite(buf, XLSX) {
     var u = new Uint8Array(buf);
     if (esSqlite(u)) return u;
-    if (!esZip(u) || !XLSX || !XLSX.CFB) throw new Error('El archivo no parece una base de FOSAPP.');
+    if (!esZip(u) || !XLSX || !XLSX.CFB) throw new Error('El archivo no parece un respaldo de FOSAPP.');
     var z = XLSX.CFB.read(u, { type: 'buffer' }), f = null;
     z.FileIndex.forEach(function (x) { if (!f && /\.sqlite$/i.test(x.name || '') && x.content && x.content.length) f = x; });
-    if (!f) throw new Error('El .zip no trae la base de FOSAPP (fosapp.sqlite).');
+    if (!f) throw new Error('El .zip no trae el respaldo de FOSAPP (fosapp.sqlite).');
     return f.content instanceof Uint8Array ? f.content : new Uint8Array(f.content);
   }
   function filas(db, sql) {
@@ -249,7 +249,7 @@
     var db = new SQL.Database(u);
     try {
       var ok = filas(db, "select count(*) from sqlite_master where name in ('Animal','Evento','EventoDato')")[0][0];
-      if (ok < 3) throw new Error('La base no tiene las tablas de FOSAPP (Animal, Evento).');
+      if (ok < 3) throw new Error('El respaldo no tiene las tablas de FOSAPP (Animal, Evento).');
       var d = build(db, { nombreArchivo: nombre });
       d.unidades = []; d.sel = null; d.unidadesSel = [];
       return d;
