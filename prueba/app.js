@@ -359,12 +359,13 @@
     return out;
   }
   // lactancias que cumplen 150 días en leche entre desde y hasta: ¿se preñaron antes de los 150 días?
-  function pren150(animales, esPren, esVac, desde, hasta, pev, ref) {
-    var R = [];
+  // dias: 150 por defecto; también se usa con 200 (preñadas antes de los 200 días en leche, para los informes anuales)
+  function pren150(animales, esPren, esVac, desde, hasta, pev, ref, dias) {
+    var R = [], D = dias || 150;
     animales.forEach(function (x) {
       var h = x.h; if (!h || !h.pa || !h.pa.length || !h.ev || !h.ta) return;
       lactConc(h, esPren, esVac).forEach(function (l) {
-        var d150 = addDays(l.p, 150); if (d150 < desde || d150 > hasta) return;
+        var d150 = addDays(l.p, D); if (d150 < desde || d150 > hasta) return;
         if (x.salida && x.salida <= l.p) return;
         if (x.uEn && !x.uEn(d150)) return; // con varias unidades: cuenta donde estaba a los 150 días
         var ok = !!l.conc && l.conc <= d150;
@@ -6026,6 +6027,9 @@
         // preñadas a 150 días en leche de los últimos 12 meses: no depende de la época de servicio
         var Q12 = A.pren150(PD.an, esPren, esVacia, A.addDays(ref, -365), A.addDays(ref, -30), PD.pev, ref).filter(function (q) { return !q.excl; });
         if (Q12.length >= 30) r.p150 = Q12.filter(function (q) { return q.ok; }).length / Q12.length * 100;
+        // la misma cuenta a los 200 días en leche (vacas que cumplieron 200 días en los 12 meses)
+        var Q2 = A.pren150(PD.an, esPren, esVacia, A.addDays(ref, -365), A.addDays(ref, -30), PD.pev, ref, 200).filter(function (q) { return !q.excl; });
+        if (Q2.length >= 30) r.p200 = Q2.filter(function (q) { return q.ok; }).length / Q2.length * 100;
       } catch (e) {} finally { PZC.k = null; }
       // recría, intervalos, seca y salida del tambo (Línea de vida)
       try {
@@ -6280,13 +6284,14 @@
       { k: 'p12V', g: 'De la preñez al parto', t: 'Partos de vacas, últimos 12 meses', u: '%', alto: true, d: 0, sub: function (f) { return f.pv ? f.pv.reduce(function (a, b) { return a + b; }, 0) + ' partos · vaca masa ' + Math.round(f.vm) : ''; }, val: function (f) { return f.pv && f.vm >= 20 ? f.pv.reduce(function (a, b) { return a + b; }, 0) / f.vm * 100 : null; }, nota: 'Partos de vacas (2ª lactancia o más, sin abortos) de los últimos 12 meses en % de la vaca masa promedio (ordeñe + secas) de esos meses: la misma cuenta que la tarjeta Partos de cada tambo. En los tambos estacionales es la cosecha de la zafra pasada.' },
       { k: 'p12Q', g: 'De la preñez al parto', t: 'Partos de vaquillonas, últimos 12 meses', u: '%', alto: null, neutro: true, d: 0, sub: function (f) { return f.pq ? f.pq.reduce(function (a, b) { return a + b; }, 0) + ' partos' : ''; }, val: function (f) { return f.pq && f.vm >= 20 ? f.pq.reduce(function (a, b) { return a + b; }, 0) / f.vm * 100 : null; }, nota: 'Partos de vaquillonas (primer parto) de los últimos 12 meses en % de la vaca masa promedio: la reposición que entró.' },
       { k: 'p12T', g: 'De la preñez al parto', t: 'Partos totales, últimos 12 meses', u: '%', alto: true, d: 0, val: function (f) { return f.pv && f.pq && f.vm >= 20 ? (f.pv.reduce(function (a, b) { return a + b; }, 0) + f.pq.reduce(function (a, b) { return a + b; }, 0)) / f.vm * 100 : null; }, nota: 'Vacas más vaquillonas paridas en los últimos 12 meses en % de la vaca masa promedio.' },
-      { k: 'ppPar', todos: true, cero: true, g: 'De la preñez al parto', t: 'Preñeces que terminaron en parto', u: '%', alto: true, d: 0, sub: function (f) { return f.pp ? f.pp.par + ' partos de ' + f.pp.n + ' preñeces confirmadas' : ''; }, val: function (f) { return f.pp ? f.pp.par / f.pp.n * 100 : null; }, nota: 'Preñeces confirmadas por tacto (vacas y vaquillonas) con parto esperado (concepción + 283 días) en el último ejercicio cerrado, el mismo de los partos de multíparas: cuántas parieron (parto entre 240 y 320 días de la concepción).' },
-      { k: 'ppPer', todos: true, cero: true, g: 'De la preñez al parto', t: 'Preñeces perdidas', u: '%', alto: false, d: 1, val: function (f) { return f.pp ? (f.pp.ab + f.pp.perd) / f.pp.n * 100 : null; }, nota: 'De esas preñeces: abortos anotados más las que quedaron vacías después del tacto (tacto vacía o un servicio nuevo antes del parto).' },
-      { k: 'ppAb', todos: true, cero: true, g: 'De la preñez al parto', t: 'Abortos anotados', u: '%', alto: false, d: 1, val: function (f) { return f.pp ? f.pp.ab / f.pp.n * 100 : null; }, nota: 'De esas preñeces, las que tienen un aborto anotado.' },
-      { k: 'ppBaj', todos: true, cero: true, g: 'De la preñez al parto', t: 'Vendidas o muertas preñadas', u: '%', alto: false, d: 1, sub: function (f) { return f.pp ? f.pp.ven + ' vendidas · ' + f.pp.mue + ' muertas' : ''; }, val: function (f) { return f.pp ? (f.pp.ven + f.pp.mue) / f.pp.n * 100 : null; }, nota: 'De esas preñeces, las vacas o vaquillonas que salieron del tambo preñadas, antes de parir.' },
-      { k: 'ppSin', todos: true, cero: true, g: 'De la preñez al parto', t: 'Sin registro del parto', u: '%', alto: false, d: 1, val: function (f) { return f.pp ? f.pp.sin / f.pp.n * 100 : null; }, nota: 'De esas preñeces, las que siguen en el tambo sin parto, aborto ni tacto vacía anotados: casi siempre un parto que no se cargó.' },
+      { k: 'ppPar', todos: true, perPropio: true, cero: true, g: 'De la preñez al parto', t: 'Preñeces que terminaron en parto', u: '%', alto: true, d: 0, sub: function (f) { return f.pp ? f.pp.par + ' partos de ' + f.pp.n + ' preñeces confirmadas' : ''; }, val: function (f) { return f.pp ? f.pp.par / f.pp.n * 100 : null; }, nota: 'Preñeces confirmadas por tacto (vacas y vaquillonas) con parto esperado (concepción + 283 días) en el último ejercicio cerrado, el mismo de los partos de multíparas: cuántas parieron (parto entre 240 y 320 días de la concepción).' },
+      { k: 'ppPer', todos: true, perPropio: true, cero: true, g: 'De la preñez al parto', t: 'Preñeces perdidas', u: '%', alto: false, d: 1, val: function (f) { return f.pp ? (f.pp.ab + f.pp.perd) / f.pp.n * 100 : null; }, nota: 'De esas preñeces: abortos anotados más las que quedaron vacías después del tacto (tacto vacía o un servicio nuevo antes del parto).' },
+      { k: 'ppAb', todos: true, perPropio: true, cero: true, g: 'De la preñez al parto', t: 'Abortos anotados', u: '%', alto: false, d: 1, val: function (f) { return f.pp ? f.pp.ab / f.pp.n * 100 : null; }, nota: 'De esas preñeces, las que tienen un aborto anotado.' },
+      { k: 'ppBaj', todos: true, perPropio: true, cero: true, g: 'De la preñez al parto', t: 'Vendidas o muertas preñadas', u: '%', alto: false, d: 1, sub: function (f) { return f.pp ? f.pp.ven + ' vendidas · ' + f.pp.mue + ' muertas' : ''; }, val: function (f) { return f.pp ? (f.pp.ven + f.pp.mue) / f.pp.n * 100 : null; }, nota: 'De esas preñeces, las vacas o vaquillonas que salieron del tambo preñadas, antes de parir.' },
+      { k: 'ppSin', todos: true, perPropio: true, cero: true, g: 'De la preñez al parto', t: 'Sin registro del parto', u: '%', alto: false, d: 1, val: function (f) { return f.pp ? f.pp.sin / f.pp.n * 100 : null; }, nota: 'De esas preñeces, las que siguen en el tambo sin parto, aborto ni tacto vacía anotados: casi siempre un parto que no se cargó.' },
       { k: 'oto', g: 'Reproducción', t: 'Partos de otoño confirmados, contra el otoño pasado', u: '%', alto: true, d: 0, sub: function (f) { return f.oto ? f.oto.conf + ' preñeces confirmadas · ' + f.oto.pas + ' partos el otoño pasado' : ''; }, val: function (f) { return f.oto ? f.oto.conf / f.oto.pas * 100 : null; }, nota: 'Preñadas por tacto (vacas y vaquillonas) con parto probable de febrero a mayo del año que viene, en % de los partos de febrero a mayo de este año. Solo lo confirmado: sube a medida que se tacta.' },
       { k: 'p150', g: 'Reproducción', t: 'Preñadas a 150 días en leche, últimos 12 meses', u: '%', alto: true, d: 0, val: function (f) { return f.p150; }, nota: 'Vacas que cumplieron 150 días en leche en los últimos 12 meses y se preñaron antes. No depende de la época de servicio.' },
+      { k: 'p200', g: 'Reproducción', t: 'Preñadas a 200 días en leche, últimos 12 meses', u: '%', alto: true, d: 0, val: function (f) { return f.p200; }, nota: 'Vacas que cumplieron 200 días en leche en los últimos 12 meses y se preñaron antes. La misma cuenta que a los 150 días, con más margen: muestra cuántas quedan vacías tarde en la lactancia.' },
       { k: 'ps', g: 'Reproducción', t: '% de vacas servidas', u: '%', alto: true, d: 0, val: function (f) { return f.ps; }, nota: 'Vacas vacías al inicio de la temporada que cumplieron la espera voluntaria (las mismas del % preñez general) y recibieron al menos un servicio en la temporada. No depende de los ciclos de 21 días.' },
       { k: 'pg', g: 'Reproducción', t: '% preñez general', u: '%', alto: true, d: 0, val: function (f) { return f.pg; }, nota: 'Vacas preñadas en la temporada / vacas aptas al inicio (como el informe anual).' },
       { k: 'ips', sinToro: true, g: 'Reproducción', t: 'Intervalo parto – 1er servicio', u: 'días', alto: false, d: 0, val: function (f) { return f.ips; }, nota: 'Días promedio, temporada actual.' },
@@ -6343,12 +6348,13 @@
     // Bloque A: el último ejercicio cerrado (julio–junio o año calendario), cada tambo cortado al cierre con las mismas cuentas.
     // Bloque B: la temporada en curso, a la fecha de cada respaldo. Bloque C: lo que viene (solo lo confirmado por tacto).
     // Cada indicador va en una sola sección, la misma en el Panel, el Ranking, Tambo y la tabla de indicadores. Los que no están
-    // en ninguna quedan en el anexo (tabla y ranking), así no se pierde ninguno. p: los que van como cuadro en el Panel;
-    // kc / pc: los que se suman en el año calendario (las tasas de 21 días no se leen en un julio–junio).
+    // en ninguna quedan en el anexo (tabla y ranking), así no se pierde ninguno. p: los que van como cuadro en el Panel.
+    // Los informes anuales (julio–junio y año calendario) van con indicadores de período cerrado; las tasas de servicio,
+    // concepción y preñez cada 21 días son de seguimiento y quedan en la temporada en curso (decidido el 30/11/2026).
     var POB_SECS = [
-      { t: 'Preñar', bl: 'A', c: ['#378ADD', '#185FA5', '#85B7EB'], k: ['ps', 'p150', 'pg', 'ips', 'ipp'], p: ['ps', 'p150', 'pg', 'ipp'], kc: ['serv', 'conc', 'pren'], pc: ['serv', 'conc', 'pren'], d: 'Si las vacas se sirvieron y se preñaron a tiempo.' },
-      { t: 'De la preñez al parto', bl: 'A', c: ['#BA7517', '#854F0B', '#EF9F27'], k: [], p: [], d: 'Cuántas de las vacas de la zafra llegaron a parir.' },
-      { t: 'Partos', bl: 'A', c: ['#BA7517', '#854F0B', '#EF9F27'], k: ['p12V', 'p12Q', 'iep'], p: ['p12V', 'p12Q'], d: 'Los partos del período, en % de la vaca masa.' },
+      { t: 'Preñar', bl: 'A', c: ['#378ADD', '#185FA5', '#85B7EB'], k: ['ps', 'pg', 'p150', 'p200', 'ips', 'ipp', 'iep'], p: ['ps', 'pg', 'p150', 'p200', 'ips', 'ipp', 'iep'], d: 'Si las vacas se sirvieron y se preñaron a tiempo.' },
+      { t: 'De la preñez al parto', bl: 'A', c: ['#BA7517', '#854F0B', '#EF9F27'], k: ['ppPer', 'ppBaj', 'ppPar', 'ppSin'], p: ['ppPer', 'ppBaj'], d: 'Lo que se cae entre el tacto y el parto: los cuadros, en % de las preñeces confirmadas; la cascada, cada 100 vacas de vaca masa.' },
+      { t: 'Partos', bl: 'A', c: ['#BA7517', '#854F0B', '#EF9F27'], k: ['p12V', 'p12Q'], p: ['p12V', 'p12Q'], d: 'Los partos del período, en % de la vaca masa.' },
       { t: 'Rodeo y leche', bl: 'A', c: ['#1D9E75', '#0F6E56', '#5DCAA5'], k: ['po', 'delP', 'l3', 'secaOk', 'lv12', 'picoP', 'picoM', 'pers'], p: ['po', 'secaOk', 'lv12'], d: 'Cómo quedó el rodeo en ordeñe y cuánto produjo.' },
       { t: 'Recría y reposición', bl: 'A', c: ['#7F77DD', '#534AB7', '#AFA9EC'], k: ['e1s', 'e1p', 'p24', 'vC1', 'vPren', 'repo'], p: ['e1p', 'repo'], d: 'Las vaquillonas que entran y las vacas que hay que reponer.' },
       { t: 'Bajas y salud', bl: 'A', c: ['#D85A30', '#993C1D', '#F0997B'], k: ['salT', 'muV', 'mTer', 'czRep', 'czMas', 'czPat', 'salLac', 'mInc', 'mPv', 'mRep'], p: ['salT', 'muV', 'mTer', 'mInc'], d: 'Por qué y cuándo salen las vacas, y la mastitis.' },
@@ -6832,7 +6838,7 @@
       var a = S.min, b = S.max, w = function (x) { return b > a ? ((x - a) / (b - a) * 100).toFixed(1) : '50'; };
       return '<button class="ppk" style="--sc:' + s.c[0] + '" data-a="pobir" data-g="' + esc(s.t) + '"><span>' + esc(pobNomS(ind, s)) + '</span><b>' + pobFmt(S.prom, ind).replace(/ (días|meses|años|L|puntos)$/, '<em>$1</em>') + '</b>' +
         '<div class="ppb"><i></i><em style="left:' + w(S.p25) + '%;width:' + Math.max(1, w(S.p75) - w(S.p25)).toFixed(1) + '%"></em><u style="left:' + w(S.med) + '%"></u></div>' +
-        '<small>Promedio · rango ' + pobNum(a, ind) + ' a ' + pobNum(b, ind) + (ind.u && ind.u !== '%' ? ' ' + ind.u : ind.u) + ' · ' + S.n + ' tambos</small>' + (s.bl === 'A' ? '' : '<small class="ppper">' + esc(pobPer(ind, F)) + '</small>') + '</button>';
+        '<small>Promedio · rango ' + pobNum(a, ind) + ' a ' + pobNum(b, ind) + (ind.u && ind.u !== '%' ? ' ' + ind.u : ind.u) + ' · ' + S.n + ' tambos</small>' + (s.bl === 'A' && !ind.perPropio ? '' : '<small class="ppper">' + esc(pobPer(ind, F)) + '</small>') + '</button>';
     }
     function pobTiles(s, F) { var h = s.p.map(function (k) { return pobTile(k, s, F); }).join(''); return h ? '<div class="ppg">' + h + '</div>' : ''; }
     function pobBlk(n, t, sub) { return '<h2 class="ppblk"><span>' + n + '</span><div>' + esc(t) + '<small>' + sub + '</small></div></h2>'; }
@@ -7058,7 +7064,7 @@
         (R.guardado === false ? '<p class="cap"><b>No se pudo guardar</b> (falta lugar en el equipo).</p>' : '');
       var head = '<section class="card rkhead">' +
         '<div class="kpis"><div><b>' + Object.keys(ids).length + '</b><span>Tambos</span></div><div><b>' + nf(vm) + '</b><span>Vaca masa promedio</span></div><div><b>' + R.fuera.length + '</b><span>Quedaron afuera</span></div></div>' + est +
-        '<p class="cap">Donde un indicador dice "últimos 12 meses" o "temporada", acá es este período. ' + (R.tipo === 'jj' ? 'La reproducción se mide con % de vacas servidas, preñadas a 150 días, intervalos y % preñez general; las tasas de servicio y de preñez cada 21 días van en el informe de año calendario.' : 'Los ciclos de 21 días se cierran con los tactos hasta ' + EJ_MARGEN + ' días después del cierre.') + '</p>' +
+        '<p class="cap">Donde un indicador dice "últimos 12 meses" o "temporada", acá es este período. La reproducción se mide con indicadores de período cerrado: % de vacas servidas, % de preñez general, preñadas antes de los 150 y de los 200 días en leche, e intervalos parto–1er servicio, parto–preñez y entre partos. Las tasas de servicio, concepción y preñez cada 21 días son para seguir la temporada: están en el bloque 2.</p>' +
         (R.fuera.length || err.length ? '<details class="nota"><summary>Quedaron afuera (' + (R.fuera.length + err.length) + ')</summary><ul class="ejfuera">' + R.fuera.concat(err.map(function (f) { return { nombre: f.nombre, motivo: f.error ? 'error al calcular' : 'sin datos' }; })).map(function (q) { return '<li><b>' + esc(q.nombre) + '</b>: ' + esc(q.motivo) + '</li>'; }).join('') + '</ul></details>' : '') + '</section>';
       if (!F.length) return tit + ctrl + head;
       var cuerpo = SECS.filter(function (s) { return s.bl === 'A'; }).map(function (s) {
