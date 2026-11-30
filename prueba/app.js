@@ -751,7 +751,7 @@
     }
     function quitarTambo(id) {
       var t = null; TAMBOS.lista.forEach(function (x) { if (x.id === id) t = x; });
-      if (!t || !confirm('¿Quitar ' + (t.nombre || 'este tambo') + ' de este teléfono? Se borra su libreta; la podés volver a cargar con el respaldo.')) return;
+      if (!t || !confirm('¿Quitar ' + (t.nombre || 'este tambo') + ' de este teléfono? Se borran sus datos; los podés volver a cargar con el respaldo.')) return;
       TAMBOS.lista = TAMBOS.lista.filter(function (x) { return x.id !== id; });
       idbDel(dbKey(id)); try { localStorage.removeItem(KEY + ':' + id); } catch (e) {}
       ['cat', 'ini21', 'fsec'].forEach(function (k) { try { localStorage.removeItem('libreta:' + k + ':' + id); } catch (e) {} });
@@ -767,7 +767,7 @@
       $('#tlist').innerHTML = L.length ? L.map(function (t) {
         var act = t.id === TAMBOS.activo;
         return '<div class="topt' + (act ? ' act' : '') + '"><button class="tsel" data-tambo="' + t.id + '"' + (act ? ' aria-current="true"' : '') + '><b>' + esc(t.nombre || 'Sin nombre') + '</b><span>' +
-          (t.n ? nf(t.n) + (t.n === 1 ? ' animal' : ' animales') : 'Sin libreta') + (t.fecha ? ' · ' + (t.fuente === 'syscaw' ? 'respaldo del ' : 'libreta del ') + A.fmt(t.fecha) : '') + (act ? ' · abierto' : '') + '</span></button>' +
+          (t.n ? nf(t.n) + (t.n === 1 ? ' animal' : ' animales') : 'Sin respaldo') + (t.fecha ? ' · ' + 'respaldo del ' + A.fmt(t.fecha) : '') + (act ? ' · abierto' : '') + '</span></button>' +
           '<button class="tdel" data-tdel="' + t.id + '" aria-label="Quitar ' + esc(t.nombre || 'tambo') + '"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>';
       }).join('') : '<p class="hint">Todavía no hay tambos cargados.</p>';
       closeSheet();
@@ -796,7 +796,7 @@
         return '<button class="itambo" data-tambo="' + t.id + '" data-nom="' + esc(normNom(t.nombre)) + '">' +
           '<span class="ilogo' + (t.logo ? ' has' : '') + '">' + (t.logo ? '<img alt="" src="' + t.logo + '">' : esc(ini)) + '</span>' +
           '<span class="itx"><b>' + esc(t.nombre || 'Sin nombre') + '</b>' +
-          '<span>' + (t.n ? nf(t.n) + (t.n === 1 ? ' animal' : ' animales') : 'Sin libreta') + (t.fecha ? ' · ' + A.fmt(t.fecha) : '') + '</span></span>' +
+          '<span>' + (t.n ? nf(t.n) + (t.n === 1 ? ' animal' : ' animales') : 'Sin respaldo') + (t.fecha ? ' · ' + A.fmt(t.fecha) : '') + '</span></span>' +
           '<span class="irt"><span class="iwhen' + cls + '">' + hace + '</span>' + (t.id === ult ? '<small>último</small>' : '') + '</span></button>';
       }).join('');
       return '<section class="ihola"><p class="ifecha">' + esc(fecha.charAt(0).toUpperCase() + fecha.slice(1)) + '</p>' +
@@ -892,7 +892,7 @@
     function cargarSigea() {
       if (root.Sigea) return Promise.resolve(root.Sigea);
       return new Promise(function (ok, mal) {
-        var s = document.createElement('script'); s.src = 'sigea.js?v=2';
+        var s = document.createElement('script'); s.src = 'sigea.js?v=3';
         s.onload = function () { root.Sigea ? ok(root.Sigea) : mal(new Error('no se pudo cargar el lector de SIGEA')); };
         s.onerror = function () { mal(new Error('no se pudo descargar el lector de SIGEA (hace falta internet la primera vez)')); };
         document.head.appendChild(s);
@@ -902,7 +902,7 @@
     function cargarDhm() {
       if (root.Dhm && root.MDBReader) return Promise.resolve(root.Dhm);
       var uno = function (src) { return new Promise(function (ok, mal) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { mal(new Error('no se pudo descargar el lector de DHM (hace falta internet la primera vez)')); }; document.head.appendChild(s); }); };
-      return (root.MDBReader ? Promise.resolve() : uno('mdb-reader.js?v=1')).then(function () { return root.Dhm ? null : uno('dhm.js?v=11'); }).then(function () { if (!root.Dhm || !root.MDBReader) throw new Error('no se pudo cargar el lector de DHM'); return root.Dhm; });
+      return (root.MDBReader ? Promise.resolve() : uno('mdb-reader.js?v=1')).then(function () { return root.Dhm ? null : uno('dhm.js?v=12'); }).then(function () { if (!root.Dhm || !root.MDBReader) throw new Error('no se pudo cargar el lector de DHM'); return root.Dhm; });
     }
     // DelPro (DeLaval): .zip con las tablas en CSV o respaldo automático (.zip con DelPro.bak); el lector se baja recién la primera vez
     function cargarDelpro() {
@@ -932,7 +932,7 @@
     function cargarRespaldo(buf, f, tipo) {
       return new Promise(function (FIN) {
       var fosapp = tipo === true || tipo === 'fosapp', sigea = tipo === 'sigea', dhm = tipo === 'dhm' || tipo === 'dhmrar', delpro = tipo === 'delpro';
-      busy(true, (tipo === 'pre' ? 'Cargando el tambo…' : delpro ? 'Leyendo base de DelPro…' : dhm ? 'Leyendo base de DHM…' : sigea ? 'Leyendo base de SIGEA…' : fosapp ? 'Leyendo base de FOSAPP…' : 'Leyendo respaldo de SysCaw…') + '<small>Puede tardar unos segundos</small>');
+      busy(true, (tipo === 'pre' ? 'Cargando el tambo…' : delpro ? 'Leyendo respaldo de DelPro…' : dhm ? 'Leyendo respaldo de DHM…' : sigea ? 'Leyendo respaldo de SIGEA…' : fosapp ? 'Leyendo respaldo de FOSAPP…' : 'Leyendo respaldo de SysCaw…') + '<small>Puede tardar unos segundos</small>');
       setTimeout(function () {
         (tipo === 'pre' ? buf : delpro ? cargarDelpro().then(function (D) { return D.fromFile(buf, f.name, { progreso: function (t) { busy(true, t + '<small>Puede tardar uno o dos minutos</small>'); } }); }).then(function (d) { busy(true, 'Guardando el tambo…'); return d; }) : dhm ? cargarDhm().then(function (H) {
           return (tipo === 'dhmrar' ? H.mdbDeRar(buf, { unrar: root.Unrar, wasmBinary: b64(root.UNRAR_WASM_B64) }) : Promise.resolve(buf)).then(function (mdb) {
@@ -968,7 +968,7 @@
         }).catch(function (e) {
           busy(false);
           state.destino = null; state.lnkPend = null; state.archPend = null;
-          if (e && e.cancelado) { toast('Carga cancelada. La libreta anterior sigue igual.'); return; }
+          if (e && e.cancelado) { toast('Carga cancelada. El tambo sigue con el respaldo anterior.'); return; }
           state.error = 'No pude leer el respaldo: ' + (e && e.message || e); render();
         }).then(FIN, FIN);
       }, 30);
@@ -1172,7 +1172,7 @@
       var porLink = !esVet() && tamboAct() && tamboAct().lnkIn;
       $('#btnLnkBuscar').hidden = !porLink;
       $('#btnCambiar').hidden = !esVet() && (DB.origen === 'dhm' || DB.origen === 'delpro') && !(tamboAct() && tamboAct().arch); // DHM y DelPro: solo los carga el veterinario, salvo que le llegue por archivo // DHM y DelPro: solo los carga el veterinario
-      $('#btnCambiar').textContent = DB.origen === 'fosapp' && !esVet() ? 'Actualizar este tambo (cargar la base de FOSAPP)' : 'Actualizar este tambo (cargar respaldo o libreta)';
+      $('#btnCambiar').textContent = DB.origen === 'fosapp' && !esVet() ? 'Actualizar este tambo (cargar el respaldo de FOSAPP)' : 'Actualizar este tambo (cargar respaldo)';
       ['#btnPob', '#btnBase', '#btnBaseIn', '#btnVetClave'].forEach(function (s) { $(s).hidden = !esVet(); });
       $('#sheet .sheet-card').classList.toggle('vet', esVet());
       $('#sheet .sheet-card').classList.toggle('fos', esVet() && externo(DB.origen)); // FOSAPP: el veterinario le pone el nombre al tambo
@@ -1295,7 +1295,7 @@
     }
     function emptyHTML() {
       return '<section class="empty"><div class="emptytag">' + tagSVG('0000', 64) + '</div><h2>Cargá el respaldo</h2>' +
-        '<p>Elegí el respaldo de SysCaw (.rar)' + (esVet() ? ', la base de FOSAPP (.zip)' : '') + '. Se lee en este teléfono y no se sube a ningún servidor.</p>' +
+        '<p>Elegí el respaldo de SysCaw (.rar)' + (esVet() ? ', el respaldo de FOSAPP (.zip)' : '') + '. Se lee en este teléfono y no se sube a ningún servidor.</p>' +
         (state.error ? '<p class="error" role="alert">' + esc(state.error) + '</p>' : '') +
         '<button class="btn primary big" data-a="load">Elegir archivo</button>' + (!esVet() && !ACT.length ? '<p style="margin:18px 0 8px"><b>¿Todavía no activaste?</b> Escribí tu código:</p>' + codigoHTML() : '') + '</section>';
     }
@@ -2093,7 +2093,7 @@
       state.ini21 = null; render();
     }
     function SRC() { return DB.origen === 'fosapp' ? 'FOSAPP' : DB.origen === 'sigea' ? 'SIGEA' : DB.origen === 'dhm' ? 'DHM' : DB.origen === 'delpro' ? 'DelPro' : 'SysCaw'; }
-    function SRCbase() { return DB.origen === 'fosapp' ? 'base FOSAPP' : DB.origen === 'sigea' ? 'base SIGEA' : DB.origen === 'dhm' ? 'base DHM' : DB.origen === 'delpro' ? 'base DelPro' : 'respaldo SysCaw'; }
+    function SRCbase() { return DB.origen === 'fosapp' ? 'respaldo FOSAPP' : DB.origen === 'sigea' ? 'respaldo SIGEA' : DB.origen === 'dhm' ? 'respaldo DHM' : DB.origen === 'delpro' ? 'respaldo DelPro' : 'respaldo SysCaw'; }
     function esVacia(c) { var x = DB.codes && DB.codes[c]; return !!x && x[2] === '1' && !/^(evnor|evol)/i.test(x[0] || ''); }
     function esPren(c) { var x = DB.codes && DB.codes[c]; return !!x && (x[2] != null ? x[2] === '2' : /^pr(e|ñ)/i.test(x[0] || '')); }
     // preñez que llegó a parto: los ciclos de 21 días de una temporada ya parida, sin usar tactos. La concepción sale del
@@ -3252,7 +3252,7 @@
         (hayS ? '<div class="mleg"><span><i class="pord"></i>En ordeñe</span><span><i class="psec"></i>Secas</span></div>' : '') +
         '<svg class="mchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Promedio de vacas por año">' + sv + '</svg>' +
         '<table class="tbl vpatbl"><thead><tr><th>Año</th><th>Ordeñe</th>' + (hayS ? '<th>Secas</th><th>Masa</th>' : '') + '<th>Crec. ordeñe</th>' + (hayS ? '<th>Crec. masa</th>' : '') + '</tr></thead><tbody>' + filas + '</tbody></table>' +
-        '<details class="nota"><summary>Cómo se calcula</summary><p class="cap">' + (V.fuente === 'anim' ? 'Con los partos, secados y bajas de todas las vacas ' + (/^base/.test(SRCbase()) ? 'de la ' : 'del ') + SRCbase() + ' (también las que se fueron hace años): cuántas vacas había en ordeñe y secas cada día, promediado por mes y después por año. No depende del control lechero. El primer año con partos anotados queda afuera, porque las vacas que ya estaban no tienen su parto cargado. Si falta la fecha de secado, se toma 60 días antes del parto siguiente.' : 'Promedio de los controles lecheros de cada año: vacas ordeñadas y secas de cada control, primero por mes y después por año.' + ' Volvé a cargar la base o el respaldo del tambo para calcularlo con los animales, sin depender del control lechero.') + ' Vaca masa = en ordeñe + secas. Crecimiento: contra el año anterior. ' + (V0.length > V.length ? 'Se muestran los últimos ' + V.length + ' años; la historia empieza en ' + V0[0].y + '.' : 'Historia desde ' + pri.y + '.') + (hay ? ' * Año en curso, hasta ' + MESL[V[V.length - 1].mU - 1] + ': se compara con los mismos meses del año anterior.' : '') + (inc ? ' ** Año con menos de 10 meses de controles.' : '') + ' El % de cada barra es el crecimiento de ' + (hayS ? 'la vaca masa' : 'las vacas en ordeñe') + '. "Por año": cuánto creció (o bajó, en rojo) por año en promedio entre el primer año y el último completo.</p></details></section>';
+        '<details class="nota"><summary>Cómo se calcula</summary><p class="cap">' + (V.fuente === 'anim' ? 'Con los partos, secados y bajas de todas las vacas ' + (/^base/.test(SRCbase()) ? 'de la ' : 'del ') + SRCbase() + ' (también las que se fueron hace años): cuántas vacas había en ordeñe y secas cada día, promediado por mes y después por año. No depende del control lechero. El primer año con partos anotados queda afuera, porque las vacas que ya estaban no tienen su parto cargado. Si falta la fecha de secado, se toma 60 días antes del parto siguiente.' : 'Promedio de los controles lecheros de cada año: vacas ordeñadas y secas de cada control, primero por mes y después por año.' + ' Volvé a cargar el respaldo del tambo para calcularlo con los animales, sin depender del control lechero.') + ' Vaca masa = en ordeñe + secas. Crecimiento: contra el año anterior. ' + (V0.length > V.length ? 'Se muestran los últimos ' + V.length + ' años; la historia empieza en ' + V0[0].y + '.' : 'Historia desde ' + pri.y + '.') + (hay ? ' * Año en curso, hasta ' + MESL[V[V.length - 1].mU - 1] + ': se compara con los mismos meses del año anterior.' : '') + (inc ? ' ** Año con menos de 10 meses de controles.' : '') + ' El % de cada barra es el crecimiento de ' + (hayS ? 'la vaca masa' : 'las vacas en ordeñe') + '. "Por año": cuánto creció (o bajó, en rojo) por año en promedio entre el primer año y el último completo.</p></details></section>';
     }
     /* ----- Lectura del tambo (solo veterinario): lo que dicen los números, en frases -----
        Solo con lo confirmado: partos de preñeces confirmadas por tacto, ordeñe proyectado como en "Rodeo por mes",
@@ -4205,7 +4205,7 @@
         (h ? lactHTML(h) + (h.pa.length || h.ev.length || h.ta.length ? histHTML(a, h) : '') + sanidadHTML(h) + ccHTML(h) : '') +
         idxFichaHTML(a) +
         '<section class="card"><h2>Identificación</h2>' + kv([['RP', esc(a.rp)], ['Origen', esc(a.nombre)], ['Id electrónica', esc(a.idElec)], ['Nacimiento', h && h.fn ? A.fmt(h.fn) : null], ['Edad al primer parto', h && h.fn && h.pa.length && h.pa[0][1] === 1 ? nf(A.diffDays(h.pa[0][0], h.fn) / 30.44, 1) + ' meses' : null], ['Madre (RP)', madre], ['Padre', h && h.pd ? esc(h.pd) : null], ['Rodeo', esc(a.rod)]], 'kvs') + '</section>' +
-        (h ? '<p class="src">Historial ' + (externo(DB.origen) ? 'de la ' : 'del ') + SRCbase() + (DB.fecha ? ' del ' + A.fmt(DB.fecha) : '') + '</p>' : '');
+        (h ? '<p class="src">Historial ' + 'del ' + SRCbase() + (DB.fecha ? ' del ' + A.fmt(DB.fecha) : '') + '</p>' : '');
     }
 
     // tarjetas de la ficha: se ven solo con el título y se despliegan al tocarlo (se recuerda cuáles quedan abiertas)
@@ -4560,7 +4560,7 @@
     }
     function evolHTML() {
       var med = state.evMed || 'lv', E = evolucion(med);
-      if (!E) return DB.fuente === 'syscaw' ? '<section class="card"><h2>Últimos 12 meses</h2><p class="cap" style="margin:0">Para ver la evolución, volvé a cargar ' + (DB.origen === 'sigea' ? 'la base de SIGEA' : DB.origen === 'dhm' ? 'la base de DHM' : DB.origen === 'delpro' ? 'la base de DelPro' : DB.origen === 'fosapp' ? 'la base de FOSAPP' : 'el respaldo de SysCaw') + ' (Ajustes → Actualizar este tambo).</p></section>' : '';
+      if (!E) return DB.fuente === 'syscaw' ? '<section class="card"><h2>Últimos 12 meses</h2><p class="cap" style="margin:0">Para ver la evolución, volvé a cargar ' + (DB.origen === 'sigea' ? 'el respaldo de SIGEA' : DB.origen === 'dhm' ? 'el respaldo de DHM' : DB.origen === 'delpro' ? 'el respaldo de DelPro' : DB.origen === 'fosapp' ? 'el respaldo de FOSAPP' : 'el respaldo de SysCaw') + ' (Ajustes → Actualizar este tambo).</p></section>' : '';
       var nombre = { lv: 'Litros por vaca', lt: 'Litros totales del tambo', vo: 'Vacas en ordeñe' };
       var chips = '<div class="filters" role="group" aria-label="Medida">' + [['lv', 'L/vaca'], ['lt', 'Litros totales'], ['vo', 'Vacas']].map(function (c) { return '<button class="fchip" data-ev="' + c[0] + '" data-ctx="' + nombre[c[0]] + '" aria-pressed="' + (med === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div>';
       var hayH = E.meses.some(function (m) { return m.hist != null; }), hayD = E.meses.some(function (m) { return m.del != null; });
@@ -6468,7 +6468,7 @@
         fila('Vaquillonas y terneras cargadas', cnt(function (r) { return r.vaq >= 10; })) +
         fila('Terneras registradas al nacer', F.filter(function (f) { return f.baj && f.baj.nacH >= 10 && f.baj.nac >= f.baj.nacH * 0.5; }).length, 'al menos la mitad de las hembras paridas') +
         fila('Muertes de terneras anotadas', F.filter(function (f) { return f.baj && f.baj.nacM > 0; }).length) +
-        fila('Vacas con número de lactancia sin sentido', F.filter(function (f) { return f.lacMal > 0; }).length, F.some(function (f) { return f.lacMal > 0; }) ? 'más de 20: ' + F.filter(function (f) { return f.lacMal > 0; }).map(function (f) { return esc(f.nombre) + ' (' + f.lacMal + ')'; }).join(', ') + '. Volver a cargar la base.' : 'más de 20 lactancias') +
+        fila('Vacas con número de lactancia sin sentido', F.filter(function (f) { return f.lacMal > 0; }).length, F.some(function (f) { return f.lacMal > 0; }) ? 'más de 20: ' + F.filter(function (f) { return f.lacMal > 0; }).map(function (f) { return esc(f.nombre) + ' (' + f.lacMal + ')'; }).join(', ') + '. Volver a cargar el respaldo.' : 'más de 20 lactancias') +
         fila('Partos sin cargar (más del 10% de las preñeces sin registro del parto)', F.filter(function (f) { return f.pp && f.pp.sin / f.pp.n > 0.1; }).length, F.some(function (f) { return f.pp && f.pp.sin / f.pp.n > 0.1; }) ? F.filter(function (f) { return f.pp && f.pp.sin / f.pp.n > 0.1; }).map(function (f) { return esc(f.nombre) + ' (' + Math.round(f.pp.sin / f.pp.n * 100) + '%)'; }).join(', ') : '') +
         fila('Causa de baja anotada', F.filter(function (f) { return f.cz && f.cz.n >= 5 && f.cz.con >= f.cz.n * 0.5; }).length, 'en al menos la mitad de las bajas de vacas') +
         fila('Último tacto hace más de 30 días', F.filter(function (f) { return f.ultTacto != null && f.ultTacto > 30; }).length, 'a la fecha del respaldo') +
@@ -6632,7 +6632,7 @@
       var bc = barras('vac150', c1, 'Control lechero 10 meses o más', c2, 'Control lechero 3 meses o menos'), bc2 = barras('pren', c1, 'Control lechero 10 meses o más', c2, 'Control lechero 3 meses o menos');
       if (bc || bc2) out.push(cardA('Lo que se registra se puede mejorar', '#0F6E56', 'Los tambos que hacen control lechero todos los meses' + (bc2 ? ' preñan ' + (bc2.a.m >= bc2.b.m ? dif(bc2.a.m, bc2.b.m) + ' puntos más' : dif(bc2.a.m, bc2.b.m) + ' puntos menos') + ' cada 21 días' : '') + (bc ? (bc2 ? ' y' : '') + ' tienen ' + (bc.a.m <= bc.b.m ? dif(bc.a.m, bc.b.m) + ' puntos menos' : dif(bc.a.m, bc.b.m) + ' puntos más') + ' de vacas vacías con más de 150 días' : '') + ' que los que casi no controlan.', (bc2 ? bc2.h : '') + (bc ? bc.h : ''), 'Meses con control en los últimos 12'));
       var sinReg = [['sin control lechero todos los meses', function (f) { return !(f.reg && f.reg.meses >= 10); }], ['sin la causa de las bajas anotada', function (f) { return !(f.cz && f.cz.n >= 5 && f.cz.con >= f.cz.n * 0.5); }], ['sin mastitis anotada', function (f) { return !(f.reg && f.reg.mast >= 5); }], ['sin las terneras registradas al nacer', function (f) { return !(f.baj && f.baj.nacH >= 10 && f.baj.nac >= f.baj.nacH * 0.5); }]];
-      out.push(cardB('Lo que no se registra', '#0F6E56', nf(F.filter(function (f) { return sinReg.filter(function (q2) { return q2[1](f); }).length >= 2; }).length / nT * 100, 0) + '%', 'de los tambos', 'no registran dos o más de estas cosas', sinReg.map(function (q2) { return nf(F.filter(q2[1]).length / nT * 100, 0) + '% ' + q2[0]; }).join(' · '), 'Lo que está en la base de cada tambo, últimos 12 meses'));
+      out.push(cardB('Lo que no se registra', '#0F6E56', nf(F.filter(function (f) { return sinReg.filter(function (q2) { return q2[1](f); }).length >= 2; }).length / nT * 100, 0) + '%', 'de los tambos', 'no registran dos o más de estas cosas', sinReg.map(function (q2) { return nf(F.filter(q2[1]).length / nT * 100, 0) + '% ' + q2[0]; }).join(' · '), 'Lo que está en el respaldo de cada tambo, últimos 12 meses'));
       return '<section class="card rkhead"><h2>Mensajes de la población</h2><p class="cap">Ideas fuerza que salen de los datos de los tambos cargados, para productores y técnicos. Las comparaciones entre grupos de tambos muestran una asociación, no prueban la causa. Cada mensaje se comparte como imagen con la flecha de arriba a la derecha.</p></section><div class="msjg">' + out.join('') + '</div><p class="ifirma">Dr. Mauro Torterolo</p>';
     }
     // secciones del panel (opción B elegida): un renglón por sección, cada una con su color (claro / oscuro)
@@ -6825,7 +6825,7 @@
           '<p class="cap">Mejores 6 meses seguidos: qué parte de los partos del año cayó en los 6 meses seguidos con más partos (más alto = partos más concentrados).</p></section>';
       }
       return '<div class="pob">' + bar +
-        '<section class="card"><h2>Población de tambos</h2><p>' + (function () { var ids = {}; F.forEach(function (f) { ids[f.id] = 1; }); var nt = Object.keys(ids).length, nu = F.filter(function (f) { return f.unidad != null; }).length; return nt + ' tambos en este equipo' + (nu ? ' (' + F.length + ' filas: ' + (function () { var g = {}; F.forEach(function (f) { if (f.unidad != null) g[f.id] = (g[f.id] || 0) + 1; }); return Object.keys(g).length; })() + ' con varias unidades van una fila por unidad)' : '') + ': '; })() + (function () { var ids2 = {}, Fu = F.filter(function (f) { if (ids2[f.id]) return false; ids2[f.id] = 1; return true; }); var nf2 = Fu.filter(function (f) { return f.origen === 'fosapp'; }).length, nm = Fu.filter(function (f) { return f.origen === 'sigea'; }).length, nd = Fu.filter(function (f) { return f.origen === 'dhm'; }).length, ndp = Fu.filter(function (f) { return f.origen === 'delpro'; }).length, ns = Fu.length - nf2 - nm - nd - ndp; var p = [ns ? ns + ' con respaldo de SysCaw' : '', nf2 ? nf2 + ' con base de FOSAPP' : '', nm ? nm + ' con base de SIGEA' : '', nd ? nd + ' con base de DHM' : '', ndp ? ndp + ' con base de DelPro' : ''].filter(Boolean); return p.length > 1 ? p.slice(0, -1).join(', ') + ' y ' + p[p.length - 1] : p.join(''); })() + (sin.length ? ' · sin respaldo: ' + sin.map(function (f) { return esc(f.nombre); }).join(', ') : '') + '.</p>' +
+        '<section class="card"><h2>Población de tambos</h2><p>' + (function () { var ids = {}; F.forEach(function (f) { ids[f.id] = 1; }); var nt = Object.keys(ids).length, nu = F.filter(function (f) { return f.unidad != null; }).length; return nt + ' tambos en este equipo' + (nu ? ' (' + F.length + ' filas: ' + (function () { var g = {}; F.forEach(function (f) { if (f.unidad != null) g[f.id] = (g[f.id] || 0) + 1; }); return Object.keys(g).length; })() + ' con varias unidades van una fila por unidad)' : '') + ': '; })() + (function () { var ids2 = {}, Fu = F.filter(function (f) { if (ids2[f.id]) return false; ids2[f.id] = 1; return true; }); var nf2 = Fu.filter(function (f) { return f.origen === 'fosapp'; }).length, nm = Fu.filter(function (f) { return f.origen === 'sigea'; }).length, nd = Fu.filter(function (f) { return f.origen === 'dhm'; }).length, ndp = Fu.filter(function (f) { return f.origen === 'delpro'; }).length, ns = Fu.length - nf2 - nm - nd - ndp; var p = [ns ? ns + ' con respaldo de SysCaw' : '', nf2 ? nf2 + ' con respaldo de FOSAPP' : '', nm ? nm + ' con respaldo de SIGEA' : '', nd ? nd + ' con respaldo de DHM' : '', ndp ? ndp + ' con respaldo de DelPro' : ''].filter(Boolean); return p.length > 1 ? p.slice(0, -1).join(', ') + ' y ' + p[p.length - 1] : p.join(''); })() + (sin.length ? ' · sin respaldo: ' + sin.map(function (f) { return esc(f.nombre); }).join(', ') : '') + '.</p>' +
         '<p class="cap">Para sumar un tambo, cargá su respaldo (Ajustes → Agregar otro tambo). Para usar la población en la computadora: Ajustes → Guardar copia de la base, y en la computadora, Cargar copia de la base.</p></section>' +
         '<div class="pobgrid">' + rep + par + inter + lec + '</div></div>';
     }
@@ -7705,7 +7705,7 @@
       }
       state.inicio = false;
       if (!DB.animales.length) {
-        $('#meta').textContent = 'Sin libreta cargada'; nav.hidden = true; $('#ubtn').hidden = true;
+        $('#meta').textContent = 'Sin respaldo cargado'; nav.hidden = true; $('#ubtn').hidden = true;
         main.innerHTML = emptyHTML(); return;
       }
       // sin activación no se muestra ninguna libreta, aunque ya esté cargada en el teléfono
@@ -7721,7 +7721,7 @@
       nav.hidden = op;
       $('#ubtn').hidden = !DB.unidades;
       if (DB.unidades) $('#ubtnTxt').textContent = nombreSel(DB.sel) + ' · cambiar';
-      $('#meta').textContent = DB.animales.length + ' animales · ' + (DB.fuente === 'syscaw' ? SRCbase() + ' del ' + A.fmt(DB.fecha) : 'libreta del ' + A.fmt(DB.cargada)) + (state.persisted ? '' : ' (no se guarda en este navegador)') + (esOperario() ? ' · operario' : '');
+      $('#meta').textContent = DB.animales.length + ' animales · ' + (DB.fuente === 'syscaw' ? SRCbase() + ' del ' + A.fmt(DB.fecha) : 'respaldo del ' + A.fmt(DB.cargada)) + (state.persisted ? '' : ' (no se guarda en este navegador)') + (esOperario() ? ' · operario' : '');
       if (state.tab === 'panel' && !panelOK()) state.tab = 'buscar';
       nav.innerHTML = '<div class="navin">' + NAVS.filter(function (n) { return n[0] !== 'panel' || panelOK(); }).map(function (n) {
         return '<button class="nb" data-t="' + n[0] + '" aria-current="' + (!state.rp && state.tab === n[0] ? 'page' : 'false') + '"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">' + n[2] + '</svg><span>' + n[1] + '</span></button>';
