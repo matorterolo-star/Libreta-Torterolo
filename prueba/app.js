@@ -5915,7 +5915,7 @@
       try {
         TAMBOS.activo = t.id; DB = o; DB.sel = u ? [u.id] : null; aplicarUnidad(); state.ini21 = null; state.pev = null;
         // informe de ejercicio: el tambo se calcula como si el respaldo fuera del día del cierre
-        if (POBCORTE) { DB.fecha = POBCORTE.ref; A.setTactoHasta(POBCORTE.tacto); state.ini21 = iniCorte(POBCORTE.y0); }
+        if (POBCORTE) { POBCORTE.resp = fechaAntes; DB.fecha = POBCORTE.ref; A.setTactoHasta(POBCORTE.tacto); state.ini21 = iniCorte(POBCORTE.y0); }
         var ini = inicio21(), pev = pevActual(), ref = DB.fecha || today();
         var an = DB.animales.map(function (a) { return { h: DB.hist[a.rp], salida: null, desc: a.dFecha || (a.rech ? '0000' : null) }; })
           .concat((DB.bajas || []).map(function (b) { return { h: DB.hist[b.key], salida: b.bFecha, desc: b.dFecha || null }; }));
@@ -5991,6 +5991,22 @@
         PZC.k = null; var PD = prenDatos(), Zs = PD.Zs, zc = Zs[0] && Zs[0].estado === 'En curso' ? Zs[1] : Zs[0];
         // con muchos servicios sin tacto la preñez total queda corta: no entra
         if (zc && zc.R && zc.R.n >= 30 && (zc.R.pend || 0) <= zc.R.n * 0.1) r.zc = { lbl: zc.lbl, estado: zc.estado, R: zc.R };
+        // cascada de la preñez (informe de ejercicio): de las vacas de la zafra a las que parieron. Cada preñada de la zafra:
+        // parió (parto entre 240 y 320 días de la concepción), salió preñada (vendida o muerta antes de parir), todavía por parir
+        // (parto esperado después de la fecha del respaldo) o se perdió (aborto, vacía después o sin parto registrado)
+        if (r.zc && zc.Z && POBCORTE) {
+          var HM = {}; infLista().forEach(function (x) { HM[x.a.rp] = x; });
+          var K = { n0: zc.R.n0, n: zc.R.n, desc: zc.R.desc, antes: zc.R.antes + (zc.R.pase || 0), pren: 0, par: 0, sal: 0, porP: 0, perd: 0, lbl: zc.lbl }, hoyR = POBCORTE.resp || ref;
+          zc.Z.forEach(function (z) {
+            if (z.excl || !z.conc) return; K.pren++;
+            var x = HM[z.rp], pa = x ? (x.h.pa || []) : [], b = x ? x.a.bFecha : null;
+            if (pa.some(function (p) { var d = A.diffDays(p[0], z.conc); return !/^A/.test(p[2] || '') && d >= 240 && d <= 320; })) { K.par++; return; }
+            if (b && b > z.conc && A.diffDays(b, z.conc) < 320) { K.sal++; return; }
+            if (A.addDays(z.conc, 300) > hoyR) { K.porP++; return; }
+            K.perd++;
+          });
+          r.casc = K;
+        }
         // zafra en curso contra la anterior en el mismo momento (semanas desde el inicio de servicios)
         var cur = Zs[0], prev = Zs[1] && !Zs[1].foto ? Zs[1] : null;
         if (cur && cur.Z && cur.estado === 'En curso' && prev && prev.Z) {
@@ -6851,8 +6867,29 @@
       return '<section class="card"><h2>Contra ' + esc(A0.lbl.toLowerCase()) + '</h2><p class="cap" style="margin-top:0">Medianas de los ' + P1.length + ' tambos o unidades que están en los dos informes, para que la diferencia sea del manejo y no de la muestra.</p>' +
         '<div class="tblwrap"><table class="tbl gentbl"><thead><tr><th>Indicador</th><th>' + esc(A0.lbl.replace(/^Ejercicio |^Año /, '')) + '</th><th>' + esc(R.lbl.replace(/^Ejercicio |^Año /, '')) + '</th><th>Cambio</th></tr></thead><tbody>' + filas + '</tbody></table></div></section>';
     }
+    // cascada de la preñez de la población: de la vaca masa a las vacas que parieron (tambos estacionales con la zafra cerrada)
+    function ejCascHTML(F) {
+      var C = F.filter(function (f) { return f.casc && f.vm && f.casc.n >= 30; }); if (C.length < 3) return '';
+      var T = { vm: 0, n0: 0, n: 0, desc: 0, antes: 0, pren: 0, par: 0, sal: 0, porP: 0, perd: 0 };
+      C.forEach(function (f) { T.vm += f.vm; Object.keys(T).forEach(function (k) { if (k !== 'vm') T[k] += f.casc[k] || 0; }); });
+      var lbl = pobModa(C, function (f) { return f.casc.lbl; }) || 'la zafra', p = function (a, b) { return b ? Math.round(a / b * 100) : 0; };
+      var mx = Math.max(T.vm, T.n0), fila = function (t, n, sub, col, de) {
+        return '<div class="ejcf"><div class="ejct"><b>' + t + '</b><small>' + sub + '</small></div><div class="ejcb"><i style="width:' + (n / mx * 100).toFixed(1) + '%;background:' + col + '"></i></div><div class="ejcn"><b>' + p(n, T.vm) + '</b><small>' + (de || '') + '</small></div></div>';
+      };
+      // las tasas de cada paso, para la frase de abajo
+      var pApt = p(T.n, T.vm), pPren = p(T.pren, T.n), pPar = p(T.par, T.pren - T.porP);
+      return '<section class="card ejcasc"><h2>Cascada de la preñez · ' + esc(lbl) + '</h2><p class="cap" style="margin-top:0">Cada 100 vacas de vaca masa (promedio de vacas en ordeñe y secas del ejercicio), cuántas llegan a cada paso. ' + C.length + ' tambos con servicio estacional y la zafra cerrada.</p>' +
+        '<div class="ejch"><span></span><span></span><span>cada 100</span></div>' +
+        fila('Vaca masa', T.vm, nf(T.vm) + ' vacas promedio', '#9AA5B1', '') +
+        fila('Pasaron por la zafra', T.n0, nf(T.n0) + ' vacas: las del inicio y las que parieron durante la zafra', '#6B8FC2', '') +
+        fila('Aptas para preñar', T.n, 'sin ' + nf(T.desc) + ' descartes ni ' + nf(T.antes) + ' que salieron antes de la espera', '#378ADD', '') +
+        fila('Preñadas', T.pren, nf(T.pren) + ' vacas', '#185FA5', pPren + '% de las aptas') +
+        fila('Parieron', T.par, nf(T.par) + ' vacas', '#BA7517', pPar + '% de las preñadas' + (T.porP ? '*' : '')) +
+        '<div class="mleg" style="margin-top:10px"><span><i style="background:#EF9F27"></i>Salieron preñadas <b>' + nf(T.sal) + '</b></span><span><i style="background:#E24B4A"></i>Se perdieron o sin parto anotado <b>' + nf(T.perd) + '</b></span>' + (T.porP ? '<span><i style="background:#B4B2A9"></i>Todavía por parir <b>' + nf(T.porP) + '</b></span>' : '') + '</div>' +
+        '<p class="cap">De cada 100 vacas de vaca masa, ' + pApt + ' estuvieron aptas para preñar, se preñó el ' + pPren + '% de ellas y parió el ' + pPar + '% de las preñadas: ' + p(T.par, T.vm) + ' partos cada 100 de vaca masa. Las que pasaron por la zafra pueden ser más que la vaca masa porque el rodeo rota en el año (entran las que paren y salen las que se van).' + (T.porP ? ' *Sin contar las que todavía no llegaron a la fecha de parto.' : '') + ' No es lo mismo que "Partos de vacas" del ejercicio, que en buena parte vienen de la zafra anterior.</p></section>';
+    }
     function ejHTML() {
-      if (!document.getElementById('ejCss')) { var st = document.createElement('style'); st.id = 'ejCss'; st.textContent = '.ejok{color:#16794A;font-weight:600}.ejmal{color:#B3261E;font-weight:600}.ejfuera li{margin:2px 0}.ejg{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}'; document.head.appendChild(st); }
+      if (!document.getElementById('ejCss')) { var st = document.createElement('style'); st.id = 'ejCss'; st.textContent = '.ejok{color:#16794A;font-weight:600}.ejmal{color:#B3261E;font-weight:600}.ejfuera li{margin:2px 0}.ejg{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.ejcf,.ejch{display:grid;grid-template-columns:minmax(120px,38%) 1fr 64px;gap:10px;align-items:center;margin:8px 0}.ejch{margin:6px 0 0;font-size:11.5px;color:var(--muted);text-align:right}.ejch span:last-child{grid-column:3}.ejct b{display:block;font-size:14px}.ejct small,.ejcn small{display:block;font-size:11.5px;color:var(--muted);line-height:1.25}.ejcb{height:22px;background:var(--line);border-radius:5px;overflow:hidden}.ejcb i{display:block;height:22px;border-radius:5px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ejcn{text-align:right}.ejcn b{font-size:20px;font-weight:800}@media print{.ejcasc{break-inside:avoid}}'; document.head.appendChild(st); }
       var tipo = state.ejTipo || 'jj', ops = ejOpciones(tipo), y = state.ejY && ops.some(function (p) { return p.y === state.ejY; }) ? state.ejY : (ops[0] && ops[0].y), P = ops.filter(function (p) { return p.y === y; })[0];
       if (POBE && POBE.cargando) return '<section class="card"><h2>' + esc(POBE.P.lbl) + '</h2><p class="hint">Armando el informe… ' + esc(POBE.prog || '') + '</p></section>';
       var G = ejGuardados();
@@ -6877,7 +6914,7 @@
       // preñadas a 150 días, intervalos parto–1er servicio y parto–preñez y % preñez general. Las tasas quedan para el año calendario.
       var P0 = POB, I0 = POB_IND, cuerpo = '';
       POB = { filas: F }; EJ_MES0 = R.tipo === 'jj' ? 6 : 0; if (R.tipo === 'jj') { EJ_SIN21 = true; POB_IND = I0.filter(function (i) { return EJ_FUERA21.indexOf(i.k) < 0; }); }
-      try { cuerpo = ejCompHTML(R) + pobGenHTML(F) + pobPanelHTML(F); } finally { POB = P0; POB_IND = I0; EJ_SIN21 = false; EJ_MES0 = null; }
+      try { cuerpo = ejCompHTML(R) + ejCascHTML(F) + pobGenHTML(F) + pobPanelHTML(F); } finally { POB = P0; POB_IND = I0; EJ_SIN21 = false; EJ_MES0 = null; }
       return ctrl + head + cuerpo;
     }
     function pdfPob() {
