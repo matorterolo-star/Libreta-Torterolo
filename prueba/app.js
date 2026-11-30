@@ -4023,6 +4023,15 @@
         '<div class="rvbtns noimg"><button class="btn" data-rp="' + esc(x.a.rp) + '">Ver ficha</button><button class="btn primary" data-a="cardimg">Compartir imagen</button></div></section>';
     }
     function R_SOLTXT() { return rinde().sol ? 'kg de sólidos por día' : ''; }
+    // ficha: franja "Siempre abajo" al pie del encabezado (opción C), con los puntos de sus lactancias; abre el visor de esa vaca
+    function rindFranja(a) {
+      if (!DB.hist || (a.cat !== 'vaca' && a.cat !== 'seca')) return '';
+      var x = rindLista().filter(function (y) { return y.a.rp === a.rp; })[0]; if (!x) return '';
+      return RIND_CSS + '<style>.rfr{display:flex;align-items:center;gap:10px;width:100%;margin:-6px 0 14px;padding:11px 14px;border:0;border-radius:14px;background:color-mix(in srgb,#D64541 12%,var(--surface));color:var(--ink);font:inherit;text-align:left;cursor:pointer}' +
+        '.rfr .rft{font-weight:800;font-size:15px;color:#B3261E;display:inline-flex;align-items:center;gap:6px}.rfr .rdots{flex:1}.rfr .rch{font-size:22px;line-height:1;color:#B3261E}</style>' +
+        '<button class="rfr" data-rindficha="' + esc(a.rp) + '" aria-label="Siempre abajo: ver sus curvas"><span class="rft"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4v15M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Siempre abajo</span>' +
+        '<span class="rdots">' + x.D.map(function (r) { return rindDot(r, false); }).join('') + '</span><span class="rch" aria-hidden="true">›</span></button>';
+    }
     function rindListaHTML() {
       if (!DB.hist) return '';
       var R = rinde(), L = rindLista(), c = R.corte;
@@ -4191,7 +4200,7 @@
         // debajo de la caravana, una sola palabra: ordeñe, seca, vaquillona o ternera
         '<header class="fh"><div class="fhtag">' + tagSVG(a.rp, 118) + '<div class="fhlote" style="text-align:center;margin-top:6px;max-width:118px;font-size:15px;font-weight:700;line-height:1.2">' + (enPreparto(a) ? 'Preparto' : ({ vaca: 'Ordeñe', seca: 'Seca', vaquillona: 'Vaquillona', ternera: 'Ternera' }[a.cat] || '')) + '</div>' + (a.pN > 0 && a.cat !== 'vaquillona' && a.cat !== 'ternera' ? '<div class="fhlac" style="text-align:center;max-width:118px;margin-top:1px;font-size:14px;font-weight:500;color:var(--muted)">' + a.pN + 'ª lactancia</div>' : '') + '</div><div class="fhinfo"><div class="nm">' + esc(a.nombre || 'Sin nombre') + '</div>' +
         '<div class="fhchips">' + chip(a) + (repetidora(a) ? SELLO_REP : '') + (a.rech && (a.cat === 'ternera' || atrasoFicha(a)) ? '<span class="chip descarte">Descarte</span>' : '') + (!esOperario() && paraVenta(a) ? '<span class="chip venta2">Para venta</span>' : '') + (atrasoFicha(a) ? '<span class="chip venta2">Parto atrasado</span>' : '') + '</div></div>' + idxBadge(a) + '</header>' +
-        fest + (datos ? '<section class="card datos">' + datos + '</section>' : '') +
+        rindFranja(a) + fest + (datos ? '<section class="card datos">' + datos + '</section>' : '') +
         (h && h.ct.length ? '<section class="card"><h2>Control lechero</h2>' + prodHistHTML(a, h) + '</section>' : (bars(a.pr || []) ? '<section class="card"><h2>Control lechero</h2>' + bars(a.pr) + '</section>' : '')) +
         (h ? lactHTML(h) + (h.pa.length || h.ev.length || h.ta.length ? histHTML(a, h) : '') + sanidadHTML(h) + ccHTML(h) : '') +
         idxFichaHTML(a) +
@@ -7765,6 +7774,7 @@
       if ((cpt = e.target.closest('[data-ctlmax]'))) { setP('ctlmax', cpt.dataset.ctlmax); render(); return; }
       if ((cpt = e.target.closest('[data-ctlmas]'))) { var mm = cpt.previousElementSibling; if (mm) mm.hidden = false; cpt.remove(); return; }
       if ((cpt = e.target.closest('[data-rtip]'))) { var rsec = cpt.closest('section'), rt = rsec && rsec.querySelector('.rtip'); if (rt) { var ya = cpt.classList.contains('sel'); Array.prototype.forEach.call(rsec.querySelectorAll('.rdot.sel'), function (x) { x.classList.remove('sel'); }); if (ya) rt.hidden = true; else { cpt.classList.add('sel'); rt.textContent = cpt.dataset.rtip; rt.hidden = false; } } return; }
+      if ((cpt = e.target.closest('[data-rindficha]'))) { var rrp = cpt.dataset.rindficha; state.msec = state.msec || {}; state.msec.leche = 'Siempre abajo'; setTab('leche'); state.rindVer = rrp; state.rindLac = null; render(); return; }
       if ((cpt = e.target.closest('[data-rindver]'))) { state.rindVer = cpt.dataset.rindver || null; state.rindLac = null; render(); window.scrollTo(0, 0); return; }
       if ((cpt = e.target.closest('[data-rindnav]'))) { var rl = rindLista(), ri = -1; rl.forEach(function (x, j) { if (x.a.rp === state.rindVer) ri = j; }); if (rl.length) { state.rindVer = rl[(ri + +cpt.dataset.rindnav + rl.length) % rl.length].a.rp; state.rindLac = null; render(); } return; }
       if ((cpt = e.target.closest('[data-rindcut]'))) { setP('rindcorte', cpt.dataset.rindcut); render(); return; }
