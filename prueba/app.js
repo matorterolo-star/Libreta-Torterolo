@@ -6244,12 +6244,12 @@
         return { id: u.id, corto: c || nm };
       });
     }
-    function pobCalc() {
+    function pobCalc(fin) {
       POB = { cargando: true }; render();
       var L = TAMBOS.lista.slice(), F = [], i = 0;
       var paso = function () {
         if (i >= L.length) {
-          POB = { filas: F, hecho: Date.now() }; render(); return;
+          POB = { filas: F, hecho: Date.now() }; render(); if (fin) fin(); return;
         }
         var t = L[i++]; POB.prog = i + ' de ' + L.length + ': ' + (t.nombre || ''); render();
         leerDB(t.id).then(function (o) {
@@ -6262,7 +6262,9 @@
     }
     function abrirPoblacion() {
       if (!esVet()) return;
-      closeSheet(); state.pobIni = !!state.inicio; state.inicio = false; state.pobl = true; state.informe = false; pobCalc(); window.scrollTo(0, 0);
+      closeSheet(); state.pobIni = !!state.inicio; state.inicio = false; state.pobl = true; state.informe = false; POB = { cargando: true }; render(); window.scrollTo(0, 0);
+      // primero los informes guardados; después los tambos de hoy y, al final, el ejercicio cerrado (el guardado si está al día)
+      var ir = function () { pobCalc(ejAuto); }; ejCargar().then(ir, ir);
     }
     /* ===== indicadores de la población: ranking por indicador e informe general con rangos ===== */
     // cada indicador: valor de una fila (tambo o unidad), si más alto es mejor, unidad y decimales.
@@ -6278,11 +6280,11 @@
       { k: 'p12V', g: 'De la preñez al parto', t: 'Partos de vacas, últimos 12 meses', u: '%', alto: true, d: 0, sub: function (f) { return f.pv ? f.pv.reduce(function (a, b) { return a + b; }, 0) + ' partos · vaca masa ' + Math.round(f.vm) : ''; }, val: function (f) { return f.pv && f.vm >= 20 ? f.pv.reduce(function (a, b) { return a + b; }, 0) / f.vm * 100 : null; }, nota: 'Partos de vacas (2ª lactancia o más, sin abortos) de los últimos 12 meses en % de la vaca masa promedio (ordeñe + secas) de esos meses: la misma cuenta que la tarjeta Partos de cada tambo. En los tambos estacionales es la cosecha de la zafra pasada.' },
       { k: 'p12Q', g: 'De la preñez al parto', t: 'Partos de vaquillonas, últimos 12 meses', u: '%', alto: null, neutro: true, d: 0, sub: function (f) { return f.pq ? f.pq.reduce(function (a, b) { return a + b; }, 0) + ' partos' : ''; }, val: function (f) { return f.pq && f.vm >= 20 ? f.pq.reduce(function (a, b) { return a + b; }, 0) / f.vm * 100 : null; }, nota: 'Partos de vaquillonas (primer parto) de los últimos 12 meses en % de la vaca masa promedio: la reposición que entró.' },
       { k: 'p12T', g: 'De la preñez al parto', t: 'Partos totales, últimos 12 meses', u: '%', alto: true, d: 0, val: function (f) { return f.pv && f.pq && f.vm >= 20 ? (f.pv.reduce(function (a, b) { return a + b; }, 0) + f.pq.reduce(function (a, b) { return a + b; }, 0)) / f.vm * 100 : null; }, nota: 'Vacas más vaquillonas paridas en los últimos 12 meses en % de la vaca masa promedio.' },
-      { k: 'ppPar', g: 'De la preñez al parto', t: 'Preñeces que terminaron en parto', u: '%', alto: true, d: 0, sub: function (f) { return f.pp ? f.pp.par + ' partos de ' + f.pp.n + ' preñeces confirmadas' : ''; }, val: function (f) { return f.pp ? f.pp.par / f.pp.n * 100 : null; }, nota: 'Preñeces confirmadas por tacto (vacas y vaquillonas) con parto esperado (concepción + 283 días) en el último ejercicio cerrado, el mismo de los partos de multíparas: cuántas parieron (parto entre 240 y 320 días de la concepción).' },
-      { k: 'ppPer', cero: true, g: 'De la preñez al parto', t: 'Preñeces perdidas', u: '%', alto: false, d: 1, val: function (f) { return f.pp ? (f.pp.ab + f.pp.perd) / f.pp.n * 100 : null; }, nota: 'De esas preñeces: abortos anotados más las que quedaron vacías después del tacto (tacto vacía o un servicio nuevo antes del parto).' },
-      { k: 'ppAb', cero: true, g: 'De la preñez al parto', t: 'Abortos anotados', u: '%', alto: false, d: 1, val: function (f) { return f.pp ? f.pp.ab / f.pp.n * 100 : null; }, nota: 'De esas preñeces, las que tienen un aborto anotado.' },
-      { k: 'ppBaj', cero: true, g: 'De la preñez al parto', t: 'Vendidas o muertas preñadas', u: '%', alto: false, d: 1, sub: function (f) { return f.pp ? f.pp.ven + ' vendidas · ' + f.pp.mue + ' muertas' : ''; }, val: function (f) { return f.pp ? (f.pp.ven + f.pp.mue) / f.pp.n * 100 : null; }, nota: 'De esas preñeces, las vacas o vaquillonas que salieron del tambo preñadas, antes de parir.' },
-      { k: 'ppSin', cero: true, g: 'De la preñez al parto', t: 'Sin registro del parto', u: '%', alto: false, d: 1, val: function (f) { return f.pp ? f.pp.sin / f.pp.n * 100 : null; }, nota: 'De esas preñeces, las que siguen en el tambo sin parto, aborto ni tacto vacía anotados: casi siempre un parto que no se cargó.' },
+      { k: 'ppPar', todos: true, cero: true, g: 'De la preñez al parto', t: 'Preñeces que terminaron en parto', u: '%', alto: true, d: 0, sub: function (f) { return f.pp ? f.pp.par + ' partos de ' + f.pp.n + ' preñeces confirmadas' : ''; }, val: function (f) { return f.pp ? f.pp.par / f.pp.n * 100 : null; }, nota: 'Preñeces confirmadas por tacto (vacas y vaquillonas) con parto esperado (concepción + 283 días) en el último ejercicio cerrado, el mismo de los partos de multíparas: cuántas parieron (parto entre 240 y 320 días de la concepción).' },
+      { k: 'ppPer', todos: true, cero: true, g: 'De la preñez al parto', t: 'Preñeces perdidas', u: '%', alto: false, d: 1, val: function (f) { return f.pp ? (f.pp.ab + f.pp.perd) / f.pp.n * 100 : null; }, nota: 'De esas preñeces: abortos anotados más las que quedaron vacías después del tacto (tacto vacía o un servicio nuevo antes del parto).' },
+      { k: 'ppAb', todos: true, cero: true, g: 'De la preñez al parto', t: 'Abortos anotados', u: '%', alto: false, d: 1, val: function (f) { return f.pp ? f.pp.ab / f.pp.n * 100 : null; }, nota: 'De esas preñeces, las que tienen un aborto anotado.' },
+      { k: 'ppBaj', todos: true, cero: true, g: 'De la preñez al parto', t: 'Vendidas o muertas preñadas', u: '%', alto: false, d: 1, sub: function (f) { return f.pp ? f.pp.ven + ' vendidas · ' + f.pp.mue + ' muertas' : ''; }, val: function (f) { return f.pp ? (f.pp.ven + f.pp.mue) / f.pp.n * 100 : null; }, nota: 'De esas preñeces, las vacas o vaquillonas que salieron del tambo preñadas, antes de parir.' },
+      { k: 'ppSin', todos: true, cero: true, g: 'De la preñez al parto', t: 'Sin registro del parto', u: '%', alto: false, d: 1, val: function (f) { return f.pp ? f.pp.sin / f.pp.n * 100 : null; }, nota: 'De esas preñeces, las que siguen en el tambo sin parto, aborto ni tacto vacía anotados: casi siempre un parto que no se cargó.' },
       { k: 'oto', g: 'Reproducción', t: 'Partos de otoño confirmados, contra el otoño pasado', u: '%', alto: true, d: 0, sub: function (f) { return f.oto ? f.oto.conf + ' preñeces confirmadas · ' + f.oto.pas + ' partos el otoño pasado' : ''; }, val: function (f) { return f.oto ? f.oto.conf / f.oto.pas * 100 : null; }, nota: 'Preñadas por tacto (vacas y vaquillonas) con parto probable de febrero a mayo del año que viene, en % de los partos de febrero a mayo de este año. Solo lo confirmado: sube a medida que se tacta.' },
       { k: 'p150', g: 'Reproducción', t: 'Preñadas a 150 días en leche, últimos 12 meses', u: '%', alto: true, d: 0, val: function (f) { return f.p150; }, nota: 'Vacas que cumplieron 150 días en leche en los últimos 12 meses y se preñaron antes. No depende de la época de servicio.' },
       { k: 'ps', g: 'Reproducción', t: '% de vacas servidas', u: '%', alto: true, d: 0, val: function (f) { return f.ps; }, nota: 'Vacas vacías al inicio de la temporada que cumplieron la espera voluntaria (las mismas del % preñez general) y recibieron al menos un servicio en la temporada. No depende de los ciclos de 21 días.' },
@@ -6337,6 +6339,85 @@
       { k: 'mPv', cero: true, g: 'Mastitis', t: 'Vacas tratadas', u: '%', alto: false, d: 0, val: function (f) { return f.mast && f.mast.pv; }, nota: 'Vacas con al menos un caso / todas las vacas que pasaron por el ordeñe en los últimos 12 meses.' },
       { k: 'mRep', cero: true, g: 'Mastitis', t: 'Casos repetidos', u: '%', alto: false, d: 0, val: function (f) { return f.mast && f.mast.rep; }, nota: 'Casos en una vaca que ya tuvo mastitis en esa lactancia. Meta menos de 20% (Michigan).' }
     ];
+    // ===== orden de Población (30/11/2026): bloques en orden cronológico y secciones que siguen el ciclo de la vaca =====
+    // Bloque A: el último ejercicio cerrado (julio–junio o año calendario), cada tambo cortado al cierre con las mismas cuentas.
+    // Bloque B: la temporada en curso, a la fecha de cada respaldo. Bloque C: lo que viene (solo lo confirmado por tacto).
+    // Cada indicador va en una sola sección, la misma en el Panel, el Ranking, Tambo y la tabla de indicadores. Los que no están
+    // en ninguna quedan en el anexo (tabla y ranking), así no se pierde ninguno. p: los que van como cuadro en el Panel;
+    // kc / pc: los que se suman en el año calendario (las tasas de 21 días no se leen en un julio–junio).
+    var POB_SECS = [
+      { t: 'Preñar', bl: 'A', c: ['#378ADD', '#185FA5', '#85B7EB'], k: ['ps', 'p150', 'pg', 'ips', 'ipp'], p: ['ps', 'p150', 'pg', 'ipp'], kc: ['serv', 'conc', 'pren'], pc: ['serv', 'conc', 'pren'], d: 'Si las vacas se sirvieron y se preñaron a tiempo.' },
+      { t: 'De la preñez al parto', bl: 'A', c: ['#BA7517', '#854F0B', '#EF9F27'], k: [], p: [], d: 'Cuántas de las vacas de la zafra llegaron a parir.' },
+      { t: 'Partos', bl: 'A', c: ['#BA7517', '#854F0B', '#EF9F27'], k: ['p12V', 'p12Q', 'iep'], p: ['p12V', 'p12Q'], d: 'Los partos del período, en % de la vaca masa.' },
+      { t: 'Rodeo y leche', bl: 'A', c: ['#1D9E75', '#0F6E56', '#5DCAA5'], k: ['po', 'delP', 'l3', 'secaOk', 'lv12', 'picoP', 'picoM', 'pers'], p: ['po', 'secaOk', 'lv12'], d: 'Cómo quedó el rodeo en ordeñe y cuánto produjo.' },
+      { t: 'Recría y reposición', bl: 'A', c: ['#7F77DD', '#534AB7', '#AFA9EC'], k: ['e1s', 'e1p', 'p24', 'vC1', 'vPren', 'repo'], p: ['e1p', 'repo'], d: 'Las vaquillonas que entran y las vacas que hay que reponer.' },
+      { t: 'Bajas y salud', bl: 'A', c: ['#D85A30', '#993C1D', '#F0997B'], k: ['salT', 'muV', 'mTer', 'czRep', 'czMas', 'czPat', 'salLac', 'mInc', 'mPv', 'mRep'], p: ['salT', 'muV', 'mTer', 'mInc'], d: 'Por qué y cuándo salen las vacas, y la mastitis.' },
+      { t: 'Temporada en curso', bl: 'B', c: ['#378ADD', '#185FA5', '#85B7EB'], k: ['serv', 'conc', 'pren', 'serv3', 'zDif', 'vac150'], p: ['serv', 'conc', 'pren', 'vac150'], d: 'Cómo viene la reproducción hoy, a la fecha de cada respaldo.' },
+      { t: 'Lo que viene', bl: 'C', c: ['#1D9E75', '#0F6E56', '#5DCAA5'], k: ['oto'], p: ['oto'], d: 'Los partos confirmados por tacto.' }
+    ];
+    function pobInd(k) { for (var i = 0; i < POB_IND.length; i++) if (POB_IND[i].k === k) return POB_IND[i]; return null; }
+    // secciones con sus indicadores para un tipo de informe ('jj' julio–junio o 'cal' año calendario), más las del anexo
+    function pobSecciones(tipo) {
+      var en = {};
+      var L = POB_SECS.map(function (s) {
+        var k = s.k.concat(tipo === 'cal' ? s.kc || [] : []), p = s.p.concat(tipo === 'cal' ? s.pc || [] : []);
+        s.k.concat(s.kc || []).forEach(function (x) { en[x] = 1; });
+        return { t: s.t, bl: s.bl, c: s.c, d: s.d, k: k.filter(pobInd), p: p.filter(pobInd) };
+      });
+      POB_IND.forEach(function (i) {
+        if (en[i.k]) return;
+        var g = 'Anexo · ' + i.g, s = null; L.forEach(function (q) { if (q.t === g) s = q; });
+        if (!s) { s = { t: g, bl: 'X', c: ['#888780', '#5F5E5A', '#B4B2A9'], d: '', k: [], p: [] }; L.push(s); }
+        s.k.push(i.k);
+      });
+      return L;
+    }
+    function pobTipoEj() { return POBE && POBE.R ? POBE.R.tipo : state.ejTipo || 'jj'; }
+    // registro reproductivo confiable (criterios de la Radiografía de la población, 29/11/2026): 4 visitas de tacto o más en
+    // 12 meses cada 60 días o menos, el 90% o más de las preñeces con su parto cargado y concepción entre 20 y 75%
+    function pobConf(f) {
+      var r = f.reg || {}, T = pobT(f), c = T && T.sOk + T.sMal >= 20 ? T.sOk / (T.sOk + T.sMal) * 100 : null;
+      return r.tactos >= 4 && r.tInt != null && r.tInt <= 60 && !!f.pp && f.pp.n >= 20 && f.pp.sin / f.pp.n <= 0.1 && c != null && c >= 20 && c <= 75;
+    }
+    // filtro de tambos, el mismo para todas las vistas; se decide con la fila de hoy de cada tambo
+    function pobFiltro(FL) {
+      var tp = state.pobTipo || 'todos'; if (tp === 'todos') return function () { return true; };
+      var MS = Fp0(), ok = {};
+      FL.forEach(function (f) { if (tp === 'ms' ? MS.ok(f) : tp === 'est' ? f.sTodo === false : tp === 'ta' ? f.sTodo === true : tp === 'conf' ? pobConf(f) : true) ok[pobKey(f)] = 1; });
+      return function (f) { return !!ok[pobKey(f)]; };
+    }
+    // los dos juegos de filas: L (hoy, a la fecha de cada respaldo) y A (el ejercicio cerrado que está abierto, si está armado)
+    function pobSets() {
+      var FT = POB && POB.filas ? POB.filas.filter(function (f) { return !f.sin && !f.error; }) : [], fil = pobFiltro(FT);
+      var R = POBE && POBE.R && !POBE.cargando ? POBE.R : null;
+      return { L: FT.filter(fil), A: R ? R.filas.filter(function (f) { return !f.sin && !f.error && fil(f); }) : null, R: R, todos: FT };
+    }
+    function pobFde(s, S) { return s.bl === 'A' && S.A ? S.A : S.L; }
+    // en el ejercicio cerrado el período lo dice el título del bloque: "Partos de vacas, últimos 12 meses" queda "Partos de vacas"
+    function pobNomS(ind, s) { var t = pobNomZ(ind); return s && s.bl === 'A' ? t.replace(/, (últimos 12 meses|último ejercicio)$/, '') : t; }
+    function pobTitS(ind, s) { return pobNomS(ind, s) + (ind.u ? ' (' + ind.u + ')' : ''); }
+    // cuarto de un valor (25% mejor 'ok', 25% peor 'mal', en el medio ''), comparado como se ve (redondeado), para que
+    // el número que se lee y su color nunca se contradigan; es el mismo corte en el Ranking y en Tambo
+    function pobCuarto(x, ind, St) {
+      if (ind.neutro || x == null || isNaN(x)) return '';
+      var m = Math.pow(10, ind.d), r = function (v) { return Math.round(v * m) / m; }, mej = r(ind.alto ? St.p75 : St.p25), peo = r(ind.alto ? St.p25 : St.p75), v = r(x);
+      return (ind.alto ? v >= mej : v <= mej) ? 'ok' : (ind.alto ? v <= peo : v >= peo) ? 'mal' : '';
+    }
+    // período de una sección, dicho una vez en su título
+    function pobPerSec(s, S) {
+      if (s.bl === 'A') return S.R ? S.R.lbl + ' (' + A.fmt(ejPeriodo(S.R.tipo, S.R.y).d0) + ' al ' + A.fmt(S.R.cierre) + ')' : 'Ejercicio sin armar: a la fecha de cada respaldo';
+      if (s.bl === 'B') return 'Hoy, a la fecha de cada respaldo';
+      if (s.bl === 'C') return 'Confirmado por tacto, a la fecha de cada respaldo';
+      return 'Cada indicador con su período';
+    }
+    // chips de filtro (el mismo filtro para Panel, Ranking, Tambo y Mensajes)
+    function pobChips(FT) {
+      var MS = Fp0(), tp = state.pobTipo || 'todos', nMS = FT.filter(MS.ok).length, nC = FT.filter(pobConf).length;
+      return '<div class="filters noprint" style="margin:0 0 10px">' + [['todos', 'Todos los tambos'], ['conf', 'Registro confiable (' + nC + ')'], ['est', 'Servicio estacional'], ['ta', 'Servicio todo el año'], ['ms', 'Vacas paren solo de marzo a setiembre (' + nMS + ')']].map(function (c) { return '<button class="fchip" data-a="pobtipo" data-pt="' + c[0] + '" aria-pressed="' + (tp === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div>';
+    }
+    function pobSecH(s, S, sub) {
+      return '<h3 class="ppsec" style="--sc:' + s.c[0] + ';--st:' + s.c[1] + ';--sd:' + s.c[2] + '"><i></i>' + esc(s.t) + '<small>' + esc(sub != null ? sub : pobPerSec(s, S)) + '</small></h3>';
+    }
     // tambos o unidades con toro suelto en el rodeo (los marca el veterinario): sus servicios no están todos anotados,
     // así que no entran en los indicadores que dependen de los servicios (sinToro)
     // ciclos que valen para el tambo: temporada si el servicio es estacional, últimos 12 meses si sirve todo el año
@@ -6350,6 +6431,7 @@
     // - con toro: marcados por el veterinario o con concepción de más de 65% (casi seguro toro sin anotar), en los indicadores de servicios
     // - en cero, en los indicadores donde 0 no tiene sentido (falta de registro)
     // - atípicos (regla de Tukey): más de 1,5 veces el rango intercuartil por fuera del 25%–75%, con 8 tambos o más
+    //   (salvo los de balance, todos: true, que se reparten el 100% de las preñeces y tienen que sumar)
     function pobStats(F, ind) {
       var TT = ind.sinToro ? pobToro() : {}, fuera = [], ex = [];
       var L = F.map(function (f) { return { f: f, x: ind.val(f) }; }).filter(function (z) {
@@ -6360,7 +6442,7 @@
       });
       var o = L.map(function (z) { return z.x; }).sort(function (a, b) { return a - b; });
       var q1 = pctl(o, .25), q3 = pctl(o, .75), iq = q3 - q1;
-      if (o.length >= 8 && iq > 0) L = L.filter(function (z) { if (z.x < q1 - 1.5 * iq || z.x > q3 + 1.5 * iq) { z.atip = true; z.mot = 'atípico'; ex.push(z); return false; } return true; });
+      if (o.length >= 8 && iq > 0 && !ind.todos) L = L.filter(function (z) { if (z.x < q1 - 1.5 * iq || z.x > q3 + 1.5 * iq) { z.atip = true; z.mot = 'atípico'; ex.push(z); return false; } return true; });
       o = L.map(function (z) { return z.x; }).sort(function (a, b) { return a - b; });
       var ord = function (a, b) { return ind.alto ? b.x - a.x : a.x - b.x; };
       return { L: L.sort(ord), fuera: fuera, ex: ex.sort(ord), n: o.length, prom: o.length ? o.reduce(function (s2, x) { return s2 + x; }, 0) / o.length : null, min: o[0], max: o[o.length - 1], p25: pctl(o, .25), med: pctl(o, .5), p75: pctl(o, .75) };
@@ -6378,67 +6460,119 @@
         (F.some(function (f) { return f.toroAuto; }) ? '<p class="cap">Además quedan afuera solos, como toro probable, los que tienen concepción de más de 65%: ' + F.filter(function (f) { return f.toroAuto; }).map(function (f) { return esc(f.nombre) + ' (' + Math.round(f.toroConc) + '%)'; }).join(', ') + '.</p>' : '') +
         F.slice().sort(function (a, b) { return a.nombre.localeCompare(b.nombre, 'es'); }).map(function (f) { var k = pobKey(f); return '<label class="uopt"><input type="checkbox" class="pobToro" data-toro="' + esc(k) + '"' + (T[k] ? ' checked' : '') + '><b>' + esc(f.nombre) + '</b>' + (f.toroAuto ? '<span>toro probable: concepción ' + Math.round(f.toroConc) + '%</span>' : '') + '</label>'; }).join('') + '</details>';
     }
-    // ranking: modo 'anon' (sin nombres), 'nombres' (todos) o el id de un tambo (solo se ve ese nombre)
-    function pobRankHTML(F) {
-      var modo = state.pobModo || 'anon', tambos = {}; F.forEach(function (f) { if (!tambos[f.id]) tambos[f.id] = (f.nombre || '').split(' · ')[0]; });
+    // chips de Ranking: el ranking por indicador o la tabla con todos los indicadores (incluido el anexo)
+    function pobRkChips(v) { return '<div class="filters" style="margin:0 0 10px">' + [['rank', 'Ranking'], ['gen', 'Tabla de indicadores']].map(function (c) { return '<button class="fchip" data-a="pobvista" data-pv="' + c[0] + '" aria-pressed="' + (v === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div>'; }
+    // ranking: modo 'anon' (sin nombres), 'nombres' (todos) o el id de un tambo (solo se ve ese nombre).
+    // Rayas del 25% mejor, el promedio y el 25% peor (los mismos cortes que el semáforo de Tambo). Los que no entran en la
+    // estadística (toro, en cero, atípicos) van aparte, plegados y ordenados por su valor, así la lista no pierde el orden.
+    function pobRankHTML(S) {
+      pobCss();
+      var modo = state.pobModo || 'anon', tambos = {}; S.todos.forEach(function (f) { if (!tambos[f.id]) tambos[f.id] = (f.nombre || '').split(' · ')[0]; });
       var sel = modo !== 'anon' && modo !== 'nombres' ? modo : null;
-      // por tema: con muchos indicadores el ranking se hace largo
-      var grupos = []; POB_IND.forEach(function (i) { if (grupos.indexOf(i.g) < 0) grupos.push(i.g); });
-      var gr = grupos.indexOf(state.pobGr) >= 0 ? state.pobGr : '', INDS = POB_IND.filter(function (i) { return !gr || i.g === gr; });
-      var ctrl = '<section class="card noprint"><h2>Ranking por indicador</h2><label class="secfecha">Mostrar <select id="pobSel"><option value="anon"' + (modo === 'anon' ? ' selected' : '') + '>Sin nombres (anónimo)</option><option value="nombres"' + (modo === 'nombres' ? ' selected' : '') + '>Con todos los nombres</option>' +
+      var SECS = pobSecciones(pobTipoEj()).filter(function (s) { return s.k.length; });
+      var gr = SECS.some(function (s) { return s.t === state.pobGr; }) ? state.pobGr : '';
+      var ctrl = '<section class="card noprint"><h2>Ranking por indicador</h2>' + pobRkChips('rank') + '<label class="secfecha">Mostrar <select id="pobSel"><option value="anon"' + (modo === 'anon' ? ' selected' : '') + '>Sin nombres (anónimo)</option><option value="nombres"' + (modo === 'nombres' ? ' selected' : '') + '>Con todos los nombres</option>' +
         Object.keys(tambos).sort(function (a, b) { return tambos[a].localeCompare(tambos[b], 'es'); }).map(function (id) { return '<option value="' + esc(id) + '"' + (sel === id ? ' selected' : '') + '>Solo ' + esc(tambos[id]) + '</option>'; }).join('') + '</select></label>' +
-        '<label class="secfecha">Indicadores <select id="pobGr"><option value="">Todos</option>' + grupos.map(function (g) { return '<option' + (gr === g ? ' selected' : '') + '>' + esc(g) + '</option>'; }).join('') + '</select></label>' +
-        '<p class="cap">Con "Solo …" se ve únicamente el nombre de ese tambo (y sus unidades); el resto queda como barras sin nombre. El 1° es el mejor en cada indicador.</p>' + pobToroHTML(F) + '</section>';
+        '<label class="secfecha">Sección <select id="pobGr"><option value="">Todas</option>' + SECS.map(function (s) { return '<option' + (gr === s.t ? ' selected' : '') + '>' + esc(s.t) + '</option>'; }).join('') + '</select></label>' +
+        '<p class="cap">Con "Solo …" se ve únicamente el nombre de ese tambo (y sus unidades); el resto queda como barras sin nombre. El 1° es el mejor en cada indicador. Las rayas marcan el 25% mejor, el promedio y el 25% peor.' + (sel ? '</p><p><button class="btn" data-a="pobvertb" data-id="' + esc(sel) + '">Ver ' + esc(tambos[sel]) + ' contra la población</button>' : '') + '</p>' + pobToroHTML(S.todos) + '</section>';
       var nom = function (f) { return modo === 'nombres' || (sel && String(f.id) === String(sel)) ? esc(f.nombre) : ''; };
-      var res = '';
-      if (sel) {
-        var mios = F.filter(function (f) { return String(f.id) === String(sel); });
-        res = '<section class="card rkres"><h2>' + esc(tambos[sel]) + ' en la población</h2><div class="tblwrap"><table class="tbl"><thead><tr><th>Indicador</th>' + mios.map(function (f) { return '<th>' + esc(f.nombre.split(' · ')[1] || 'Valor') + '</th>'; }).join('') + '<th>Población</th></tr></thead><tbody>' +
-          INDS.filter(function (i) { return !i.neutro; }).map(function (ind) {
-            var S = pobStats(F, ind);
-            return '<tr><td>' + esc(ind.t) + '</td>' + mios.map(function (f) { var k = -1; S.L.forEach(function (z, j) { if (z.f === f) k = j; }); var fu = S.fuera.concat(S.ex).filter(function (z) { return z.f === f; })[0]; return '<td>' + (k < 0 ? (fu ? pobFmt(fu.x, ind) + '<small>' + fu.mot + ', no entra</small>' : '–') : '<b>' + pobFmt(S.L[k].x, ind) + (S.L[k].atip ? ' ⚠' : '') + '</b><small>' + (k + 1) + '° de ' + S.n + '</small>') + '</td>'; }).join('') + '<td>' + pobFmt(S.prom, ind) + '</td></tr>';
-          }).join('') + '</tbody></table></div><p class="cap">Puesto entre los tambos o unidades con dato en cada indicador (1° = el mejor).</p></section>';
-      }
-      var cards = INDS.map(function (ind) {
-        var S = pobStats(F, ind); if (!S.n) return '';
+      var card = function (ind, F, s) {
+        var St = pobStats(F, ind); if (!St.n) return '';
         // barras desde 0; si hay valores negativos (zafra actual contra la anterior), desde el mínimo
-        var lo = Math.min(0, S.min), max = S.max > lo ? S.max : lo + 1, pos = function (x) { return Math.max(0, Math.min(100, (x - lo) / (max - lo) * 100)); };
-        return '<section class="card rkcard"><h3>' + esc(pobNomZ(ind)) + '</h3><p class="cap"><b>' + esc(pobPer(ind, F)) + '.</b> ' + esc(ind.nota) + (ind.neutro ? '' : ' ' + (ind.alto ? 'Más alto es mejor.' : 'Más bajo es mejor.')) + '</p><div class="rk">' +
-          S.L.map(function (z, j) {
-            var mio = sel && String(z.f.id) === String(sel), n = nom(z.f);
-            return '<div class="rkr' + (mio ? ' mio' : '') + '"><span class="rkp">' + (j + 1) + '°</span><span class="rkn">' + n + '</span><span class="rkb"><i style="width:' + pos(z.x).toFixed(1) + '%"></i><em style="left:' + pos(S.prom).toFixed(1) + '%"></em></span><span class="rkv">' + (z.atip ? '<span class="rkat" title="Valor atípico">⚠</span>' : '') + pobFmt(z.x, ind) + '</span></div>';
-          }).join('') + S.fuera.concat(S.ex).map(function (z) {
-            var mio = sel && String(z.f.id) === String(sel), n = nom(z.f);
-            return '<div class="rkr rkx' + (mio ? ' mio' : '') + '" style="opacity:.55"><span class="rkp">–</span><span class="rkn">' + n + '</span><span class="rkb"><i style="width:' + pos(z.x).toFixed(1) + '%;background:var(--muted)"></i></span><span class="rkv"><span class="rkat" title="' + z.mot + '">⚠</span>' + pobFmt(z.x, ind) + '<small style="display:block;font-size:10.5px;font-weight:500">' + z.mot + '</small></span></div>';
-          }).join('') + '</div><p class="cap rkpie"><span class="rkleg"></span> Promedio de la población: <b>' + pobFmt(S.prom, ind) + '</b> · ' + S.n + ' tambos o unidades en la estadística' +
-          (S.fuera.length + S.ex.length ? '<br>⚠ Quedan afuera (al final, en gris) ' + (S.fuera.length + S.ex.length) + ': ' + [[S.fuera.filter(function (z) { return z.mot === 'toro'; }).length, 'con toro marcado'], [S.fuera.filter(function (z) { return z.mot === 'toro probable'; }).length, 'con concepción de más de 65% (toro probable)'], [S.ex.filter(function (z) { return z.mot === 'en cero'; }).length, 'en cero (falta de registro)'], [S.ex.filter(function (z) { return z.atip; }).length, 'atípicos (muy alejados del resto: más de 1,5 veces el rango del 25%–75% por fuera de ese rango)']].filter(function (q) { return q[0]; }).map(function (q) { return q[0] + ' ' + q[1]; }).join(', ') + '. No entran en el promedio ni en los rangos.' : '') + '</p></section>';
+        var X = St.fuera.concat(St.ex), xs = St.L.concat(X).map(function (z) { return z.x; });
+        var lo = Math.min(0, Math.min.apply(null, xs)), hi = Math.max.apply(null, xs), max = hi > lo ? hi : lo + 1, pos = function (x) { return Math.max(0, Math.min(100, (x - lo) / (max - lo) * 100)); };
+        var mej = ind.alto ? St.p75 : St.p25, peo = ind.alto ? St.p25 : St.p75;
+        var cls = function (x) { return pobCuarto(x, ind, St); };
+        var sep = function (c, t) { return '<div class="rksep ' + c + '"><i></i><span>' + t + '</span><i></i></div>'; };
+        var tM = '25% mejor · ' + pobFmt(mej, ind) + (ind.alto ? ' o más' : ' o menos'), tP = '25% peor · ' + pobFmt(peo, ind) + (ind.alto ? ' o menos' : ' o más'), tPr = 'Promedio · ' + pobFmt(St.prom, ind);
+        var fila = function (z, pos1, c, extra) {
+          var mio = sel && String(z.f.id) === String(sel);
+          return '<div class="rkr' + (mio ? ' mio' : '') + '"><span class="rkp">' + pos1 + '</span><span class="rkn">' + nom(z.f) + '</span><span class="rkb"><i class="' + c + '" style="width:' + pos(z.x).toFixed(1) + '%"></i>' + (extra ? '' : '<em style="left:' + pos(St.prom).toFixed(1) + '%"></em>') + '</span><span class="rkv">' + (z.atip ? '<span class="rkat" title="Valor atípico">⚠</span>' : '') + pobFmt(z.x, ind) + (extra ? '<small style="display:block;font-size:10.5px;font-weight:500">' + extra + '</small>' : '') + '</span></div>';
+        };
+        var h = '', antOk = false, yaPr = false, yaMal = false;
+        St.L.forEach(function (z, j) {
+          var c = cls(z.x);
+          if (antOk && c !== 'ok') { h += sep('ok', tM); antOk = false; }
+          var rx = Math.round(z.x * Math.pow(10, ind.d)), rp = Math.round(St.prom * Math.pow(10, ind.d));
+          if (!yaPr && (ind.alto ? rx < rp : rx > rp)) { h += sep('pr', tPr); yaPr = true; }
+          if (!yaMal && c === 'mal') { h += sep('mal', tP); yaMal = true; }
+          if (c === 'ok') antOk = true;
+          h += fila(z, (j + 1) + '°', c);
+        });
+        if (!yaPr) h += sep('pr', tPr);
+        var ord = function (a, b) { return ind.alto ? b.x - a.x : a.x - b.x; }, cnt = function (fn) { return X.filter(fn).length; };
+        var mot = [[cnt(function (z) { return z.mot === 'toro'; }), 'con toro marcado'], [cnt(function (z) { return z.mot === 'toro probable'; }), 'con concepción de más de 65% (toro probable)'], [cnt(function (z) { return z.mot === 'en cero'; }), 'en cero (falta de registro)'], [cnt(function (z) { return z.atip; }), 'atípicos (muy lejos del resto)']].filter(function (q) { return q[0]; }).map(function (q) { return q[0] + ' ' + q[1]; }).join(', ');
+        var no = X.length ? '<details class="rkno"><summary>No entran en el ranking (' + X.length + '): ' + mot + '</summary>' + X.slice().sort(ord).map(function (z) { return fila(z, '–', '', z.mot); }).join('') + '</details>' : '';
+        return '<section class="card rkcard"><h3>' + esc(pobNomS(ind, s)) + '</h3><p class="cap"><b>' + esc(s.bl === 'A' && S.R ? S.R.lbl : pobPer(ind, F)) + '.</b> ' + esc(ind.nota) + (ind.neutro ? '' : ' ' + (ind.alto ? 'Más alto es mejor.' : 'Más bajo es mejor.')) + '</p><div class="rk">' + h + '</div>' + no +
+          '<p class="cap rkpie"><span class="rkleg"></span> Promedio de la población: <b>' + pobFmt(St.prom, ind) + '</b> · mediana ' + pobFmt(St.med, ind) + ' · ' + St.n + ' tambos o unidades en la estadística</p></section>';
+      };
+      var cards = SECS.filter(function (s) { return !gr || s.t === gr; }).map(function (s) {
+        var F = pobFde(s, S), h = s.k.map(function (k) { return card(pobInd(k), F, s); }).join('');
+        return h ? pobSecH(s, S) + h : '';
       }).join('');
-      return ctrl + '<section class="card rkhead"><h2>Población de tambos · ranking por indicador</h2><p class="cap">' + (gr ? esc(gr) + ' · ' : '') + F.length + ' tambos o unidades · ' + (sel ? 'se muestra solo ' + esc(tambos[sel]) : modo === 'nombres' ? 'con nombres' : 'anónimo') + ' · ' + A.fmt(today()) + '</p></section>' + res + cards + '<p class="ifirma">Dr. Mauro Torterolo</p>';
+      return ctrl + '<section class="card rkhead"><h2>Población de tambos · ranking por indicador</h2><p class="cap">' + (gr ? esc(gr) + ' · ' : '') + S.L.length + ' tambos o unidades · ' + (sel ? 'se muestra solo ' + esc(tambos[sel]) : modo === 'nombres' ? 'con nombres' : 'anónimo') + ' · ' + A.fmt(today()) + '</p></section>' + cards + '<p class="ifirma">Dr. Mauro Torterolo</p>';
     }
-    // informe general: cada indicador con promedio y rangos de la población, sin nombres
-    function pobGenHTML(F) {
-      var grupos = [];
-      POB_IND.forEach(function (ind) { if (grupos.indexOf(ind.g) < 0) grupos.push(ind.g); });
-      var vac = F.reduce(function (s, f) { return s + (f.vacas || 0); }, 0), ids = {}; F.forEach(function (f) { ids[f.id] = 1; });
-      return '<section class="card rkhead"><h2>Indicadores de la población</h2><p class="cap">' + Object.keys(ids).length + ' tambos (' + F.length + ' tambos o unidades) · ' + nf(vac) + ' vacas · ' + A.fmt(today()) + '</p></section>' +
-        grupos.map(function (g) {
-          return '<section class="card genc"><h3>' + esc(g) + '</h3><div class="tblwrap"><table class="tbl gentbl"><thead><tr><th>Indicador</th><th>Prom.</th><th>Med.</th><th>25% mejor</th><th>25% peor</th><th>Rango</th></tr></thead><tbody>' +
-            POB_IND.filter(function (i) { return i.g === g; }).map(function (ind) {
-              var S = pobStats(F, ind); if (!S.n) return '<tr><td>' + esc(pobTit(ind)) + '</td><td colspan="5">Sin datos</td></tr>';
-              var mej = ind.alto ? S.p75 : S.p25, peo = ind.alto ? S.p25 : S.p75;
-              var nat = S.ex.length;
-              return '<tr><td>' + esc(pobTit(ind)) + '<small>' + S.n + ' en la estadística' + (S.fuera.length ? ' · ' + S.fuera.length + ' con toro' : '') + (nat ? ' · ⚠ ' + nat + ' atípico' + (nat === 1 ? '' : 's') + ' o en cero' : '') + ' (no entran)</small></td><td><b>' + pobNum(S.prom, ind) + '</b></td><td>' + pobNum(S.med, ind) + '</td><td>' + (ind.neutro ? '–' : pobNum(mej, ind)) + '</td><td>' + (ind.neutro ? '–' : pobNum(peo, ind)) + '</td><td class="nw">' + pobNum(S.min, ind) + '–' + pobNum(S.max, ind) + '</td></tr>';
+    // tabla de indicadores: cada indicador con promedio y rangos de la población, sin nombres; al final, el anexo
+    function pobGenHTML(S) {
+      pobCss();
+      var SECS = pobSecciones(pobTipoEj()).filter(function (s) { return s.k.length; });
+      var vac = S.L.reduce(function (s, f) { return s + (f.vacas || 0); }, 0), ids = {}; S.L.forEach(function (f) { ids[f.id] = 1; });
+      return '<section class="card noprint">' + pobRkChips('gen') + '</section><section class="card rkhead"><h2>Indicadores de la población</h2><p class="cap">' + Object.keys(ids).length + ' tambos (' + S.L.length + ' tambos o unidades) · ' + nf(vac) + ' vacas · ' + A.fmt(today()) + '</p></section>' +
+        SECS.map(function (s) {
+          var F = pobFde(s, S), INDS = s.k.map(pobInd);
+          return '<section class="card genc"><h3>' + esc(s.t) + '</h3><p class="cap" style="margin:-2px 0 6px">' + esc(pobPerSec(s, S)) + '</p><div class="tblwrap"><table class="tbl gentbl"><thead><tr><th>Indicador</th><th>Prom.</th><th>Med.</th><th>25% mejor</th><th>25% peor</th><th>Rango</th></tr></thead><tbody>' +
+            INDS.map(function (ind) {
+              var St = pobStats(F, ind); if (!St.n) return '<tr><td>' + esc(pobTitS(ind, s)) + '</td><td colspan="5">Sin datos</td></tr>';
+              var mej = ind.alto ? St.p75 : St.p25, peo = ind.alto ? St.p25 : St.p75, nat = St.ex.length;
+              return '<tr><td>' + esc(pobTitS(ind, s)) + '<small>' + St.n + ' en la estadística' + (St.fuera.length ? ' · ' + St.fuera.length + ' con toro' : '') + (nat ? ' · ⚠ ' + nat + ' atípico' + (nat === 1 ? '' : 's') + ' o en cero' : '') + ' (no entran)</small></td><td><b>' + pobNum(St.prom, ind) + '</b></td><td>' + pobNum(St.med, ind) + '</td><td>' + (ind.neutro ? '–' : pobNum(mej, ind)) + '</td><td>' + (ind.neutro ? '–' : pobNum(peo, ind)) + '</td><td class="nw">' + pobNum(St.min, ind) + '–' + pobNum(St.max, ind) + '</td></tr>';
             }).join('') + '</tbody></table></div>' +
-            POB_IND.filter(function (i) { return i.g === g; }).map(function (ind) {
-              var S = pobStats(F, ind); if (!S.n || S.max === S.min) return '';
+            INDS.map(function (ind) {
+              var St = pobStats(F, ind); if (!St.n || St.max === St.min) return '';
               // franja: rango completo, caja del 25% al 75%, raya en la mediana y punto en el promedio
-              var a = S.min, b = S.max, w = function (x) { return ((x - a) / (b - a) * 100).toFixed(1); };
-              return '<div class="genr"><span class="genl">' + esc(ind.t) + '</span><span class="genb"><i class="r"></i><i class="q" style="left:' + w(S.p25) + '%;width:' + (w(S.p75) - w(S.p25)).toFixed(1) + '%"></i><i class="m" style="left:' + w(S.med) + '%"></i><i class="p" style="left:' + w(S.prom) + '%"></i></span><span class="genx">' + pobNum(a, ind) + '–' + pobNum(b, ind) + (ind.u ? ' ' + ind.u : '') + '</span></div>';
+              var a = St.min, b = St.max, w = function (x) { return ((x - a) / (b - a) * 100).toFixed(1); };
+              return '<div class="genr"><span class="genl">' + esc(pobNomS(ind, s)) + '</span><span class="genb"><i class="r"></i><i class="q" style="left:' + w(St.p25) + '%;width:' + (w(St.p75) - w(St.p25)).toFixed(1) + '%"></i><i class="m" style="left:' + w(St.med) + '%"></i><i class="p" style="left:' + w(St.prom) + '%"></i></span><span class="genx">' + pobNum(a, ind) + '–' + pobNum(b, ind) + (ind.u ? ' ' + ind.u : '') + '</span></div>';
             }).join('') + '</section>';
         }).join('') +
-        '<p class="cap">Prom.: promedio simple de los tambos o unidades (cada uno pesa igual). Med.: mediana (la mitad está por encima y la mitad por debajo). 25% mejor: el valor a partir del cual está el cuarto de mejores resultados; 25% peor: el límite del cuarto de peores. Debajo de cada indicador, cuántos tambos o unidades tienen dato, cuántos no entran por tener toro en el rodeo (marcados por el veterinario) y cuántos tienen un valor atípico (muy alejado del resto) o están en cero donde el 0 es falta de registro: esos no entran en el promedio ni en los rangos. En los indicadores de servicios tampoco entran los tambos con concepción de más de 65% (toro probable). En las barras, la franja oscura va del 25% al 75% de los tambos, la raya es la mediana y el punto el promedio. Los tambos con varias unidades cuentan cada unidad con vacas por separado. Tasas de 21 días: solo filas con 30 aptas o más (concepción: 20 servicios con resultado).</p><p class="ifirma">Dr. Mauro Torterolo</p>';
+        '<p class="cap">Prom.: promedio simple de los tambos o unidades (cada uno pesa igual). Med.: mediana (la mitad está por encima y la mitad por debajo). 25% mejor: el valor a partir del cual está el cuarto de mejores resultados; 25% peor: el límite del cuarto de peores. Debajo de cada indicador, cuántos tambos o unidades tienen dato, cuántos no entran por tener toro en el rodeo y cuántos tienen un valor atípico (muy alejado del resto) o están en cero (falta de registro). Las secciones del Anexo son los indicadores que no van en el Panel.</p><p class="ifirma">Dr. Mauro Torterolo</p>';
     }
-    // un tambo (o unidad) frente a la población: cada indicador con su semáforo (25% mejor, medio, 25% peor) y las referencias
+    // un tambo (o unidad) frente a la población: cada indicador con su semáforo (25% mejor, medio, 25% peor) y las referencias,
+    // por sección y con el mismo período que el Panel (el ejercicio cerrado sale de la fila del tambo cortada al cierre)
+    function pobTamboHTML(S) {
+      tvCss(); pobCss();
+      var L = S.todos.slice().sort(function (a, b) { return a.nombre.localeCompare(b.nombre, 'es'); });
+      var k = state.pobTb, f0 = L.filter(function (x) { return pobKey(x) === k; })[0] || L[0];
+      if (!f0) return '<section class="card"><h2>Tambo en la población</h2><p class="hint">No hay tambos con datos.</p></section>';
+      var ctrl = '<section class="card noprint"><label class="secfecha">Tambo <select id="pobTb">' + L.map(function (x) { var q = pobKey(x); return '<option value="' + esc(q) + '"' + (x === f0 ? ' selected' : '') + '>' + esc(x.nombre) + '</option>'; }).join('') + '</select></label></section>';
+      var key = pobKey(f0), toro = pobToro()[key], cuenta = { ok: 0, mal: 0 };
+      var SECS = pobSecciones(pobTipoEj()).filter(function (s) { return s.k.length; });
+      var sec = function (s, contar) {
+        var F = pobFde(s, S), f = F.filter(function (x) { return pobKey(x) === key; })[0];
+        var filas = s.k.map(function (kk) {
+          var ind = pobInd(kk), St = pobStats(F, ind); if (St.n < 4) return '';
+          var x = f ? ind.val(f) : null, sinT = ind.sinToro && (toro || f0.toroAuto), exz = St.ex.filter(function (z) { return z.f === f; })[0];
+          var mej = ind.alto ? St.p75 : St.p25, peo = ind.alto ? St.p25 : St.p75, c = 'neu';
+          if (x != null && !isNaN(x) && !ind.neutro && !sinT && !exz) {
+            var q = pobCuarto(x, ind, St);
+            c = q || 'med'; if (contar) { if (q === 'ok') cuenta.ok++; else if (q === 'mal') cuenta.mal++; }
+          }
+          var val = x == null || isNaN(x) ? '–' : '<span class="tvp ' + c + '">' + pobFmt(x, ind).replace(/ (días|meses|años|L|puntos)$/, '') + '</span>';
+          var sub = ind.sub && f ? ind.sub(f) : '';
+          return '<tr><td>' + esc(pobTitS(ind, s)) + (sub ? '<small>' + esc(sub) + '</small>' : '') + (sinT ? '<small>' + (toro ? 'con toro' : 'concepción de más de 65%: toro probable') + ', no se compara</small>' : exz ? '<small>' + exz.mot + ': no entra en la estadística</small>' : '') + '</td><td>' + val + '</td><td>' + (ind.neutro ? '–' : pobNum(mej, ind)) + '</td><td>' + pobNum(St.prom, ind) + '</td><td>' + (ind.neutro ? '–' : pobNum(peo, ind)) + '</td></tr>';
+        }).join('');
+        if (!filas) return '';
+        return '<section class="card tvcard"><h2>' + esc(s.t) + '</h2><p class="cap" style="margin:-6px 0 8px">' + esc(pobPerSec(s, S)) + (s.bl === 'A' && S.A && !f ? ' · este tambo no está en el informe del ejercicio' : '') + '</p><table class="tvtbl"><colgroup><col style="width:36%"><col style="width:19%"><col style="width:15%"><col style="width:14%"><col style="width:16%"></colgroup>' +
+          '<thead><tr><th></th><th>Tambo</th><th>25% mejor</th><th>Prom.</th><th>25% peor</th></tr></thead><tbody>' + filas + '</tbody></table>' +
+          '<div class="tvleg"><span><span class="tvp ok">verde</span> 25% mejor</span><span><span class="tvp med">amarillo</span> en el medio</span><span><span class="tvp mal">rojo</span> 25% peor</span></div></section>';
+      };
+      var cards = SECS.filter(function (s) { return s.bl !== 'X'; }).map(function (s) { return sec(s, true); }).join('');
+      var anexo = SECS.filter(function (s) { return s.bl === 'X'; }).map(function (s) { return sec(s, false); }).join('');
+      var ids = {}; S.L.forEach(function (x) { ids[x.id] = 1; });
+      return ctrl + '<section class="card rkhead"><h2>' + esc(f0.nombre) + ' en la población</h2><p class="cap">' + Object.keys(ids).length + ' tambos (' + S.L.length + ' tambos o unidades) · datos del tambo al ' + A.fmt(f0.ref || today()) + ' · ' + A.fmt(today()) + '</p>' +
+        '<p class="cap" style="margin:4px 0 0">' + (f0.sTodo === true ? 'Servicio todo el año: tasas de 21 días de los últimos 12 meses' : f0.sTodo === false ? 'Servicio estacional (sin servicios ' + esc(f0.sCorte) + '): tasas de 21 días de la temporada' : '') + '</p>' +
+        '<p style="margin:6px 0 0"><b>' + cuenta.ok + '</b> indicadores en el 25% mejor y <b>' + cuenta.mal + '</b> en el 25% peor.</p></section>' + cards +
+        (anexo ? '<details class="nota"><summary>Anexo: otros indicadores</summary>' + anexo + '</details>' : '') +
+        '<p class="cap">25% mejor: el valor desde el cual está el cuarto de tambos con mejor resultado; 25% peor: el límite del cuarto con peor resultado; Prom.: promedio simple de los tambos o unidades con dato (cada uno pesa igual). En los indicadores donde lo mejor es un número bajo (días, meses, mastitis, salidas), el 25% mejor es el número más chico. En gris, indicadores sin "mejor" o "peor" (tamaño, días de seca promedio, primíparas). Solo indicadores con al menos 4 tambos con dato.</p><p class="ifirma">Dr. Mauro Torterolo</p>';
+    }
     var SHX = null; // encabezado de la imagen compartida cuando el tambo no es el abierto
     function tvCss() {
       if (document.getElementById('tvCss')) return;
@@ -6451,39 +6585,7 @@
           '.tvleg{display:flex;flex-wrap:wrap;gap:6px 12px;margin:10px 0 0;font-size:12px;color:var(--muted)}.tvleg .tvp{padding:1px 8px;font-size:11px}@media print{.tvcard{break-inside:avoid}.tvp{-webkit-print-color-adjust:exact;print-color-adjust:exact}}';
       document.head.appendChild(st);
     }
-    function pobTamboHTML(F) {
-      tvCss();
-      var L = F.slice().sort(function (a, b) { return a.nombre.localeCompare(b.nombre, 'es'); });
-      var k = state.pobTb, f = L.filter(function (x) { return pobKey(x) === k; })[0] || L[0];
-      if (!f) return '<section class="card"><h2>Tambo en la población</h2><p class="hint">No hay tambos con datos.</p></section>';
-      var ctrl = '<section class="card noprint"><label class="secfecha">Tambo <select id="pobTb">' + L.map(function (x) { var q = pobKey(x); return '<option value="' + esc(q) + '"' + (x === f ? ' selected' : '') + '>' + esc(x.nombre) + '</option>'; }).join('') + '</select></label></section>';
-      var toro = pobToro()[pobKey(f)], grupos = [];
-      POB_IND.forEach(function (i) { if (grupos.indexOf(i.g) < 0) grupos.push(i.g); });
-      var cuenta = { ok: 0, mal: 0 };
-      var cards = grupos.map(function (g) {
-        var filas = POB_IND.filter(function (i) { return i.g === g; }).map(function (ind) {
-          var S = pobStats(F, ind); if (S.n < 4) return '';
-          var x = ind.val(f), sinT = ind.sinToro && (toro || f.toroAuto), exz = S.ex.filter(function (z) { return z.f === f; })[0];
-          var mej = ind.alto ? S.p75 : S.p25, peo = ind.alto ? S.p25 : S.p75, c = 'neu';
-          if (x != null && !isNaN(x) && !ind.neutro && !sinT && !exz) {
-            var bien = ind.alto ? x >= mej : x <= mej, malx = ind.alto ? x <= peo : x >= peo;
-            c = bien ? 'ok' : malx ? 'mal' : 'med'; if (bien) cuenta.ok++; else if (malx) cuenta.mal++;
-          }
-          var val = x == null || isNaN(x) ? '–' : '<span class="tvp ' + c + '">' + pobFmt(x, ind).replace(/ (días|meses|años|L|puntos)$/, '') + '</span>';
-          var sub = ind.sub ? ind.sub(f) : '';
-          return '<tr><td>' + esc(pobTit(ind)) + (sub ? '<small>' + esc(sub) + '</small>' : '') + (sinT ? '<small>' + (toro ? 'con toro' : 'concepción de más de 65%: toro probable') + ', no se compara</small>' : exz ? '<small>' + exz.mot + ': no entra en la estadística</small>' : '') + '</td><td>' + val + '</td><td>' + (ind.neutro ? '–' : pobNum(mej, ind)) + '</td><td>' + pobNum(S.prom, ind) + '</td><td>' + (ind.neutro ? '–' : pobNum(peo, ind)) + '</td></tr>';
-        }).join('');
-        if (!filas) return '';
-        return '<section class="card tvcard"><h2>' + esc(g) + '</h2><table class="tvtbl"><colgroup><col style="width:36%"><col style="width:19%"><col style="width:15%"><col style="width:14%"><col style="width:16%"></colgroup>' +
-          '<thead><tr><th></th><th>Tambo</th><th>25% mejor</th><th>Prom.</th><th>25% peor</th></tr></thead><tbody>' + filas + '</tbody></table>' +
-          '<div class="tvleg"><span><span class="tvp ok">verde</span> 25% mejor</span><span><span class="tvp med">amarillo</span> en el medio</span><span><span class="tvp mal">rojo</span> 25% peor</span></div></section>';
-      }).join('');
-      var ids = {}; F.forEach(function (x) { ids[x.id] = 1; });
-      return ctrl + '<section class="card rkhead"><h2>' + esc(f.nombre) + ' en la población</h2><p class="cap">' + Object.keys(ids).length + ' tambos (' + F.length + ' tambos o unidades) · datos del tambo al ' + A.fmt(f.ref || today()) + ' · ' + A.fmt(today()) + '</p>' +
-        '<p class="cap" style="margin:4px 0 0">' + (f.sTodo === true ? 'Servicio todo el año: tasas de 21 días de los últimos 12 meses' : f.sTodo === false ? 'Servicio estacional (sin servicios ' + esc(f.sCorte) + '): tasas de 21 días de la temporada' : '') + '</p>' +
-        '<p style="margin:6px 0 0"><b>' + cuenta.ok + '</b> indicadores en el 25% mejor y <b>' + cuenta.mal + '</b> en el 25% peor.</p></section>' + cards +
-        '<p class="cap">25% mejor: el valor desde el cual está el cuarto de tambos con mejor resultado; 25% peor: el límite del cuarto con peor resultado; Prom.: promedio simple de los tambos o unidades con dato (cada uno pesa igual). En los indicadores donde lo mejor es un número bajo (días, meses, mastitis, salidas), el 25% mejor es el número más chico. En gris, indicadores sin "mejor" o "peor" (tamaño, días de seca promedio, primíparas). Solo indicadores con al menos 4 tambos con dato.</p><p class="ifirma">Dr. Mauro Torterolo</p>';
-    }
+
     // la muestra: cómo es la población y qué registra cada tambo (últimos 12 meses a la fecha de cada respaldo)
     // partos de los últimos 12 meses: todo el año o con corte (meses sin partos o casi sin partos, menos del 2% del año)
     function pobPartos(f) {
@@ -6531,6 +6633,7 @@
         fila('Último tacto hace más de 30 días', F.filter(function (f) { return f.ultTacto != null && f.ultTacto > 30; }).length, 'a la fecha del respaldo') +
         fila('Respaldo de hace más de 60 días', F.filter(function (f) { return f.diasResp > 60; }).length) +
         fila('Abortos anotados', F.filter(function (f) { return f.baj && f.baj.nAb > 0; }).length) +
+        fila('Registro reproductivo confiable', F.filter(pobConf).length, '4 visitas de tacto o más en el año, cada 60 días o menos; el 90% o más de las preñeces con su parto cargado; concepción de 20 a 75%. Es el filtro "Registro confiable" de las otras vistas.') +
         '</tbody></table><p class="cap">Lo que se cuenta es lo que está en la base, no lo que se hace en el tambo: un tambo puede tratar mastitis y no anotarlo.</p></section>';
       var PT = F.map(pobPartos), PTo = PT.filter(Boolean), cP = function (fn) { return PTo.filter(fn).length; }, pcP = function (k) { return PTo.length ? Math.round(k / PTo.length * 100) + '%' : '–'; };
       var c2b = '<section class="card"><h2>Partos</h2><div class="kpis kpis2"><div><b>' + pcP(cP(function (x) { return !x.nV; })) + '</b><span>paren todo el año</span></div><div><b>' + (PTo.length ? nf(med(PTo.map(function (x) { return x.p6; }))) + '%' : '–') + '</b><span>de los partos en sus 6 meses más fuertes (mediana)</span></div></div>' +
@@ -6550,7 +6653,7 @@
       var c4 = '<section class="card"><h2>Cada tambo</h2><div style="overflow-x:auto;max-width:100%"><table class="tbl tvtbl" style="table-layout:auto;font-size:12.5px;min-width:520px"><thead><tr><th style="text-align:left">Tambo</th><th>Vacas</th><th>Meses con control</th><th>Comp.</th><th>Cél.</th><th>Mastitis (casos)</th><th>Tactos al año</th><th>Cada (días)</th><th>Último tacto (días)</th><th>Partos</th></tr></thead><tbody>' +
         S.map(function (f) { var r = f.reg || {}, pt = pobPartos(f); return '<tr><td>' + esc(f.nombre) + '</td><td>' + nf(f.vacas || 0) + '</td><td>' + (r.meses != null ? r.meses : '–') + '</td><td>' + si(r.mComp >= 3) + '</td><td>' + si(r.mRcs >= 3) + '</td><td>' + (r.mast != null ? nf(r.mast) : '–') + '</td><td>' + (r.tactos != null ? r.tactos : '–') + '</td><td>' + (r.tInt != null ? r.tInt : '–') + '</td><td>' + (f.ultTacto != null ? f.ultTacto + (f.diasResp > 7 ? '<small>+' + f.diasResp + ' hasta hoy</small>' : '') : '–') + '</td><td style="text-align:left">' + (pt ? pt.txt : '–') + '</td></tr>'; }).join('') +
         '</tbody></table></div><p class="cap">Últimos 12 meses hasta la fecha del respaldo de cada tambo.</p></section>';
-      return '<section class="card rkhead"><h2>Población de tambos · la muestra</h2><p class="cap">Cómo son los tambos y qué registran · ' + A.fmt(today()) + '</p></section>' + c1 + c2 + c3 + c4 + '<p class="ifirma">Dr. Mauro Torterolo</p>';
+      return '<section class="card rkhead"><h2>Población de tambos · la muestra</h2><p class="cap">Cómo son los tambos y qué registran · ' + A.fmt(today()) + '</p><p class="noprint" style="margin:8px 0 0"><button class="btn" data-a="pobexcel">Excel con todos los indicadores por tambo</button></p></section>' + c1 + c2 + c3 + c4 + '<p class="ifirma">Dr. Mauro Torterolo</p>';
     }
     // período de cada indicador, dicho para la población (cada tambo a la fecha de su respaldo)
     function pobModa(F, fn) { var c = {}, b = null; F.forEach(function (f) { var v = fn(f); if (v) { c[v] = (c[v] || 0) + 1; if (!b || c[v] > c[b]) b = v; } }); return b; }
@@ -6590,9 +6693,10 @@
     // próximos 12, por mes del año, vacas y vaquillonas, en % de la vaca masa de toda la población
     function pobCurvaPartos(F) {
       var vm = 0, pv = [], pq = [], fv = [], fq = [], nP = 0; for (var i = 0; i < 12; i++) { pv.push(0); pq.push(0); fv.push(0); fq.push(0); }
-      F.forEach(function (f) { if (!f.pv || !f.mk || !f.vm || !f.proy) return; nP++; vm += f.vm; f.mk.forEach(function (k, j) { var m = +k.slice(5, 7) - 1; pv[m] += f.pv[j]; pq[m] += f.pq[j]; }); f.proy.v.forEach(function (x, m) { fv[m] += x; fq[m] += f.proy.q[m]; }); });
-      if (!vm) return '';
-      var P = function (x) { return x / vm * 100; }, orden = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0], MS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'dic'];
+      // el tambo promedio: cada tambo en % de su vaca masa y promediado (los mismos tambos del indicador Partos totales)
+      pobStats(F, pobInd('p12T')).L.forEach(function (z) { var f = z.f; if (!f.mk || !f.proy) return; nP++; vm += f.vm; f.mk.forEach(function (k, j) { var m = +k.slice(5, 7) - 1; pv[m] += f.pv[j] / f.vm * 100; pq[m] += f.pq[j] / f.vm * 100; }); f.proy.v.forEach(function (x, m) { fv[m] += x / f.vm * 100; fq[m] += f.proy.q[m] / f.vm * 100; }); });
+      if (!nP) return '';
+      var P = function (x) { return x / nP; }, orden = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0], MS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'dic'];
       // año de cada barra: lo que parió (los 12 meses hasta el respaldo) y lo confirmado (los 12 que siguen), con el respaldo más común
       var refC = pobModa(F, function (f) { return f.ref; }) || today(), rY = +refC.slice(0, 4), rM = +refC.slice(5, 7), y2 = function (y) { return String(y).slice(2); };
       var mx = 0; orden.forEach(function (m) { mx = Math.max(mx, P(pv[m] + pq[m]), P(fv[m] + fq[m])); }); var paso = mx > 15 ? 5 : 2; mx = Math.ceil((mx || 1) / paso) * paso;
@@ -6612,15 +6716,17 @@
         '<div class="kpis kpis2" style="margin-bottom:8px"><div><b>' + pc(tv + tq) + '</b><span>Parieron, últimos 12 meses</span><small>vacas ' + pc(tv) + ' · vaquillonas ' + pc(tq) + '</small></div><div><b>' + pc(tfv + tfq) + '</b><span>Confirmados por tacto, próximos 12 meses</span><small>vacas ' + pc(tfv) + ' · vaquillonas ' + pc(tfq) + '</small></div></div>' +
         '<div class="mleg"><span><i style="background:#5F5E5A"></i>Vacas parieron</span><span><i style="background:#B4B2A9"></i>Vaquillonas parieron</span><span><i style="background:#0F6E56"></i>Vacas confirmadas</span><span><i style="background:#5DCAA5"></i>Vaquillonas confirmadas</span></div>' +
         '<svg class="mchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Partos por mes: últimos 12 meses y confirmados para los próximos 12">' + sv + '</svg>' +
-        '<p class="cap">En cada mes, a la izquierda lo que parió en los últimos 12 meses y a la derecha (en verde) las preñeces confirmadas por tacto con parto probable en los próximos 12. Debajo de cada barra, el año. Todo en % de la vaca masa promedio de los ' + nP + ' tambos. Solo lo confirmado: lo servido sin tacto no está, así que los meses más lejanos se completan a medida que se tacta.</p></section>';
+        '<p class="cap">En cada mes, a la izquierda lo que parió en los últimos 12 meses y a la derecha (en verde) las preñeces confirmadas por tacto con parto probable en los próximos 12. Debajo de cada barra, el año. Promedio de los ' + nP + ' tambos, cada uno en % de su vaca masa promedio (cada tambo pesa igual). Solo lo confirmado: lo servido sin tacto no está, así que los meses más lejanos se completan a medida que se tacta.</p></section>';
     }
     // estructura del rodeo en ordeñe por tercios de lactancia, mes a mes (toda la población, sumando los tambos)
-    function pobTercios(F) {
+    function pobTercios(F, m0p) {
       var MS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'dic'], G = [], nT = 0;
       for (var i = 0; i < 12; i++) G.push({ n: 0, t1: 0, t2: 0, t3: 0, del: 0 });
-      F.forEach(function (f) { if (!f.est) return; nT++; f.est.forEach(function (e) { var m = +e.k.slice(5, 7) - 1, g = G[m]; ['n', 't1', 't2', 't3', 'del'].forEach(function (q) { g[q] += e[q]; }); }); });
+      // el tambo promedio: los mismos tambos del indicador Días en leche promedio; cada mes, el promedio de las proporciones de cada tambo
+      var iD = pobInd('delP'), SD = pobStats(F, iD), S1 = pobStats(F, pobInd('ter1')), S3 = pobStats(F, pobInd('ter3'));
+      SD.L.forEach(function (z) { var f = z.f; nT++; f.est.forEach(function (e) { if (e.n < 20) return; var m = +e.k.slice(5, 7) - 1, g = G[m]; g.n++; g.t1 += e.t1 / e.n; g.t2 += e.t2 / e.n; g.t3 += e.t3 / e.n; g.del += e.del / e.n; }); });
       if (!nT) return '';
-      var m0 = EJ_MES0 == null ? 1 : EJ_MES0, orden = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(function (k) { return (m0 + k) % 12; }), W = 680, H = 240, ml = 34, mr = 36, mt = 22, mb = 30, gw = (W - ml - mr) / 12, bw = gw * 0.62;
+      var m0 = m0p != null ? m0p : EJ_MES0 == null ? 1 : EJ_MES0, orden = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(function (k) { return (m0 + k) % 12; }), W = 680, H = 240, ml = 34, mr = 36, mt = 22, mb = 30, gw = (W - ml - mr) / 12, bw = gw * 0.62;
       var Y = function (p) { return H - mb - p / 100 * (H - mt - mb); }, dmax = 300, Yd = function (d) { return H - mb - d / dmax * (H - mt - mb); }, sv = '', pts = [];
       for (var g = 0; g <= 100; g += 25) sv += '<line class="lgrid" x1="' + ml + '" x2="' + (W - mr) + '" y1="' + Y(g).toFixed(1) + '" y2="' + Y(g).toFixed(1) + '"/><text class="mlbl" x="' + (ml - 5) + '" y="' + (Y(g) + 4).toFixed(1) + '" text-anchor="end">' + g + '%</text><text class="mlbl" x="' + (W - mr + 5) + '" y="' + (Y(g) + 4).toFixed(1) + '">' + Math.round(g / 100 * dmax) + '</text>';
       orden.forEach(function (m, i) {
@@ -6634,12 +6740,11 @@
       });
       sv += '<polyline fill="none" stroke="#12274A" stroke-width="2.5" stroke-linejoin="round" points="' + pts.map(function (p) { return p[0].toFixed(1) + ',' + Yd(p[1]).toFixed(1); }).join(' ') + '"/>' +
         pts.map(function (p) { return '<circle cx="' + p[0].toFixed(1) + '" cy="' + Yd(p[1]).toFixed(1) + '" r="3" fill="#12274A"/><text class="mval" x="' + p[0].toFixed(1) + '" y="' + (Yd(p[1]) - 7).toFixed(1) + '" text-anchor="middle">' + Math.round(p[1]) + '</text>'; }).join('');
-      var tot = G.reduce(function (t, e) { return { n: t.n + e.n, del: t.del + e.del, t1: t.t1 + e.t1, t3: t.t3 + e.t3 }; }, { n: 0, del: 0, t1: 0, t3: 0 });
       return '<section class="card ppcur"><h2>Estructura del rodeo en ordeñe · tercios de lactancia</h2>' +
-        '<div class="kpis" style="margin-bottom:8px"><div><b>' + Math.round(tot.del / tot.n) + '</b><span>Días en leche promedio</span><small>del año</small></div><div><b>' + Math.round(tot.t1 / tot.n * 100) + '%</b><span>En el primer tercio</span><small>0 a 100 días</small></div><div><b>' + Math.round(tot.t3 / tot.n * 100) + '%</b><span>En el último tercio</span><small>más de 200 días</small></div></div>' +
+        '<div class="kpis" style="margin-bottom:8px"><div><b>' + pobNum(SD.prom, iD) + '</b><span>Días en leche promedio</span><small>del año</small></div><div><b>' + (S1.n ? Math.round(S1.prom) + '%' : '–') + '</b><span>En el primer tercio</span><small>0 a 100 días</small></div><div><b>' + (S3.n ? Math.round(S3.prom) + '%' : '–') + '</b><span>En el último tercio</span><small>más de 200 días</small></div></div>' +
         '<div class="mleg"><span><i style="background:#1D9E75"></i>0 a 100 días</span><span><i style="background:#5DCAA5"></i>101 a 200 días</span><span><i style="background:#C9E9DC"></i>más de 200 días</span><span><i style="background:#12274A;height:3px;margin-top:6px;border-radius:0"></i>días en leche promedio (escala derecha)</span></div>' +
         '<svg class="mchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Vacas en ordeñe por tercio de lactancia y días en leche promedio, mes a mes">' + sv + '</svg>' +
-        '<p class="cap">Vacas en ordeñe el día 15 de cada mes de los últimos 12, sumando los ' + nT + ' tambos, según sus partos, secados y bajas (no hace falta control lechero). Sin secado anotado, la vaca se seca ' + A.SECADO + ' días antes del parto siguiente. Va de la mano con la curva de partos: después del pico de partos de otoño sube el primer tercio y bajan los días en leche.</p></section>';
+        '<p class="cap">Vacas en ordeñe el día 15 de cada mes de los 12 meses del período; promedio de los ' + nT + ' tambos (cada uno pesa igual), según sus partos, secados y bajas (no hace falta control lechero). Sin secado anotado, la vaca se seca ' + A.SECADO + ' días antes del parto siguiente. Va de la mano con la curva de partos: después del pico de partos de otoño sube el primer tercio y bajan los días en leche.</p></section>';
     }
     // ===== Mensajes: ideas fuerza de la población para productores y técnicos (formato A: comparación de grupos con barras;
     // formato B: número grande). Son asociaciones en la población, no causas: se dice con cuántos tambos se calculó cada una.
@@ -6676,10 +6781,11 @@
         if (c.length) out.push(cardA('Preñar temprano', '#185FA5', 'El 25% de los tambos que mejor preña tiene ' + (ie ? dif(ie.a.m, ie.b.m) + ' días menos de intervalo entre partos' : 'mejores resultados') + ' que el 25% que peor preña' + (function () { var pv2 = barras('p12V', top, '', bot, ''); return pv2 && pv2.a.m > pv2.b.m ? ', y ' + dif(pv2.a.m, pv2.b.m) + ' partos de vacas más cada 100 vacas en el año' : ''; })() + '.', c.map(function (x) { return x.h; }).join(''), 'Grupos de ' + q + ' tambos según la tasa de preñez cada 21 días (temporada o 12 meses), sin tambos con toro'));
       }
       // 3) lo que se pierde en el camino
-      var PT = { n: 0, par: 0, ab: 0, perd: 0, ven: 0, mue: 0, sin: 0 }, nPT = 0, lbl = '';
-      F.forEach(function (f) { if (!f.pp) return; nPT++; lbl = f.pp.lbl; Object.keys(PT).forEach(function (k) { PT[k] += f.pp[k]; }); });
-      if (PT.n >= 100) { var no = PT.n - PT.par, c100 = function (x) { return nf(x / PT.n * 100, 0); };
-        out.push(cardB('Lo que se pierde en el camino', '#993C1D', c100(no), 'de cada 100', 'preñeces confirmadas por tacto no llegan a parir', c100(PT.ab) + ' abortos · ' + c100(PT.perd) + ' vacías después del tacto · ' + c100(PT.ven + PT.mue) + ' vendidas o muertas preñadas · ' + c100(PT.sin) + ' sin registro del parto', nf(PT.n) + ' preñeces con parto esperado en el ejercicio ' + lbl + ', ' + nPT + ' tambos')); }
+      // el tambo promedio, con los mismos tambos y las mismas cuentas que los indicadores de preñez al parto (anexo): suman 100
+      var LPP = pobStats(F, ind('ppPar')).L.map(function (z) { return z.f; }), PT = { par: 0, ab: 0, perd: 0, bj: 0, sin: 0 }, nPP = 0, lbl = '';
+      LPP.forEach(function (f) { var n = f.pp.n; nPP += n; lbl = f.pp.lbl; PT.par += f.pp.par / n * 100; PT.ab += f.pp.ab / n * 100; PT.perd += f.pp.perd / n * 100; PT.bj += (f.pp.ven + f.pp.mue) / n * 100; PT.sin += f.pp.sin / n * 100; });
+      if (LPP.length >= 4 && nPP >= 100) { var c100 = function (x) { return nf(x / LPP.length, 0); };
+        out.push(cardB('Lo que se pierde en el camino', '#993C1D', nf(100 - PT.par / LPP.length, 0), 'de cada 100', 'preñeces confirmadas por tacto no llegan a parir', c100(PT.ab) + ' abortos · ' + c100(PT.perd) + ' vacías después del tacto · ' + c100(PT.bj) + ' vendidas o muertas preñadas · ' + c100(PT.sin) + ' sin registro del parto', 'Preñeces con parto esperado en el ejercicio ' + lbl + ', promedio de ' + LPP.length + ' tambos')); }
       // 4) recría
       var r1 = F.filter(function (f) { var x = val('e1p', f); return x != null && x <= 24.5; }), r2 = F.filter(function (f) { var x = val('e1p', f); return x != null && x > 30; });
       var be = barras('e1p', r1, 'Primer parto a los 24 meses o menos', r2, 'Primer parto con más de 30 meses');
@@ -6698,18 +6804,11 @@
       return '<section class="card rkhead"><h2>Mensajes de la población</h2><p class="cap">Ideas fuerza que salen de los datos de los tambos cargados, para productores y técnicos. Las comparaciones entre grupos de tambos muestran una asociación, no prueban la causa. Cada mensaje se comparte como imagen con la flecha de arriba a la derecha.</p></section><div class="msjg">' + out.join('') + '</div><p class="ifirma">Dr. Mauro Torterolo</p>';
     }
     // secciones del panel (opción B elegida): un renglón por sección, cada una con su color (claro / oscuro)
-    var PAN_SEC = [
-      ['Reproducción', '#378ADD', '#185FA5', '#85B7EB', ['pren', 'serv', 'ps', 'conc', 'p150', 'vac150', 'pg', 'zPren', 'oto', 'ips', 'ipp', 'iep']],
-      ['De la preñez al parto', '#BA7517', '#854F0B', '#EF9F27', ['p12V', 'p12Q', 'p12T', 'ppPar', 'ppPer', 'ppBaj', 'ppSin']],
-      ['Leche', '#1D9E75', '#0F6E56', '#5DCAA5', ['lv12', 'pers']],
-      ['Recría y vaquillonas', '#7F77DD', '#534AB7', '#AFA9EC', ['e1p', 'p24']],
-      ['Bajas', '#D85A30', '#993C1D', '#F0997B', ['salT', 'muV', 'czRep', 'mTer']]
-      ];
-    function pobPanelHTML(F) {
-      tvCss();
-      if (!document.getElementById('ppCss')) {
-        var st = document.createElement('style'); st.id = 'ppCss';
-        st.textContent = '.ppg{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin:0 0 6px}.ppk{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--sc,var(--line));border-radius:0 0 14px 14px;padding:10px 12px;text-align:left;cursor:pointer;font:inherit;color:inherit}.ppk:hover{border-color:var(--muted)}' +
+    // estilos de Población (panel, secciones, ranking)
+    function pobCss() {
+      if (document.getElementById('ppCss')) return;
+      var st = document.createElement('style'); st.id = 'ppCss';
+      st.textContent = ('.ppg{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin:0 0 6px}.ppk{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--sc,var(--line));border-radius:0 0 14px 14px;padding:10px 12px;text-align:left;cursor:pointer;font:inherit;color:inherit}.ppk:hover{border-color:var(--muted)}' +
           '.ppk span{display:block;font-size:12.5px;color:var(--muted);font-weight:600;line-height:1.25;min-height:2.5em}.ppk b{display:block;font-size:26px;font-weight:800;margin:2px 0 6px;line-height:1.1}.ppk small{display:block;font-size:11.5px;color:var(--muted);margin-top:5px}.ppk small.ppper{margin-top:2px;font-size:11px;font-style:italic}' +
           '.ppb{position:relative;height:10px}.ppb i{position:absolute;top:4px;left:0;right:0;height:2px;background:var(--line)}.ppb em{position:absolute;top:0;height:10px;border-radius:5px;background:var(--sc,#9FB0CC);opacity:.5}.ppb u{position:absolute;top:-2px;width:2.5px;height:14px;background:#12274A;border-radius:1px}' +
           '.ppk b em{font-style:normal;font-size:15px;font-weight:700;margin-left:3px;color:var(--muted)}.ppch .kpis small{display:block;font-size:11.5px;color:var(--muted);margin-top:3px;font-weight:500;line-height:1.3}.ppch .ppz{grid-column:1/-1}.ppz .ppzw{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:16px;align-items:center}@media (max-width:760px){.ppz .ppzw{grid-template-columns:1fr}}' +
@@ -6717,25 +6816,36 @@
           '.ppsum{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin:0 0 4px}.ppsum span{display:block;font-size:12.5px;color:var(--muted);font-weight:600}.ppsum b{font-size:26px;font-weight:800}.ppsum small{font-size:12px;color:var(--muted);text-align:right;line-height:1.4}' +
           '@media (prefers-color-scheme:dark){.ppb u{background:#ECEFF1}}.ppch{margin-top:16px}.ppcur{margin:6px 0 4px}.ppcur .kpis small{display:block;font-size:11.5px;color:var(--muted);margin-top:3px;font-weight:500}.ppcur .mchart{max-width:900px;display:block;margin:0 auto}.ppz .mchart{max-width:560px;display:block;margin:0 auto}.ppch{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:12px}.ppch .card{margin:0}' +
           '.ppl{fill:none;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}.ppl.c{stroke:#C9A227;stroke-width:3}.ppl.m{stroke:#C9A227;stroke-dasharray:5 4;stroke-width:2}.ppl.a{stroke:#12274A;opacity:.7}.ppbar{fill:#9FB0CC}.ppbar.q{fill:#C9A227}.ppd.e{fill:#2457A6}.ppd.t{fill:#C9A227}.ppax{stroke:var(--muted);stroke-width:1}.ppref{stroke:var(--muted);stroke-dasharray:3 3;stroke-width:1}' +
-          '@media (prefers-color-scheme:dark){.ppl.a{stroke:#7FA8EE}.ppd.e{fill:#7FA8EE}}@media print{.ppk,.ppch .card{break-inside:avoid}.ppb em,.ppb u,.ppbar,.ppd{-webkit-print-color-adjust:exact;print-color-adjust:exact}}';
-        document.head.appendChild(st);
-      }
-      var ids = {}, vac = 0, nTodo = 0, nEst = 0; F.forEach(function (f) { ids[f.id] = 1; vac += f.vacas || 0; if (f.sTodo === true) nTodo++; else if (f.sTodo === false) nEst++; });
-      // cuadros: promedio grande; franja del 25% al 75% dentro del rango (mín–máx), raya en la mediana
-      var tile = function (k, sec) {
-        var ind = POB_IND.filter(function (i2) { return i2.k === k; })[0]; if (!ind) return '';
-        var S = pobStats(F, ind); if (!S.n) return '';
-        var a = S.min, b = S.max, w = function (x) { return b > a ? ((x - a) / (b - a) * 100).toFixed(1) : '50'; };
-        return '<button class="ppk" style="--sc:' + sec[1] + '" data-a="pobir" data-g="' + esc(ind.g) + '"><span>' + esc(pobNomZ(ind)) + '</span><b>' + pobFmt(S.prom, ind).replace(/ (días|meses|años|L|puntos)$/, '<em>$1</em>') + '</b>' +
-          '<div class="ppb"><i></i><em style="left:' + w(S.p25) + '%;width:' + Math.max(1, w(S.p75) - w(S.p25)).toFixed(1) + '%"></em><u style="left:' + w(S.med) + '%"></u></div>' +
-          '<small>Promedio · rango ' + pobNum(a, ind) + ' a ' + pobNum(b, ind) + (ind.u && ind.u !== '%' ? ' ' + ind.u : ind.u) + ' · ' + S.n + ' tambos</small><small class="ppper">' + esc(pobPer(ind, F)) + '</small></button>';
-      };
-      var tiles = '<div class="ppsum"><div><span>Tambos · vacas en ordeñe y secas</span><b>' + Object.keys(ids).length + ' · ' + nf(vac) + '</b></div><small>' + nEst + ' con servicio estacional<br>' + nTodo + ' con servicio todo el año</small></div>' +
-        PAN_SEC.map(function (sec, si) {
-          var h = sec[4].map(function (k) { return tile(k, sec); }).join(''); if (!h) return '';
-          return '<h3 class="ppsec" style="--sc:' + sec[1] + ';--st:' + sec[2] + ';--sd:' + sec[3] + '"><i></i>' + esc(sec[0]) + '</h3><div class="ppg">' + h + '</div>' + (si === 0 ? pobCurvaPartos(F) + pobTercios(F) : '');
-        }).join('');
-      // 1) zafra en curso: promedio de los tambos de servicio estacional, semana a semana desde el inicio de servicios
+          '@media (prefers-color-scheme:dark){.ppl.a{stroke:#7FA8EE}.ppd.e{fill:#7FA8EE}}@media print{.ppk,.ppch .card{break-inside:avoid}.ppb em,.ppb u,.ppbar,.ppd{-webkit-print-color-adjust:exact;print-color-adjust:exact}}') +
+        '.ppsec{flex-wrap:wrap}.ppsec small{flex-basis:100%;font-size:12px;font-weight:500;color:var(--muted);margin:-4px 0 0 20px}' +
+        '.ppblk{display:flex;align-items:baseline;gap:10px;margin:22px 0 4px;font-size:19px;font-weight:800}.ppblk span{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--surface);font-size:14px;flex:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ppblk small{display:block;font-size:12.5px;font-weight:500;color:var(--muted)}' +
+        '.rksep{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:11.5px;font-weight:700;color:var(--muted)}.rksep i{flex:1;border-top:1.5px solid currentColor;opacity:.75}.rksep.pr{color:var(--ink)}.rksep.pr i{border-top-style:dashed;opacity:.55}.rksep.ok{color:#16794A}.rksep.mal{color:#B3261E}' +
+        '.rkb i.ok{background:#1D9E75}.rkb i.mal{background:#E24B4A}.rkno{margin-top:8px}.rkno summary{font-size:12.5px;color:var(--muted);cursor:pointer;padding:4px 0}.rkno .rkr{opacity:.6}' +
+        '@media (prefers-color-scheme:dark){.rksep.ok{color:#8FD9AE}.rksep.mal{color:#F2A49C}}' +
+        '@media print{.rksep,.rkb i.ok,.rkb i.mal{-webkit-print-color-adjust:exact;print-color-adjust:exact}body.soloA .pobB,body.soloA .pobC,body.soloA .ppsum{display:none!important}}';
+      document.head.appendChild(st);
+    }
+    // cuadro del panel: promedio grande; franja del 25% al 75% dentro del rango (mín–máx), raya en la mediana
+    function pobTile(k, s, F) {
+      var ind = pobInd(k); if (!ind || !F) return '';
+      var S = pobStats(F, ind); if (!S.n) return '';
+      var a = S.min, b = S.max, w = function (x) { return b > a ? ((x - a) / (b - a) * 100).toFixed(1) : '50'; };
+      return '<button class="ppk" style="--sc:' + s.c[0] + '" data-a="pobir" data-g="' + esc(s.t) + '"><span>' + esc(pobNomS(ind, s)) + '</span><b>' + pobFmt(S.prom, ind).replace(/ (días|meses|años|L|puntos)$/, '<em>$1</em>') + '</b>' +
+        '<div class="ppb"><i></i><em style="left:' + w(S.p25) + '%;width:' + Math.max(1, w(S.p75) - w(S.p25)).toFixed(1) + '%"></em><u style="left:' + w(S.med) + '%"></u></div>' +
+        '<small>Promedio · rango ' + pobNum(a, ind) + ' a ' + pobNum(b, ind) + (ind.u && ind.u !== '%' ? ' ' + ind.u : ind.u) + ' · ' + S.n + ' tambos</small>' + (s.bl === 'A' ? '' : '<small class="ppper">' + esc(pobPer(ind, F)) + '</small>') + '</button>';
+    }
+    function pobTiles(s, F) { var h = s.p.map(function (k) { return pobTile(k, s, F); }).join(''); return h ? '<div class="ppg">' + h + '</div>' : ''; }
+    function pobBlk(n, t, sub) { return '<h2 class="ppblk"><span>' + n + '</span><div>' + esc(t) + '<small>' + sub + '</small></div></h2>'; }
+    // ===== Panel de la población: 1) el último ejercicio cerrado, 2) la temporada en curso, 3) lo que viene =====
+    function pobPanelHTML(S) {
+      pobCss(); tvCss();
+      var FL = S.L, ids = {}, vac = 0, nTodo = 0, nEst = 0; FL.forEach(function (f) { ids[f.id] = 1; vac += f.vacas || 0; if (f.sTodo === true) nTodo++; else if (f.sTodo === false) nEst++; });
+      var SECS = pobSecciones(pobTipoEj()), sec = function (t) { return SECS.filter(function (s) { return s.t === t; })[0]; };
+      var sum = '<div class="ppsum"><div><span>Tambos · vacas en ordeñe y secas</span><b>' + Object.keys(ids).length + ' · ' + nf(vac) + '</b></div><small>' + nEst + ' con servicio estacional<br>' + nTodo + ' con servicio todo el año</small></div>';
+      var hA = '<div class="pobA">' + pobBloqueA(S, SECS) + '</div>';
+      // 2) la temporada en curso
+      var F = FL, sB = sec('Temporada en curso');
+      // zafra en curso: promedio de los tambos de servicio estacional, semana a semana desde el inicio de servicios
       var Z = F.filter(function (f) { return !f.sTodo && f.zw && f.zw.cur.length; }), zh = '';
       if (Z.length >= 3) {
         var mw = 0; Z.forEach(function (f) { if (f.zw.cur.length > mw) mw = f.zw.cur.length; });
@@ -6759,55 +6869,39 @@
           '<svg class="mchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Preñez acumulada de la zafra, promedio de la población">' + sv + '</svg></div></div>' +
           '<p class="cap">Promedio de ' + Z.length + ' tambos de servicio estacional, cada uno contado desde su propio inicio de servicios (la misma cuenta que Preñez de la zafra de cada tambo). Una semana se dibuja cuando la tiene al menos la mitad de los tambos.</p></section>';
       }
-      // 2) partos por mes de toda la población, en % de la vaca masa (vacas y vaquillonas, últimos 12 meses de cada respaldo)
-      var pmV = [], pmQ = [], vmT = 0; for (var mm = 0; mm < 12; mm++) { pmV.push(0); pmQ.push(0); }
-      F.forEach(function (f) { if (!f.pv || !f.mk || !f.vm) return; vmT += f.vm; f.mk.forEach(function (k2, i) { var m3 = +k2.slice(5, 7) - 1; pmV[m3] += f.pv[i]; pmQ[m3] += f.pq[i]; }); });
-      var ph = '';
-      if (vmT) {
-        var MS = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'], pv2 = pmV.map(function (x) { return x / vmT * 100; }), pq2 = pmQ.map(function (x) { return x / vmT * 100; });
-        var mx = Math.max.apply(null, pv2.map(function (x, i) { return x + pq2[i]; })) || 1, W2 = 340, H2 = 170, bw = (W2 - 30) / 12, sb = '';
-        pv2.forEach(function (x, i) { var hv = x / mx * (H2 - 40), hq = pq2[i] / mx * (H2 - 40), x0 = 24 + i * bw + 3, y0 = H2 - 22;
-          sb += '<rect class="ppbar" x="' + x0.toFixed(1) + '" y="' + (y0 - hv).toFixed(1) + '" width="' + (bw - 6).toFixed(1) + '" height="' + hv.toFixed(1) + '"/><rect class="ppbar q" x="' + x0.toFixed(1) + '" y="' + (y0 - hv - hq).toFixed(1) + '" width="' + (bw - 6).toFixed(1) + '" height="' + hq.toFixed(1) + '"/>' +
-            '<text class="mval" x="' + (x0 + (bw - 6) / 2).toFixed(1) + '" y="' + (y0 - hv - hq - 4).toFixed(1) + '" text-anchor="middle">' + nf(x + pq2[i], 1) + '</text><text class="mlbl" x="' + (x0 + (bw - 6) / 2).toFixed(1) + '" y="' + (H2 - 8) + '" text-anchor="middle">' + MS[i] + '</text>'; });
-        ph = '<section class="card"><h2>Partos por mes · la población</h2><div class="mleg"><span><i style="background:#9FB0CC"></i>Vacas</span><span><i style="background:#C9A227"></i>Vaquillonas</span></div><svg class="mchart" viewBox="0 0 ' + W2 + ' ' + H2 + '" role="img" aria-label="Partos por mes de toda la población">' + sb + '</svg>' +
-          '<p class="cap">Partos de cada mes (sin abortos) en % de la vaca masa promedio de toda la población, sumando los tambos: los grandes pesan más. Últimos 12 meses de cada respaldo.</p></section>';
-      }
-      // 2b) de la preñez al parto: todas las preñeces de la población (barra apilada)
-      var PT = { n: 0, par: 0, ab: 0, perd: 0, ven: 0, mue: 0, sin: 0 }, nPT = 0, lblPP = '';
-      F.forEach(function (f) { if (!f.pp) return; nPT++; lblPP = f.pp.lbl; Object.keys(PT).forEach(function (q) { PT[q] += f.pp[q]; }); });
-      var pph = '';
-      if (PT.n) {
-        var seg = [['Parieron', PT.par, '#1D9E75'], ['Abortos', PT.ab, '#E24B4A'], ['Vacías después del tacto', PT.perd, '#F09595'], ['Vendidas preñadas', PT.ven, '#EF9F27'], ['Murieron preñadas', PT.mue, '#854F0B'], ['Sin registro del parto', PT.sin, '#B4B2A9']].filter(function (q) { return q[1]; });
-        pph = '<section class="card ppz"><h2>De la preñez al parto · ejercicio ' + esc(lblPP) + '</h2><p class="cap" style="margin-top:0">' + nf(PT.n) + ' preñeces confirmadas por tacto con parto esperado de julio a junio, en ' + nPT + ' tambos. Qué pasó con cada una:</p>' +
-          '<div style="display:flex;height:26px;border-radius:7px;overflow:hidden;margin:10px 0 8px">' + seg.map(function (q) { return '<i title="' + q[0] + '" style="flex:' + q[1] + ';background:' + q[2] + ';-webkit-print-color-adjust:exact;print-color-adjust:exact"></i>'; }).join('') + '</div>' +
-          '<div class="mleg">' + seg.map(function (q) { return '<span><i style="background:' + q[2] + '"></i>' + q[0] + ' <b>' + nf(q[1] / PT.n * 100, 1) + '%</b> <small style="color:var(--muted)">(' + nf(q[1]) + ')</small></span>'; }).join('') + '</div>' +
-          '<p class="cap">Parió: parto entre 240 y 320 días de la concepción. Es el mismo ejercicio que "Partos de multíparas": lo que se preñó y cuánto parió, en las mismas fechas.</p></section>';
-      }
-      // 3) tasa de servicio contra concepción: un punto por tambo (sin los marcados con toro)
-      var TT = pobToro(), P = F.filter(function (f) { return !TT[pobKey(f)] && !f.toroAuto; }).map(function (f) { var T = pobT(f); return T && T.aptas >= 30 && T.sOk + T.sMal >= 20 ? { x: T.serv / T.aptas * 100, y: T.sOk / (T.sOk + T.sMal) * 100, t: f.sTodo } : null; }).filter(Boolean), dh = '';
-      if (P.length >= 3 && !EJ_SIN21) {
+      // tasa de servicio contra concepción: un punto por tambo (los mismos tambos y promedios que los cuadros de servicio y concepción)
+      var iS = pobInd('serv'), iC = pobInd('conc'), SS = pobStats(F, iS), SC = pobStats(F, iC), dh = '', enS = {}, enC = {};
+      SS.L.forEach(function (z) { enS[pobKey(z.f)] = 1; }); SC.L.forEach(function (z) { enC[pobKey(z.f)] = 1; });
+      var P = F.filter(function (f) { return enS[pobKey(f)] && enC[pobKey(f)]; }).map(function (f) { return { x: iS.val(f), y: iC.val(f), t: f.sTodo }; });
+      if (P.length >= 3) {
         var W3 = 340, H3 = 230, l3 = 34, r3 = 10, t3 = 10, b3 = 34, x0s = 0, x1s = 100, y0s = 0, y1s = 80;
         P.forEach(function (q) { if (q.y > y1s) y1s = Math.min(100, Math.ceil(q.y / 10) * 10); });
         var XX = function (v) { return l3 + (v - x0s) / (x1s - x0s) * (W3 - l3 - r3); }, YY = function (v) { return H3 - b3 - (v - y0s) / (y1s - y0s) * (H3 - t3 - b3); }, sd = '';
         for (var gx = 0; gx <= 100; gx += 20) sd += '<text class="mlbl" x="' + XX(gx).toFixed(1) + '" y="' + (H3 - b3 + 14) + '" text-anchor="middle">' + gx + '</text>';
         for (var gy = 0; gy <= y1s; gy += 20) sd += '<line class="lgrid" x1="' + l3 + '" x2="' + (W3 - r3) + '" y1="' + YY(gy).toFixed(1) + '" y2="' + YY(gy).toFixed(1) + '"/><text class="mlbl" x="' + (l3 - 5) + '" y="' + (YY(gy) + 4).toFixed(1) + '" text-anchor="end">' + gy + '</text>';
-        var mxs = P.reduce(function (a2, q) { return a2 + q.x; }, 0) / P.length, mys = P.reduce(function (a2, q) { return a2 + q.y; }, 0) / P.length;
+        var mxs = SS.prom, mys = SC.prom;
         sd += '<line class="ppref" x1="' + XX(mxs).toFixed(1) + '" x2="' + XX(mxs).toFixed(1) + '" y1="' + t3 + '" y2="' + (H3 - b3) + '"/><line class="ppref" x1="' + l3 + '" x2="' + (W3 - r3) + '" y1="' + YY(mys).toFixed(1) + '" y2="' + YY(mys).toFixed(1) + '"/>';
         P.forEach(function (q) { sd += '<circle class="ppd ' + (q.t ? 't' : 'e') + '" cx="' + XX(q.x).toFixed(1) + '" cy="' + YY(q.y).toFixed(1) + '" r="4" opacity=".85"/>'; });
         sd += '<text class="myear" x="' + (W3 - r3) + '" y="' + (H3 - 4) + '" text-anchor="end">tasa de servicio (%)</text><text class="myear" x="' + (l3 + 2) + '" y="' + (t3 + 8) + '">concepción (%)</text>';
         dh = '<section class="card"><h2>Servicio contra concepción</h2><div class="mleg"><span><i style="background:#2457A6"></i>Servicio estacional</span><span><i style="background:#C9A227"></i>Todo el año</span></div><svg class="mchart" viewBox="0 0 ' + W3 + ' ' + H3 + '" role="img" aria-label="Tasa de servicio contra concepción, un punto por tambo">' + sd + '</svg>' +
           '<p class="cap">Un punto por tambo; las líneas punteadas son los promedios (servicio ' + Math.round(mxs) + '%, concepción ' + Math.round(mys) + '%). Abajo a la izquierda: problema de detección de celo y de concepción; arriba a la izquierda: se detecta poco; abajo a la derecha: concibe poco. Sin los tambos con toro en el rodeo.</p></section>';
       }
-      zh = zh + pph;
-      return '<section class="card rkhead"><h2>Panel de la población</h2><p class="cap">Cada cuadro: el promedio de los tambos; la franja va del 25% al 75% de los tambos dentro del rango, con una raya en la mediana. Tocá un cuadro para ver su ranking.</p></section>' + tiles + '<div class="ppch">' + zh + ph + dh + '</div><p class="ifirma">Dr. Mauro Torterolo</p>';
+      var hB = '<div class="pobB">' + pobBlk(2, 'La temporada en curso', 'Hoy, a la fecha de cada respaldo') + pobTiles(sB, FL) + (zh || dh ? '<div class="ppch">' + zh + dh + '</div>' : '') + '</div>';
+      // 3) lo que viene
+      var sC = sec('Lo que viene');
+      var hC = '<div class="pobC">' + pobBlk(3, 'Lo que viene', 'Partos confirmados por tacto, a la fecha de cada respaldo') + pobTiles(sC, FL) + pobCurvaPartos(FL) + '</div>';
+      return '<section class="card rkhead"><h2>Panel de la población</h2><p class="cap">Tres bloques en orden: el último ejercicio cerrado, la temporada en curso y lo que viene. Cada cuadro: el promedio de los tambos (cada uno pesa igual); la franja va del 25% al 75% de los tambos, con una raya en la mediana. Tocá un cuadro para ver su ranking.</p></section>' + sum + hA + hB + hC + '<p class="ifirma">Dr. Mauro Torterolo</p>';
     }
     /* ===== Informe de ejercicio (modo veterinario): la población cortada en un ejercicio cerrado =====
-       Julio–junio o año calendario. Se arma en cualquier momento con todos los tambos guardados en el equipo: entra cada
-       tambo cuyo respaldo es de 90 días o más después del cierre (así los servicios del final ya están tactados). Cada tambo
-       se calcula con las mismas cuentas de Población, como si el respaldo fuera del día del cierre, y los ciclos se cierran
-       con los tactos hasta 90 días después. El informe queda guardado tal como salió, para compararlo con el siguiente. */
+       Julio–junio o año calendario: dos informes por año. Entra cada tambo cuyo respaldo es de 90 días o más después del cierre
+       (así los servicios del final ya están tactados). Cada tambo se calcula con las mismas cuentas de Población, como si el
+       respaldo fuera del día del cierre, y los ciclos se cierran con los tactos hasta 90 días después.
+       Móvil: el informe se vuelve a armar solo cuando cambian los tambos guardados (si se suman 100 tambos, sale con todos).
+       Foto: "Cerrar informe" lo congela tal como está, con su fecha; las fotos no cambian y viajan en la copia de la base.
+       Todo se guarda en el almacenamiento grande del equipo (IndexedDB), no en el chico (localStorage). */
     var POBE = null;
     var EJ_MARGEN = 90, EJ_MES0 = null, EJ_SIN21 = false, EJ_FUERA21 = ['serv', 'serv3', 'pren', 'prenA', 'prenP'];
+    var EJC = {}; // informes guardados: 'pobej:jj:2025' (el móvil, el último armado) y 'pobfoto:jj:2025:<hora>' (las fotos)
     function ejPeriodo(tipo, y) {
       return tipo === 'cal' ? { tipo: 'cal', y: y, y0: y, d0: y + '-01-01', cierre: y + '-12-31', lbl: 'Año ' + y, corto: String(y) }
         : { tipo: 'jj', y: y, y0: y, d0: y + '-07-01', cierre: (y + 1) + '-06-30', lbl: 'Ejercicio ' + String(y).slice(2) + '/' + String(y + 1).slice(2), corto: String(y).slice(2) + '/' + String(y + 1).slice(2) };
@@ -6818,23 +6912,56 @@
       for (var k = y; k >= y - 6 && L.length < 4; k--) { var P = ejPeriodo(tipo, k); if (P.cierre < hoy) L.push(P); }
       return L;
     }
-    function ejClave(P) { return 'libreta:pobej:' + P.tipo + ':' + P.y; }
-    function ejLeer(P) { try { return JSON.parse(localStorage.getItem(ejClave(P)) || 'null'); } catch (e) { return null; } }
-    function ejGuardados() {
-      var L = [];
-      try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (/^libreta:pobej:/.test(k)) { var o = JSON.parse(localStorage.getItem(k) || 'null'); if (o && o.filas) L.push({ k: k, tipo: o.tipo, y: o.y, lbl: o.lbl, hecho: o.hecho, n: o.filas.length }); } } } catch (e) {}
-      return L.sort(function (a, b) { return a.tipo === b.tipo ? b.y - a.y : a.tipo < b.tipo ? 1 : -1; });
+    function ejSel() {
+      var tipo = state.ejTipo || 'jj', ops = ejOpciones(tipo), y = state.ejY && ops.some(function (p) { return p.y === state.ejY; }) ? state.ejY : (ops[0] && ops[0].y);
+      return ops.filter(function (p) { return p.y === y; })[0] || null;
+    }
+    function ejClave(P) { return 'pobej:' + P.tipo + ':' + P.y; }
+    function ejLeer(P) { return P ? EJC[ejClave(P)] || null : null; }
+    function ejFotos(P) { var pre = 'pobfoto:' + P.tipo + ':' + P.y + ':'; return Object.keys(EJC).filter(function (k) { return k.indexOf(pre) === 0; }).sort().reverse().map(function (k) { return { k: k, R: EJC[k] }; }); }
+    function ejGuardar(k, R) { EJC[k] = R; return idbSet(k, R).then(function () { return true; }, function () { return false; }); }
+    function idbKeys() { return idb().then(function (db) { return new Promise(function (res) { var q = db.transaction('kv').objectStore('kv').getAllKeys(); q.onsuccess = function () { res(q.result || []); }; q.onerror = function () { res([]); }; }); }, function () { return []; }); }
+    // trae a memoria los informes guardados; los que estaban en localStorage (antes del 30/11/2026) pasan a IndexedDB sin perderse
+    function ejCargar() {
+      var viejos = [];
+      try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (/^libreta:pobej:/.test(k)) viejos.push(k); } } catch (e) {}
+      return Promise.all(viejos.map(function (k) {
+        var o = null; try { o = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) {}
+        if (!o || !o.filas) return null;
+        var nk = k.replace(/^libreta:/, '');
+        return idbGet(nk).then(function (ya) { return ya && ya.hecho >= o.hecho ? null : idbSet(nk, o); }).then(function () { try { localStorage.removeItem(k); } catch (e) {} }, function () {});
+      })).then(idbKeys).then(function (ks) {
+        ks = ks.filter(function (k) { return typeof k === 'string' && /^pob(ej|foto):/.test(k); });
+        return Promise.all(ks.map(function (k) { return idbGet(k).then(function (o) { if (o && o.filas) EJC[k] = o; }, function () {}); }));
+      });
+    }
+    // el móvil está viejo si cambió algún tambo guardado (respaldo nuevo, tambo nuevo o borrado) desde que se armó
+    function ejViejo(R) {
+      if (!R || !R.tf) return true;
+      var ids = {}, viejo = false;
+      TAMBOS.lista.forEach(function (t) { ids[t.id] = 1; if ((R.tf[t.id] || '') !== (t.fecha || '')) viejo = true; });
+      Object.keys(R.tf).forEach(function (id) { if (!ids[id]) viejo = true; });
+      return viejo;
+    }
+    // abre el informe móvil del período elegido: el guardado si está al día; si no, lo vuelve a armar
+    function ejAuto() {
+      var P = ejSel(); if (!P) { POBE = null; render(); return; }
+      var R = ejLeer(P);
+      if (R && !ejViejo(R)) { POBE = { R: R, P: P }; render(); }
+      else ejCalc(P);
     }
     function ejCalc(P) {
       var lim = A.addDays(P.cierre, EJ_MARGEN);
       POBE = { cargando: true, P: P, prog: '' }; render();
-      var L = TAMBOS.lista.slice(), F = [], fuera = [], i = 0;
+      var L = TAMBOS.lista.slice(), F = [], fuera = [], tf = {}, i = 0;
+      L.forEach(function (t) { tf[t.id] = t.fecha || ''; });
       var paso = function () {
         if (i >= L.length) {
           POBCORTE = null;
-          var R = { tipo: P.tipo, y: P.y, lbl: P.lbl, cierre: P.cierre, hecho: today(), filas: F, fuera: fuera };
-          try { localStorage.setItem(ejClave(P), JSON.stringify(R)); R.guardado = true; } catch (e) { R.guardado = false; }
-          POBE = { R: R, P: P }; render(); return;
+          var R = { tipo: P.tipo, y: P.y, lbl: P.lbl, cierre: P.cierre, hecho: today(), filas: F, fuera: fuera, tf: tf };
+          POBE = { R: R, P: P }; render();
+          ejGuardar(ejClave(P), R).then(function (ok) { if (!ok) { R.guardado = false; render(); } });
+          return;
         }
         var t = L[i++]; POBE.prog = i + ' de ' + L.length + ': ' + (t.nombre || ''); render();
         leerDB(t.id).then(function (o) {
@@ -6852,100 +6979,142 @@
       };
       setTimeout(paso, 30);
     }
-    // comparación con el mismo tipo de informe del período anterior, solo con los tambos que están en los dos
-    function ejCompHTML(R) {
-      var A0 = ejLeer(ejPeriodo(R.tipo, R.y - 1)); if (!A0 || !A0.filas) return '<section class="card"><h2>Contra el período anterior</h2><p class="hint">Todavía no hay un informe guardado de ' + esc(ejPeriodo(R.tipo, R.y - 1).lbl.toLowerCase()) + '. Armalo una vez y desde ahí cada informe se compara con el anterior.</p></section>';
-      var F1 = R.filas.filter(function (f) { return !f.sin && !f.error; }), F0 = A0.filas.filter(function (f) { return !f.sin && !f.error; });
+    // cerrar el informe: una foto del móvil tal como está, con su fecha (no se pisa: cada cierre es una foto nueva)
+    function ejFoto() {
+      if (!POBE || !POBE.R || POBE.foto) return;
+      var R0 = POBE.R, R = {}; Object.keys(R0).forEach(function (k) { R[k] = R0[k]; }); R.foto = today();
+      var k = 'pobfoto:' + R.tipo + ':' + R.y + ':' + Date.now();
+      ejGuardar(k, R).then(function (ok) { toast(ok ? R.lbl + ' cerrado: foto del ' + A.fmt(R.foto) + ' con ' + ejNT(R) + ' tambos.' : 'No se pudo guardar la foto (falta lugar en el equipo).'); render(); });
+    }
+    function ejNT(R) { var ids = {}; R.filas.forEach(function (f) { if (!f.sin && !f.error) ids[f.id] = 1; }); return Object.keys(ids).length; }
+    // comparación con el período anterior del mismo tipo (su foto más nueva o, si no hay foto, el último armado),
+    // solo con los tambos que están en los dos y solo los indicadores del ejercicio cerrado
+    function ejCompHTML(R, fil, SECS) {
+      var P0 = ejPeriodo(R.tipo, R.y - 1), fo = ejFotos(P0), A0 = fo.length ? fo[0].R : ejLeer(P0);
+      if (!A0 || !A0.filas) return '<section class="card noprint"><h2>Contra ' + esc(P0.lbl.toLowerCase()) + '</h2><p class="hint">Todavía no está armado ' + esc(P0.lbl.toLowerCase()) + '. Elegilo arriba y queda guardado para comparar.</p></section>';
+      var F1 = R.filas.filter(function (f) { return !f.sin && !f.error && fil(f); }), F0 = A0.filas.filter(function (f) { return !f.sin && !f.error; });
       var k0 = {}; F0.forEach(function (f) { k0[pobKey(f)] = f; });
-      var P1 = F1.filter(function (f) { return k0[pobKey(f)]; }), P0 = P1.map(function (f) { return k0[pobKey(f)]; });
+      var P1 = F1.filter(function (f) { return k0[pobKey(f)]; }), Pv = P1.map(function (f) { return k0[pobKey(f)]; });
       if (P1.length < 4) return '<section class="card"><h2>Contra ' + esc(A0.lbl.toLowerCase()) + '</h2><p class="hint">Hay ' + P1.length + ' tambos en los dos informes: no alcanza para comparar.</p></section>';
-      var filas = POB_IND.map(function (ind) {
-        var S1 = pobStats(P1, ind), S0 = pobStats(P0, ind); if (S1.n < 4 || S0.n < 4) return '';
-        var rd = function (x) { var m = Math.pow(10, ind.d); return Math.round(x * m) / m; }, d = rd(S1.med) - rd(S0.med), mej = 0, peo = 0;
-        P1.forEach(function (f, j) { var a = ind.val(P0[j]), b = ind.val(f); if (a == null || b == null || isNaN(a) || isNaN(b)) return; var dd = ind.alto ? b - a : a - b; if (dd > 0.0001) mej++; else if (dd < -0.0001) peo++; });
-        var tono = ind.neutro || Math.abs(d) < Math.pow(10, -ind.d) / 2 ? '' : ((ind.alto ? d > 0 : d < 0) ? ' class="ejok"' : ' class="ejmal"');
-        var txt = Math.abs(d) < Math.pow(10, -ind.d) / 2 ? 'igual' : (d > 0 ? '+' : '−') + nf(Math.abs(d), ind.d, ind.d) + (ind.u === '%' ? (Math.abs(d) === 1 ? ' punto' : ' puntos') : ind.u ? ' ' + ind.u : '') + (ind.neutro ? '' : (ind.alto ? d > 0 : d < 0) ? ', mejor' : ', peor');
-        return '<tr><td>' + esc(pobTit(ind)) + '<small>' + (ind.neutro ? '' : mej + (mej === 1 ? ' tambo mejoró · ' : ' tambos mejoraron · ') + peo + (peo === 1 ? ' empeoró' : ' empeoraron')) + '</small></td><td>' + pobNum(S0.med, ind) + '</td><td><b>' + pobNum(S1.med, ind) + '</b></td><td' + tono + '>' + txt + '</td></tr>';
+      var filas = SECS.filter(function (s) { return s.bl === 'A'; }).map(function (s) {
+        var h = s.k.map(function (k) {
+          var ind = pobInd(k), S1 = pobStats(P1, ind), S0 = pobStats(Pv, ind); if (S1.n < 4 || S0.n < 4) return '';
+          var rd = function (x) { var m = Math.pow(10, ind.d); return Math.round(x * m) / m; }, d = rd(S1.med) - rd(S0.med), mej = 0, peo = 0;
+          P1.forEach(function (f, j) { var a = ind.val(Pv[j]), b = ind.val(f); if (a == null || b == null || isNaN(a) || isNaN(b)) return; var dd = ind.alto ? b - a : a - b; if (dd > 0.0001) mej++; else if (dd < -0.0001) peo++; });
+          var igual = Math.abs(d) < Math.pow(10, -ind.d) / 2, tono = ind.neutro || igual ? '' : ((ind.alto ? d > 0 : d < 0) ? ' class="ejok"' : ' class="ejmal"');
+          var uno = Math.abs(d) === 1, txt = igual ? 'igual' : (d > 0 ? '+' : '−') + nf(Math.abs(d), ind.d, ind.d) + (ind.u === '%' ? (uno ? ' punto' : ' puntos') : ind.u === 'días' && uno ? ' día' : ind.u === 'meses' && uno ? ' mes' : ind.u ? ' ' + ind.u : '') + (ind.neutro ? '' : (ind.alto ? d > 0 : d < 0) ? ', mejor' : ', peor');
+          return '<tr><td>' + esc(pobTitS(ind, s)) + '<small>' + (ind.neutro ? '' : mej + (mej === 1 ? ' tambo mejoró · ' : ' tambos mejoraron · ') + peo + (peo === 1 ? ' empeoró' : ' empeoraron')) + '</small></td><td>' + pobNum(S0.med, ind) + '</td><td><b>' + pobNum(S1.med, ind) + '</b></td><td' + tono + '>' + txt + '</td></tr>';
+        }).join('');
+        return h ? '<tr class="ejsec"><td colspan="4">' + esc(s.t) + '</td></tr>' + h : '';
       }).join('');
-      return '<section class="card"><h2>Contra ' + esc(A0.lbl.toLowerCase()) + '</h2><p class="cap" style="margin-top:0">Medianas de los ' + P1.length + ' tambos o unidades que están en los dos informes, para que la diferencia sea del manejo y no de la muestra.</p>' +
+      return '<section class="card ejcomp"><h2>Contra ' + esc(A0.lbl.toLowerCase()) + '</h2><p class="cap" style="margin-top:0">Medianas de los ' + P1.length + ' tambos o unidades que están en los dos informes, para que la diferencia sea del manejo y no de la muestra. ' + esc(A0.lbl) + ': ' + (A0.foto ? 'foto del ' + A.fmt(A0.foto) : 'armado el ' + A.fmt(A0.hecho)) + '.</p>' +
         '<div class="tblwrap"><table class="tbl gentbl"><thead><tr><th>Indicador</th><th>' + esc(A0.lbl.replace(/^Ejercicio |^Año /, '')) + '</th><th>' + esc(R.lbl.replace(/^Ejercicio |^Año /, '')) + '</th><th>Cambio</th></tr></thead><tbody>' + filas + '</tbody></table></div></section>';
     }
-    // cascada de la preñez de la población: de la vaca masa a las vacas que parieron (tambos estacionales con la zafra cerrada)
+    // cascada de la preñez: de la vaca masa a las vacas que parieron (tambos estacionales con la zafra cerrada).
+    // Como todo en Población, es el tambo promedio: cada tambo llevado a 100 vacas de vaca masa y promediado (cada uno pesa igual)
     function ejCascHTML(F) {
-      var C = F.filter(function (f) { return f.casc && f.vm && f.casc.n >= 30; }); if (C.length < 3) return '';
-      var T = { vm: 0, n0: 0, n: 0, desc: 0, antes: 0, pren: 0, par: 0, sal: 0, porP: 0, perd: 0 };
-      C.forEach(function (f) { T.vm += f.vm; Object.keys(T).forEach(function (k) { if (k !== 'vm') T[k] += f.casc[k] || 0; }); });
-      var lbl = pobModa(C, function (f) { return f.casc.lbl; }) || 'la zafra', p = function (a, b) { return b ? Math.round(a / b * 100) : 0; };
-      var mx = Math.max(T.vm, T.n0), fila = function (t, n, sub, col, de) {
-        return '<div class="ejcf"><div class="ejct"><b>' + t + '</b><small>' + sub + '</small></div><div class="ejcb"><i style="width:' + (n / mx * 100).toFixed(1) + '%;background:' + col + '"></i></div><div class="ejcn"><b>' + p(n, T.vm) + '</b><small>' + (de || '') + '</small></div></div>';
+      var C = F.filter(function (f) { return f.casc && f.vm && f.casc.n >= 30; }); if (C.length < 3) return '<p class="hint">No hay tambos de servicio estacional con la zafra cerrada en este período.</p>';
+      var K = ['n0', 'n', 'desc', 'antes', 'pren', 'par', 'sal', 'porP', 'perd'], T = { vm: 0 }, M = {};
+      K.forEach(function (k) { T[k] = 0; M[k] = 0; });
+      C.forEach(function (f) { T.vm += f.vm; K.forEach(function (k) { T[k] += f.casc[k] || 0; M[k] += (f.casc[k] || 0) / f.vm * 100 / C.length; }); });
+      var lbl = pobModa(C, function (f) { return f.casc.lbl; }) || 'la zafra', r = function (x) { return Math.round(x); }, p = function (a, b) { return b ? Math.round(a / b * 100) : 0; };
+      var mx = Math.max(100, M.n0), fila = function (t, n, sub, col, de) {
+        return '<div class="ejcf"><div class="ejct"><b>' + t + '</b><small>' + sub + '</small></div><div class="ejcb"><i style="width:' + (n / mx * 100).toFixed(1) + '%;background:' + col + '"></i></div><div class="ejcn"><b>' + r(n) + '</b><small>' + (de || '') + '</small></div></div>';
       };
-      // las tasas de cada paso, para la frase de abajo
-      var pApt = p(T.n, T.vm), pPren = p(T.pren, T.n), pPar = p(T.par, T.pren - T.porP);
-      return '<section class="card ejcasc"><h2>Cascada de la preñez · ' + esc(lbl) + '</h2><p class="cap" style="margin-top:0">Cada 100 vacas de vaca masa (promedio de vacas en ordeñe y secas del ejercicio), cuántas llegan a cada paso. ' + C.length + ' tambos con servicio estacional y la zafra cerrada.</p>' +
+      // las tasas de cada paso salen de los mismos números que se ven, para que la cuenta cierre a la vista
+      var pPren = p(M.pren, M.n), pPar = p(M.par, M.pren - M.porP);
+      return '<section class="card ejcasc"><h2>Cascada de la preñez · ' + esc(lbl) + '</h2><p class="cap" style="margin-top:0">Cada 100 vacas de vaca masa (promedio de vacas en ordeñe y secas del período), cuántas llegan a cada paso. Promedio de ' + C.length + ' tambos con servicio estacional y la zafra cerrada (cada tambo pesa igual).</p>' +
         '<div class="ejch"><span></span><span></span><span>cada 100</span></div>' +
-        fila('Vaca masa', T.vm, nf(T.vm) + ' vacas promedio', '#9AA5B1', '') +
-        fila('Pasaron por la zafra', T.n0, nf(T.n0) + ' vacas: las del inicio y las que parieron durante la zafra', '#6B8FC2', '') +
-        fila('Aptas para preñar', T.n, 'sin ' + nf(T.desc) + ' descartes ni ' + nf(T.antes) + ' que salieron antes de la espera', '#378ADD', '') +
-        fila('Preñadas', T.pren, nf(T.pren) + ' vacas', '#185FA5', pPren + '% de las aptas') +
-        fila('Parieron', T.par, nf(T.par) + ' vacas', '#BA7517', pPar + '% de las preñadas' + (T.porP ? '*' : '')) +
-        '<div class="mleg" style="margin-top:10px"><span><i style="background:#EF9F27"></i>Salieron preñadas <b>' + nf(T.sal) + '</b></span><span><i style="background:#E24B4A"></i>Se perdieron o sin parto anotado <b>' + nf(T.perd) + '</b></span>' + (T.porP ? '<span><i style="background:#B4B2A9"></i>Todavía por parir <b>' + nf(T.porP) + '</b></span>' : '') + '</div>' +
-        '<p class="cap">De cada 100 vacas de vaca masa, ' + pApt + ' estuvieron aptas para preñar, se preñó el ' + pPren + '% de ellas y parió el ' + pPar + '% de las preñadas: ' + p(T.par, T.vm) + ' partos cada 100 de vaca masa. Las que pasaron por la zafra pueden ser más que la vaca masa porque el rodeo rota en el año (entran las que paren y salen las que se van).' + (T.porP ? ' *Sin contar las que todavía no llegaron a la fecha de parto.' : '') + ' No es lo mismo que "Partos de vacas" del ejercicio, que en buena parte vienen de la zafra anterior.</p></section>';
+        fila('Vaca masa', 100, nf(T.vm) + ' vacas promedio en los ' + C.length + ' tambos', '#9AA5B1', '') +
+        fila('Pasaron por la zafra', M.n0, 'las del inicio y las que parieron durante la zafra', '#6B8FC2', '') +
+        fila('Aptas para preñar', M.n, 'sin los descartes (' + nf(M.desc, 1) + ') ni las que salieron antes de la espera (' + nf(M.antes, 1) + ')', '#378ADD', '') +
+        fila('Preñadas', M.pren, 'de la zafra', '#185FA5', pPren + '% de las aptas') +
+        fila('Parieron', M.par, 'parto entre 240 y 320 días de la concepción', '#BA7517', pPar + '% de las preñadas' + (M.porP >= 0.05 ? '*' : '')) +
+        '<div class="mleg" style="margin-top:10px"><span><i style="background:#EF9F27"></i>Salieron preñadas <b>' + nf(M.sal, 1) + '</b></span><span><i style="background:#E24B4A"></i>Se perdieron o sin parto anotado <b>' + nf(M.perd, 1) + '</b></span>' + (M.porP >= 0.05 ? '<span><i style="background:#B4B2A9"></i>Todavía por parir <b>' + nf(M.porP, 1) + '</b></span>' : '') + '<span style="color:var(--muted)">(cada 100 de vaca masa)</span></div>' +
+        '<p class="cap">De cada 100 vacas de vaca masa, ' + r(M.n) + ' estuvieron aptas para preñar, se preñó el ' + pPren + '% de ellas y parió el ' + pPar + '% de las preñadas: ' + r(M.par) + ' partos cada 100 de vaca masa. Las que pasaron por la zafra pueden ser más que la vaca masa porque el rodeo rota en el año (entran las que paren y salen las que se van).' + (M.porP >= 0.05 ? ' *Sin contar las que todavía no llegaron a la fecha de parto.' : '') + ' No es lo mismo que los partos de vacas del período, que en buena parte vienen de la zafra anterior.</p></section>';
     }
-    function ejHTML() {
-      if (!document.getElementById('ejCss')) { var st = document.createElement('style'); st.id = 'ejCss'; st.textContent = '.ejok{color:#16794A;font-weight:600}.ejmal{color:#B3261E;font-weight:600}.ejfuera li{margin:2px 0}.ejg{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.ejcf,.ejch{display:grid;grid-template-columns:minmax(120px,38%) 1fr 64px;gap:10px;align-items:center;margin:8px 0}.ejch{margin:6px 0 0;font-size:11.5px;color:var(--muted);text-align:right}.ejch span:last-child{grid-column:3}.ejct b{display:block;font-size:14px}.ejct small,.ejcn small{display:block;font-size:11.5px;color:var(--muted);line-height:1.25}.ejcb{height:22px;background:var(--line);border-radius:5px;overflow:hidden}.ejcb i{display:block;height:22px;border-radius:5px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ejcn{text-align:right}.ejcn b{font-size:20px;font-weight:800}@media print{.ejcasc{break-inside:avoid}}'; document.head.appendChild(st); }
-      var tipo = state.ejTipo || 'jj', ops = ejOpciones(tipo), y = state.ejY && ops.some(function (p) { return p.y === state.ejY; }) ? state.ejY : (ops[0] && ops[0].y), P = ops.filter(function (p) { return p.y === y; })[0];
-      if (POBE && POBE.cargando) return '<section class="card"><h2>' + esc(POBE.P.lbl) + '</h2><p class="hint">Armando el informe… ' + esc(POBE.prog || '') + '</p></section>';
-      var G = ejGuardados();
-      var ctrl = '<section class="card noprint"><h2>Informe de ejercicio</h2><p class="cap" style="margin-top:0">Se arma con todos los tambos guardados en este equipo. Entra cada tambo cuyo respaldo es de ' + EJ_MARGEN + ' días o más después del cierre, así los servicios del final ya están tactados. Queda guardado tal como salió.</p>' +
-        '<div class="filters" style="margin:10px 0 6px">' + [['jj', 'Julio a junio'], ['cal', 'Año calendario']].map(function (c) { return '<button class="fchip" data-a="ejtipo" data-et="' + c[0] + '" aria-pressed="' + (tipo === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div>' +
-        '<div class="filters" style="margin:0 0 10px">' + ops.map(function (p) { return '<button class="fchip" data-a="ejy" data-ey="' + p.y + '" aria-pressed="' + (p.y === y) + '">' + esc(p.corto) + (ejLeer(p) ? ' ✓' : '') + '</button>'; }).join('') + '</div>' +
-        (P ? '<p class="cap">' + esc(P.lbl) + ': del ' + A.fmt(P.d0) + ' al ' + A.fmt(P.cierre) + '. Entran los respaldos del ' + A.fmt(A.addDays(P.cierre, EJ_MARGEN)) + ' en adelante.</p>' +
-          '<div class="ejg"><button class="btn primary" data-a="ejcalc">' + (ejLeer(P) ? 'Volver a armarlo' : 'Armar informe') + '</button>' + (ejLeer(P) ? '<button class="btn" data-a="ejabrir">Ver el guardado</button>' : '') + '</div>' : '<p class="hint">No hay períodos cerrados.</p>') +
-        (G.length ? '<p class="cap" style="margin-top:12px">Guardados: ' + G.map(function (g) { return esc(g.lbl) + ' (' + g.n + ' tambos, ' + A.fmt(g.hecho) + ')'; }).join(' · ') + '</p>' : '') + '</section>';
-      if (!POBE || !POBE.R || !P || POBE.R.tipo !== P.tipo || POBE.R.y !== P.y) return ctrl;
-      var R = POBE.R, F = R.filas.filter(function (f) { return !f.sin && !f.error; }), err = R.filas.filter(function (f) { return f.sin || f.error; });
+    function ejCss() {
+      if (document.getElementById('ejCss')) return;
+      var st = document.createElement('style'); st.id = 'ejCss'; st.textContent = '.ejok{color:#16794A;font-weight:600}.ejmal{color:#B3261E;font-weight:600}.ejfuera li{margin:2px 0}.ejg{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.ejcf,.ejch{display:grid;grid-template-columns:minmax(120px,38%) 1fr 64px;gap:10px;align-items:center;margin:8px 0}.ejch{margin:6px 0 0;font-size:11.5px;color:var(--muted);text-align:right}.ejch span:last-child{grid-column:3}.ejct b{display:block;font-size:14px}.ejct small,.ejcn small{display:block;font-size:11.5px;color:var(--muted);line-height:1.25}.ejcb{height:22px;background:var(--line);border-radius:5px;overflow:hidden}.ejcb i{display:block;height:22px;border-radius:5px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ejcn{text-align:right}.ejcn b{font-size:20px;font-weight:800}@media print{.ejcasc{break-inside:avoid}}' + '.ejsec td{font-weight:800;padding-top:12px!important;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}.ejest{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:13px;margin:8px 0 0}.ejest b{font-weight:700}';
+      document.head.appendChild(st);
+    }
+    // bloque 1 del panel: el último ejercicio cerrado (julio–junio o año calendario), móvil o una foto
+    function pobBloqueA(S, SECS) {
+      ejCss();
+      var tipo = state.ejTipo || 'jj', ops = ejOpciones(tipo), P = ejSel(), R = S.R && P && S.R.tipo === P.tipo && S.R.y === P.y ? S.R : null;
+      var ctrl = '<div class="noprint"><div class="filters" style="margin:6px 0">' + [['jj', 'Julio a junio'], ['cal', 'Año calendario']].map(function (c) { return '<button class="fchip" data-a="ejtipo" data-et="' + c[0] + '" aria-pressed="' + (tipo === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div>' +
+        '<div class="filters" style="margin:0 0 6px">' + ops.map(function (p) { return '<button class="fchip" data-a="ejy" data-ey="' + p.y + '" aria-pressed="' + (P && p.y === P.y) + '">' + esc(p.corto) + (ejFotos(p).length ? ' · foto' : '') + '</button>'; }).join('') + '</div></div>';
+      var tit = pobBlk(1, P ? P.lbl : 'El último ejercicio cerrado', P ? 'Del ' + A.fmt(P.d0) + ' al ' + A.fmt(P.cierre) + ' · cada tambo cortado al cierre, con las mismas cuentas' : 'No hay períodos cerrados');
+      if (!P) return tit + ctrl;
+      if (POBE && POBE.cargando) return tit + ctrl + '<section class="card"><p class="hint">Armando ' + esc(POBE.P.lbl.toLowerCase()) + '… ' + esc(POBE.prog || '') + '</p><p class="cap">Entran los tambos con respaldo del ' + A.fmt(A.addDays(POBE.P.cierre, EJ_MARGEN)) + ' en adelante. Mientras tanto, abajo están la temporada en curso y lo que viene.</p></section>';
+      if (!R) return tit + ctrl + '<section class="card"><p class="hint">' + esc(P.lbl) + ' todavía no está armado.</p><div class="ejg"><button class="btn primary" data-a="ejcalc">Armar ' + esc(P.lbl.toLowerCase()) + '</button></div></section>';
+      var F = S.A, err = R.filas.filter(function (f) { return f.sin || f.error; }), fo = ejFotos(P);
       var ids = {}; F.forEach(function (f) { ids[f.id] = 1; });
-      var vac = F.reduce(function (s, f) { return s + (f.vacas || 0); }, 0), vm = F.reduce(function (s, f) { return s + (f.vm || 0); }, 0);
-      var head = '<section class="card rkhead"><p class="cap" style="margin:0;text-transform:uppercase;letter-spacing:.06em">Población de tambos · ' + (R.tipo === 'cal' ? 'año calendario' : 'ejercicio julio–junio') + '</p><h2 style="margin-top:4px">' + esc(R.lbl) + '</h2>' +
-        '<p class="cap">Del ' + A.fmt(ejPeriodo(R.tipo, R.y).d0) + ' al ' + A.fmt(R.cierre) + ' · armado el ' + A.fmt(R.hecho) + (R.guardado === false ? ' · <b>no se pudo guardar</b> (falta lugar en el equipo)' : '') + '</p>' +
-        '<div class="kpis"><div><b>' + Object.keys(ids).length + '</b><span>Tambos</span></div><div><b>' + nf(vac) + '</b><span>Vacas al cierre</span></div><div><b>' + nf(vm) + '</b><span>Vaca masa promedio</span></div><div><b>' + R.fuera.length + '</b><span>Quedaron afuera</span></div></div>' +
-        '<p class="cap">Cada tambo se calcula con las mismas cuentas de Población, como si el respaldo fuera del ' + A.fmt(R.cierre) + ': donde un indicador dice "últimos 12 meses" o "temporada actual", acá es este período' + (R.tipo === 'jj' ? '' : ' (los de ejercicio y cierre de zafra son el último julio–junio y la última zafra terminados a esa fecha)') + '. ' + (R.tipo === 'jj' ? 'La reproducción se mide con % de vacas servidas, preñadas a 150 días, intervalos y % preñez general; las tasas de servicio y de preñez cada 21 días van en el informe de año calendario. ' : 'Los ciclos de 21 días se cierran con los tactos hasta ' + EJ_MARGEN + ' días después del cierre. ') + '</p>' +
+      var vm = F.reduce(function (s, f) { return s + (f.vm || 0); }, 0);
+      var est = '<div class="ejest">' + (POBE.foto ? '<span><b>Foto del ' + A.fmt(R.foto) + '</b> · no cambia aunque se carguen más tambos</span><button class="btn noprint" data-a="ejmovil">Volver al informe móvil</button>'
+          : '<span><b>Informe móvil</b> · armado el ' + A.fmt(R.hecho) + ' con todos los tambos guardados; se actualiza solo cuando cambian</span><button class="btn primary noprint" data-a="ejfoto">Cerrar informe (foto)</button>') +
+        '<button class="btn noprint" data-a="ejpdf">PDF del informe</button></div>' +
+        (fo.length ? '<p class="cap noprint" style="margin:8px 0 0">Fotos: ' + fo.map(function (q) { return '<button class="fchip" data-a="ejverfoto" data-fk="' + esc(q.k) + '" aria-pressed="' + (POBE.foto === q.k) + '">' + A.fmt(q.R.foto) + ' · ' + ejNT(q.R) + ' tambos</button>'; }).join(' ') + '</p>' : '') +
+        (R.guardado === false ? '<p class="cap"><b>No se pudo guardar</b> (falta lugar en el equipo).</p>' : '');
+      var head = '<section class="card rkhead">' +
+        '<div class="kpis"><div><b>' + Object.keys(ids).length + '</b><span>Tambos</span></div><div><b>' + nf(vm) + '</b><span>Vaca masa promedio</span></div><div><b>' + R.fuera.length + '</b><span>Quedaron afuera</span></div></div>' + est +
+        '<p class="cap">Donde un indicador dice "últimos 12 meses" o "temporada", acá es este período. ' + (R.tipo === 'jj' ? 'La reproducción se mide con % de vacas servidas, preñadas a 150 días, intervalos y % preñez general; las tasas de servicio y de preñez cada 21 días van en el informe de año calendario.' : 'Los ciclos de 21 días se cierran con los tactos hasta ' + EJ_MARGEN + ' días después del cierre.') + '</p>' +
         (R.fuera.length || err.length ? '<details class="nota"><summary>Quedaron afuera (' + (R.fuera.length + err.length) + ')</summary><ul class="ejfuera">' + R.fuera.concat(err.map(function (f) { return { nombre: f.nombre, motivo: f.error ? 'error al calcular' : 'sin datos' }; })).map(function (q) { return '<li><b>' + esc(q.nombre) + '</b>: ' + esc(q.motivo) + '</li>'; }).join('') + '</ul></details>' : '') + '</section>';
-      if (!F.length) return ctrl + head;
-      // julio–junio: sin los indicadores de ciclos de 21 días (tasa de servicio, tasa de preñez): en un ejercicio entero la
-      // temporada de servicios queda partida y las tasas no se pueden leer. La reproducción se mira con % de vacas servidas,
-      // preñadas a 150 días, intervalos parto–1er servicio y parto–preñez y % preñez general. Las tasas quedan para el año calendario.
-      var P0 = POB, I0 = POB_IND, cuerpo = '';
-      POB = { filas: F }; EJ_MES0 = R.tipo === 'jj' ? 6 : 0; if (R.tipo === 'jj') { EJ_SIN21 = true; POB_IND = I0.filter(function (i) { return EJ_FUERA21.indexOf(i.k) < 0; }); }
-      try { cuerpo = ejCompHTML(R) + ejCascHTML(F) + pobGenHTML(F) + pobPanelHTML(F); } finally { POB = P0; POB_IND = I0; EJ_SIN21 = false; EJ_MES0 = null; }
-      return ctrl + head + cuerpo;
+      if (!F.length) return tit + ctrl + head;
+      var cuerpo = SECS.filter(function (s) { return s.bl === 'A'; }).map(function (s) {
+        var extra = s.t === 'De la preñez al parto' ? ejCascHTML(F) : s.t === 'Rodeo y leche' ? pobTercios(F, R.tipo === 'jj' ? 6 : 0) : '';
+        var t = pobTiles(s, F);
+        return t || extra ? pobSecH(s, S, s.d) + t + extra : '';
+      }).join('');
+      return tit + ctrl + head + cuerpo + ejCompHTML(R, pobFiltro(S.todos), SECS);
     }
-    function pdfPob() {
-      var t = document.title; document.title = (state.pobVista === 'gen' ? 'Indicadores de la poblacion ' : state.pobVista === 'tambo' ? 'Tambo en la poblacion ' : state.pobVista === 'muestra' ? 'Muestra de la poblacion ' : state.pobVista === 'panel' ? 'Panel de la poblacion ' : state.pobVista === 'msj' ? 'Mensajes de la poblacion ' : state.pobVista === 'ejer' ? 'Informe de ejercicio ' + (POBE && POBE.R ? POBE.R.lbl.replace('/', '-') + ' ' : '') : 'Ranking de la poblacion ') + today();
-      setTimeout(function () { window.print(); setTimeout(function () { document.title = t; }, 500); }, 50);
+    // Excel de la población: una fila por tambo o unidad, todos los indicadores (hoja "Hoy" y, si está armado, la del ejercicio)
+    function pobExcel() {
+      var S = pobSets(); if (!S.todos.length) return;
+      toast('Preparando el Excel…');
+      cargarXlsx().then(function (X) {
+        var hoja = function (F) {
+          var cab = ['Tambo', 'Programa', 'Respaldo', 'Registro confiable'].concat(POB_IND.map(function (i) { return i.t + (i.u ? ' (' + i.u + ')' : ''); }));
+          var conf = {}; S.todos.forEach(function (f) { conf[pobKey(f)] = pobConf(f); });
+          return X.utils.aoa_to_sheet([cab].concat(F.slice().sort(function (a, b) { return a.nombre.localeCompare(b.nombre, 'es'); }).map(function (f) {
+            return [f.nombre, f.origen || 'syscaw', f.ref || '', conf[pobKey(f)] ? 'Sí' : 'No'].concat(POB_IND.map(function (i) { var x = i.val(f); return x == null || isNaN(x) ? '' : Math.round(x * Math.pow(10, i.d)) / Math.pow(10, i.d); }));
+          })));
+        };
+        var wb = X.utils.book_new();
+        X.utils.book_append_sheet(wb, hoja(S.todos), 'Hoy');
+        if (S.R) X.utils.book_append_sheet(wb, hoja(S.R.filas.filter(function (f) { return !f.sin && !f.error; })), S.R.lbl.replace('/', '-').slice(0, 31));
+        X.writeFile(wb, 'Poblacion de tambos ' + today() + '.xlsx');
+        toast('Excel guardado en Descargas.');
+      }, function (e) { toast(e && e.message ? e.message : 'No se pudo armar el Excel.'); });
+    }
+    function pdfPob(soloA) {
+      var t = document.title, v = state.pobVista;
+      document.title = (soloA && POBE && POBE.R ? 'Informe ' + POBE.R.lbl.replace('/', '-') + ' ' : v === 'gen' ? 'Indicadores de la poblacion ' : v === 'tambo' ? 'Tambo en la poblacion ' : v === 'muestra' ? 'Muestra de la poblacion ' : v === 'msj' ? 'Mensajes de la poblacion ' : v === 'rank' ? 'Ranking de la poblacion ' : 'Panel de la poblacion ') + today();
+      document.body.classList.toggle('soloA', !!soloA);
+      setTimeout(function () { window.print(); setTimeout(function () { document.title = t; document.body.classList.remove('soloA'); }, 500); }, 50);
     }
     function pobHTML() {
-      var vista = state.pobVista || 'panel';
-      var bar = '<div class="infbar"><button class="btn" data-a="pobcerrar">Volver</button><div class="filters">' + [['panel', 'Panel'], ['tabla', 'Tablas'], ['rank', 'Ranking'], ['gen', 'Indicadores'], ['msj', 'Mensajes'], ['tambo', 'Tambo'], ['muestra', 'Muestra'], ['ejer', 'Ejercicio']].map(function (c) { return '<button class="fchip" data-a="pobvista" data-pv="' + c[0] + '" aria-pressed="' + (vista === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div>' +
-        (vista === 'tabla' ? '<button class="btn" data-a="pobcalc">Recalcular</button>' : '<button class="btn primary" data-a="pobpdf">PDF</button>') + '</div>';
-      if (vista === 'ejer') return '<div class="pob">' + bar + ejHTML() + '</div>';
+      // orden (30/11/2026): Muestra (qué tambos y qué registran), Panel (ejercicio cerrado, temporada en curso, lo que viene),
+      // Ranking (con la tabla de indicadores como anexo), Tambo y Mensajes. Tablas pasó a Excel (en Muestra) y el informe de
+      // ejercicio es el bloque 1 del Panel.
+      var vista = state.pobVista || 'panel'; if (vista === 'ejer' || vista === 'tabla') vista = state.pobVista = 'panel';
+      var bar = '<div class="infbar"><button class="btn" data-a="pobcerrar">Volver</button><div class="filters">' + [['muestra', 'Muestra'], ['panel', 'Panel'], ['rank', 'Ranking'], ['tambo', 'Tambo'], ['msj', 'Mensajes']].map(function (c) { return '<button class="fchip" data-a="pobvista" data-pv="' + c[0] + '" aria-pressed="' + (vista === c[0] || (c[0] === 'rank' && vista === 'gen')) + '">' + c[1] + '</button>'; }).join('') + '</div>' +
+        '<button class="btn primary" data-a="pobpdf">PDF</button></div>';
       if (!POB || POB.cargando) return bar + '<section class="card"><h2>Población de tambos</h2><p class="hint">Calculando… ' + esc(POB && POB.prog || '') + '</p></section>';
-      var F = POB.filas.filter(function (f) { return !f.sin && !f.error; }), sin = POB.filas.filter(function (f) { return f.sin || f.error; });
-      if (vista === 'rank') return '<div class="pob">' + bar + pobRankHTML(F) + '</div>';
-      if (vista === 'gen') return '<div class="pob">' + bar + pobGenHTML(F) + '</div>';
-      if (vista === 'tambo') return '<div class="pob">' + bar + pobTamboHTML(F) + '</div>';
-      if (vista === 'muestra') return '<div class="pob">' + bar + pobMuestraHTML(F) + '</div>';
-      if (vista === 'msj') return '<div class="pob">' + bar + pobMensajesHTML(F) + '</div>';
+      var S = pobSets(), F = S.L;
+      if (vista === 'muestra') return '<div class="pob">' + bar + pobMuestraHTML(S.todos) + '</div>';
+      var chips = pobChips(S.todos);
+      if (vista === 'rank') return '<div class="pob">' + bar + chips + pobRankHTML(S) + '</div>';
+      if (vista === 'gen') return '<div class="pob">' + bar + chips + pobGenHTML(S) + '</div>';
+      if (vista === 'tambo') return '<div class="pob">' + bar + chips + pobTamboHTML(S) + '</div>';
+      if (vista === 'msj') return '<div class="pob">' + bar + chips + pobMensajesHTML(F) + '</div>';
       if (vista === 'panel') {
-        // filtro por tipo de servicio: todos, solo estacionales o solo los que sirven todo el año
-        // "marzo a setiembre": tambos donde el 95% o más de los partos de vacas de los últimos 12 meses cae de marzo a setiembre
-        var MS = Fp0(F), tp = state.pobTipo || 'todos', Fp = F.filter(function (f) { return tp === 'todos' || (tp === 'ms' ? MS.ok(f) : tp === 'est' ? f.sTodo === false : f.sTodo === true); });
-        var nMS = F.filter(MS.ok).length;
-        var chips = '<div class="filters noprint" style="margin:0 0 10px">' + [['todos', 'Todos los tambos'], ['est', 'Servicio estacional'], ['ta', 'Servicio todo el año'], ['ms', 'Vacas paren solo de marzo a setiembre (' + nMS + ')']].map(function (c) { return '<button class="fchip" data-a="pobtipo" data-pt="' + c[0] + '" aria-pressed="' + (tp === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div>';
+        var MS = Fp0(), tp = state.pobTipo || 'todos', nMS = S.todos.filter(MS.ok).length;
+        F = S.todos;
         var lista = tp === 'ms' ? '<section class="card"><h2>Vacas que paren solo de marzo a setiembre</h2><p class="cap" style="margin-top:0">Tambos donde el 95% o más de los partos de vacas (2ª lactancia o más) de los últimos 12 meses cayó de marzo a setiembre: ' + nMS + ' de ' + F.filter(function (f) { return MS.pct(f) != null; }).length + ' tambos con 20 partos de vacas o más.</p>' +
           (nMS ? '<div class="tblwrap"><table class="tbl tvtbl tvt3"><thead><tr><th style="text-align:left">Tambo</th><th>Partos de vacas</th><th>De marzo a setiembre</th></tr></thead><tbody>' + F.filter(MS.ok).sort(function (a, b) { return MS.pct(b) - MS.pct(a) || a.nombre.localeCompare(b.nombre, 'es'); }).map(function (f) { return '<tr><td>' + esc(f.nombre) + '</td><td>' + nf(MS.n(f)) + '</td><td>' + nf(MS.pct(f)) + '%</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="hint">Ningún tambo cumple esa condición.</p>') +
           '<p class="cap">Los que quedan cerca (90% a 95%): ' + (F.filter(function (f) { var q = MS.pct(f); return q != null && q >= 90 && q < 95; }).map(function (f) { return esc(f.nombre) + ' (' + nf(MS.pct(f)) + '%)'; }).join(', ') || 'ninguno') + '.</p></section>' : '';
-        return '<div class="pob">' + bar + chips + lista + pobPanelHTML(Fp) + '</div>';
+        return '<div class="pob">' + bar + chips + lista + pobPanelHTML(S) + '</div>';
       }
       var p = function (n, d) { return d ? Math.round(n / d * 100) + '%' : '–'; }, v = function (x, d) { return x == null || isNaN(x) ? '–' : nf(x, d || 0); };
       var hoy = today(), viejo = function (f) { return A.diffDays(hoy, f.ref) > 60; };
@@ -7014,12 +7183,15 @@
     /* copia de la base: todos los tambos de este equipo en un solo archivo (para pasar a la computadora o guardar) */
     function exportarBase() {
       closeSheet(); toast('Preparando la copia…');
-      Promise.all(TAMBOS.lista.map(function (t) { return leerDB(t.id); })).then(function (dbs) {
+      var leer = function () { return Promise.all(TAMBOS.lista.map(function (t) { return leerDB(t.id); })); };
+      ejCargar().then(leer, leer).then(function (dbs) {
         var obj = { tipo: 'libreta-base', v: 1, fecha: today(), tambos: TAMBOS.lista, dbs: {}, ps: {} };
         TAMBOS.lista.forEach(function (t, i) { if (dbs[i]) obj.dbs[t.id] = dbs[i]; });
         try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (/^libreta:[a-z0-9]+:t[a-z0-9]+$/i.test(k)) obj.ps[k] = localStorage.getItem(k); } } catch (e) {}
         // marcas de la población (tambos con toro en el rodeo)
         obj.toro = pobToro();
+        // informes de la población (el móvil y las fotos de cada ejercicio), para que no se pierdan al pasar de equipo
+        obj.ej = EJC;
         var blob = new Blob([JSON.stringify(obj)], { type: 'application/json' }), nombre = 'base-tambos-' + today();
         var fin = function (b, ext) {
           var file = null; try { file = new File([b], nombre + ext, { type: ext === '.gz' ? 'application/gzip' : 'application/json' }); } catch (e) {}
@@ -7046,6 +7218,9 @@
         var nuevos = 0, act = 0, igual = 0, tareas = [];
         // las marcas de "toro en el rodeo" se suman a las que ya hay en este equipo
         if (o.toro) Object.keys(o.toro).forEach(function (k) { pobToroSet(k, true); });
+        // informes de la población: las fotos que no están se suman; del móvil queda el más nuevo
+        var nEj = 0;
+        if (o.ej) tareas.push(ejCargar().then(function () { return Promise.all(Object.keys(o.ej).map(function (k) { var R = o.ej[k]; if (!/^pob(ej|foto):/.test(k) || !R || !R.filas) return null; var ya = EJC[k]; if (ya && (/^pobfoto:/.test(k) || ya.hecho >= R.hecho)) return null; EJC[k] = R; nEj++; return idbSet(k, R); })); }));
         o.tambos.forEach(function (t) {
           var db = o.dbs && o.dbs[t.id]; if (!db) return;
           var ex = null; TAMBOS.lista.forEach(function (x) { if (x.id === t.id) ex = x; }); if (!ex) ex = tamboPorNombre(t.nombre);
@@ -7058,7 +7233,7 @@
         return Promise.all(tareas).then(function () {
           saveTambos();
           var ir = tamboAct() && DB.animales.length ? Promise.resolve() : abrirTambo((tamboAct() || TAMBOS.lista[0]).id);
-          return ir.then(function () { closeSheet(); render(); toast('Copia cargada: ' + nuevos + ' tambos nuevos, ' + act + ' actualizados' + (igual ? ', ' + igual + ' ya estaban al día' : '') + '.'); if (state.pobl) pobCalc(); });
+          return ir.then(function () { closeSheet(); render(); toast('Copia cargada: ' + nuevos + ' tambos nuevos, ' + act + ' actualizados' + (igual ? ', ' + igual + ' ya estaban al día' : '') + (nEj ? ', ' + nEj + ' informes de la población' : '') + '.'); if (state.pobl) pobCalc(ejAuto); });
         });
       }).catch(function (e) { toast(e && e.message ? e.message : 'No pude leer el archivo.'); });
     }
@@ -8100,17 +8275,18 @@
       else if (a === 'informe') abrirInforme();
       else if (a === 'poblacion') abrirPoblacion();
       else if (a === 'pobvista') { state.pobVista = b.dataset.pv; render(); window.scrollTo(0, 0); }
-      else if (a === 'pobpdf') pdfPob();
-      else if (a === 'ejtipo') { state.ejTipo = b.dataset.et; state.ejY = null; render(); }
-      else if (a === 'ejy') { state.ejY = +b.dataset.ey; render(); }
-      else if (a === 'ejcalc' || a === 'ejabrir') {
-        var tpE = state.ejTipo || 'jj', opE = ejOpciones(tpE), PE = opE.filter(function (p) { return p.y === state.ejY; })[0] || opE[0];
-        if (!PE) return;
-        if (a === 'ejabrir') { var RE = ejLeer(PE); if (RE) { POBE = { R: RE, P: PE }; state.ejY = PE.y; render(); } }
-        else { state.ejY = PE.y; ejCalc(PE); }
-      }
+      else if (a === 'pobpdf') pdfPob(false);
+      else if (a === 'ejtipo') { if (POBE && POBE.cargando) return; state.ejTipo = b.dataset.et; state.ejY = null; ejAuto(); }
+      else if (a === 'ejy') { if (POBE && POBE.cargando) return; state.ejY = +b.dataset.ey; ejAuto(); }
+      else if (a === 'ejcalc') { var PE = ejSel(); if (PE && !(POBE && POBE.cargando)) ejCalc(PE); }
+      else if (a === 'ejfoto') ejFoto();
+      else if (a === 'ejmovil') { if (!(POBE && POBE.cargando)) ejAuto(); }
+      else if (a === 'ejverfoto') { var RF = EJC[b.dataset.fk]; if (RF && !(POBE && POBE.cargando)) { POBE = { R: RF, P: ejPeriodo(RF.tipo, RF.y), foto: b.dataset.fk }; render(); } }
+      else if (a === 'ejpdf') pdfPob(true);
+      else if (a === 'pobexcel') pobExcel();
+      else if (a === 'pobvertb') { var fz = (POB && POB.filas || []).filter(function (x) { return String(x.id) === b.dataset.id && !x.sin && !x.error; })[0]; if (fz) state.pobTb = pobKey(fz); state.pobVista = 'tambo'; render(); window.scrollTo(0, 0); }
       else if (a === 'pobcerrar') { state.pobl = false; if (state.pobIni) { state.pobIni = false; state.inicio = true; } render(); window.scrollTo(0, 0); }
-      else if (a === 'pobcalc') pobCalc();
+      else if (a === 'pobcalc') pobCalc(ejAuto);
       else if (a === 'pobtipo') { state.pobTipo = b.dataset.pt; render(); }
       else if (a === 'pobir') { state.pobVista = 'rank'; state.pobGr = b.dataset.g || ''; render(); window.scrollTo(0, 0); }
       else if (a === 'base') exportarBase();
