@@ -337,7 +337,7 @@
           L.ta.some(function (t) { return t[0] > f && diffDays(t[0], f) >= 25 && !esPren(t[1]); });
         if (falla) sRes++;
       });
-      R.push({ ent: ent, sOk: sOk, sRes: sRes, sTot: L.sv.filter(function (e) { return e[0] >= ini && e[0] <= fin; }).length, rp: x.rp, p: L.p, conc: conc, est: conc ? L.est : false, s1: s1, ult: ult, pend: pend, salida: x.salida || null, excl: excl, conf: !!T1, perd: T1 ? L.perdida(T1) : false });
+      R.push({ ent: ent, sz: svz.some(function (e) { return e[0] >= ini; }), sOk: sOk, sRes: sRes, sTot: L.sv.filter(function (e) { return e[0] >= ini && e[0] <= fin; }).length, rp: x.rp, p: L.p, conc: conc, est: conc ? L.est : false, s1: s1, ult: ult, pend: pend, salida: x.salida || null, excl: excl, conf: !!T1, perd: T1 ? L.perdida(T1) : false });
     });
     return R;
   }
@@ -2613,18 +2613,21 @@
       return { den: den, v: den ? num / den * 100 : null, mx: den ? mx / den * 100 : null, num: num };
     }
     var PZC = { k: null, r: null };
-    function prenDatos() {
-      var ini = inicio21(), pev = pevActual(), ref = DB.fecha || today(), fin = finZaf(ini);
-      var k = (DB.guardada || 0) + '|' + (DB.sel ? DB.sel.join(',') : '') + '|' + DB.animales.length + '|' + ini + '|' + pev + '|' + fin + '|' + ref;
-      if (PZC.k === k) return PZC.r;
-      // con una o algunas unidades elegidas: todos los animales del respaldo, cada uno contado en la unidad donde estaba en cada fecha (pases)
+    function zafAn() {
       var porU = !!(DB.sel && DB.sel.length && DB.todos);
       var conU = function (o, a, h) {
         if (porU && h) { var xx = { a: a, h: h }; o.uEn = function (D) { return enSel(unidadEn(xx, D)); }; o.cambios = (h.mv || []).map(function (m) { return m[0]; }); }
         return o;
       };
-      var an = (porU ? DB.todos : DB.animales).map(function (a) { var h = DB.hist[a.rp]; return conU({ rp: a.rp, h: h, salida: null, desc: a.dFecha || (a.rech ? '0000' : null) }, a, h); })
+      return (porU ? DB.todos : DB.animales).map(function (a) { var h = DB.hist[a.rp]; return conU({ rp: a.rp, h: h, salida: null, desc: a.dFecha || (a.rech ? '0000' : null) }, a, h); })
         .concat(((porU ? DB.bajasT : DB.bajas) || []).map(function (b) { var h = DB.hist[b.key]; return conU({ rp: b.rp, h: h, salida: b.bFecha, desc: b.dFecha || null }, b, h); }));
+    }
+    function prenDatos() {
+      var ini = inicio21(), pev = pevActual(), ref = DB.fecha || today(), fin = finZaf(ini);
+      var k = (DB.guardada || 0) + '|' + (DB.sel ? DB.sel.join(',') : '') + '|' + DB.animales.length + '|' + ini + '|' + pev + '|' + fin + '|' + ref;
+      if (PZC.k === k) return PZC.r;
+      // con una o algunas unidades elegidas: todos los animales del respaldo, cada uno contado en la unidad donde estaba en cada fecha (pases)
+      var an = zafAn();
       var desde = DB.desdeHist || '0000', Zs = [];
       // zafra actual y hasta dos anteriores (con historial completo; si no, la foto guardada al cerrarla)
       var guard = {}; try { guard = JSON.parse(getP('zafras') || '{}') || {}; } catch (e) { guard = {}; }
@@ -5778,11 +5781,12 @@
           if (c.conc && finS && c.conc >= ini && c.conc <= finS) nPrenS++;
           c.sv.forEach(function (e) { if (e[0] >= ini && e[0] <= fin) nServ++; });
           if (c.conc && c.conc >= ini && c.conc <= fin) { nPren++; ipp.push(A.diffDays(c.conc, p[0])); }
-          // % preñez general: vacas paridas antes del inicio, vacías al inicio, que cumplieron la espera voluntaria en la temporada
-          var np = h.pa[i + 1];
-          if (p[0] < ini && (!np || np[0] > ini) && !(c.conc && c.conc < ini) && A.diffDays(fin, p[0]) >= pevActual() && !(x.a.bTipo && x.a.bFecha && x.a.bFecha < ini)) { apt++; if (c.conc && c.conc >= ini && c.conc <= fin) pre++; if (c.sv.some(function (e) { return e[0] >= ini && e[0] <= fin; })) srv++; }
         });
       });
+      // % de vacas servidas y % preñez general (30/11/2026): sobre las vacas que hay que servir, las mismas de la zafra.
+      // Entran las del rodeo al inicio que no estaban preñadas y las que paren durante la temporada, si cumplen la espera
+      // voluntaria antes del último servicio. No entran los descartes ni las que se van antes de cumplir la espera.
+      if (fin) A.zafraPren(zafAn(), esPren, esVacia, ini, fin, pevActual(), ref).forEach(function (z) { if (z.excl) return; apt++; if (z.conc) pre++; if (z.sz) srv++; });
       var an = DB.animales.map(function (a) { return { h: DB.hist[a.rp], salida: null, desc: a.dFecha || (a.rech ? '0000' : null) }; })
         .concat((DB.bajas || []).map(function (b) { return { h: DB.hist[b.key], salida: b.bFecha, desc: b.dFecha || null }; }));
       var CY = fin ? A.ciclos21(an, esPren, ini, pevActual(), ref) : [], Tc = { aptas: 0, serv: 0, pren: 0, sOk: 0, sMal: 0 };
@@ -6292,8 +6296,8 @@
       { k: 'oto', g: 'Reproducción', t: 'Partos de otoño confirmados, contra el otoño pasado', u: '%', alto: true, d: 0, sub: function (f) { return f.oto ? f.oto.conf + ' preñeces confirmadas · ' + f.oto.pas + ' partos el otoño pasado' : ''; }, val: function (f) { return f.oto ? f.oto.conf / f.oto.pas * 100 : null; }, nota: 'Preñadas por tacto (vacas y vaquillonas) con parto probable de febrero a mayo del año que viene, en % de los partos de febrero a mayo de este año. Solo lo confirmado: sube a medida que se tacta.' },
       { k: 'p150', g: 'Reproducción', t: 'Preñadas a 150 días en leche, últimos 12 meses', u: '%', alto: true, d: 0, val: function (f) { return f.p150; }, nota: 'Vacas que cumplieron 150 días en leche en los últimos 12 meses y se preñaron antes. No depende de la época de servicio.' },
       { k: 'p200', g: 'Reproducción', t: 'Preñadas a 200 días en leche, últimos 12 meses', u: '%', alto: true, d: 0, val: function (f) { return f.p200; }, nota: 'Vacas que cumplieron 200 días en leche en los últimos 12 meses y se preñaron antes. La misma cuenta que a los 150 días, con más margen: muestra cuántas quedan vacías tarde en la lactancia.' },
-      { k: 'ps', g: 'Reproducción', t: '% de vacas servidas', u: '%', alto: true, d: 0, val: function (f) { return f.ps; }, nota: 'Vacas vacías al inicio de la temporada que cumplieron la espera voluntaria (las mismas del % preñez general) y recibieron al menos un servicio en la temporada. No depende de los ciclos de 21 días.' },
-      { k: 'pg', g: 'Reproducción', t: '% preñez general', u: '%', alto: true, d: 0, val: function (f) { return f.pg; }, nota: 'Vacas preñadas en la temporada / vacas aptas al inicio (como el informe anual).' },
+      { k: 'ps', g: 'Reproducción', t: '% de vacas servidas', u: '%', alto: true, d: 0, val: function (f) { return f.ps; }, nota: 'Vacas servidas al menos una vez en la temporada / vacas que había que servir: las del rodeo al inicio que no estaban preñadas y las que parieron durante la temporada, que cumplieron la espera voluntaria antes del último servicio. No entran los descartes ni las que se fueron antes de cumplir la espera. No depende de los ciclos de 21 días.' },
+      { k: 'pg', g: 'Reproducción', t: '% preñez general', u: '%', alto: true, d: 0, val: function (f) { return f.pg; }, nota: 'Vacas preñadas en la temporada / las mismas vacas que había que servir del % de vacas servidas (como el informe anual).' },
       { k: 'ips', sinToro: true, g: 'Reproducción', t: 'Intervalo parto – 1er servicio', u: 'días', alto: false, d: 0, val: function (f) { return f.ips; }, nota: 'Días promedio, temporada actual.' },
       { k: 'ipp', g: 'Reproducción', t: 'Intervalo parto – preñez', u: 'días', alto: false, d: 0, val: function (f) { return f.ipp; }, nota: 'Días promedio, temporada actual.' },
       { k: 'spp', sinToro: true, g: 'Reproducción', t: 'Servicios por preñez', u: '', alto: false, d: 1, val: function (f) { return f.spp; }, nota: 'Servicios de la temporada / preñeces de la temporada. Sube si falta tactar.' },
