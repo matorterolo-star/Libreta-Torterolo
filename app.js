@@ -814,6 +814,32 @@
       var B = DB.bajas || []; for (i = 0; i < B.length; i++) if (B[i].key === rp) return B[i];
       return null;
     }
+    // madre de una vaca: los programas la anotan por caravana, y la caravana se recicla (una 121 vendida hace años y la 121 de hoy).
+    // Entre las que tienen ese número, la madre es la que tuvo un parto a ±7 días del nacimiento de la hija; si no, la que ya había
+    // nacido 300 días antes y no había salido del tambo; entre varias, la activa. Devuelve la clave de su ficha (rp o clave de baja).
+    function madreDe(h) {
+      if (!h || h.ma == null || h.ma === '') return null;
+      var rp = String(h.ma), fn = h.fn || null, C = [];
+      DB.animales.forEach(function (x) { if (String(x.rp) === rp) C.push({ k: x.rp, h: hist(x.rp), sale: null, act: 1 }); });
+      (DB.bajas || []).forEach(function (b) { if (String(b.rp) === rp) C.push({ k: b.key, h: hist(b.key), sale: b.bFecha || null, act: 0 }); });
+      if (!C.length) return null;
+      if (!fn) return C[0].k;
+      var pts = function (c) {
+        var hm = c.h, n = 0;
+        if (hm && (hm.pa || []).some(function (p) { return Math.abs(A.diffDays(p[0], fn)) <= 7; })) n += 4;
+        if (hm && hm.fn) { if (A.diffDays(fn, hm.fn) < 300) return -1; n += 2; }
+        if (c.sale) { if (A.diffDays(c.sale, fn) < -7) return -1; n += 1; }
+        return n + c.act;
+      };
+      var best = null, bp = -1;
+      C.forEach(function (c) { var v = pts(c); if (v > bp) { bp = v; best = c; } });
+      return best && bp >= 0 ? best.k : null;
+    }
+    function madreHTML(h) {
+      if (!h || h.ma == null || h.ma === '') return null;
+      var k = madreDe(h);
+      return k != null && byRp(k) ? '<button class="lnk" data-rp="' + esc(k) + '">' + esc(h.ma) + '</button>' : esc(h.ma);
+    }
     var BAJA = { muerte: 'Muerta', venta: 'Vendida', baja: 'Dada de baja' };
     function bajaTxt(a) { return BAJA[a.bTipo] + (a.bFecha ? ' el ' + A.fmt(a.bFecha) : ''); }
     function toast(msg) {
@@ -3432,7 +3458,7 @@
       var h = DB.hist[a.rp]; if (!h) return null;
       if (h.pd) return String(h.pd).trim() || null;
       // sin padre en el animal (FOSAPP): el toro anotado en el parto de la madre en que nació
-      var hm = h.ma ? DB.hist[h.ma] : null, t = null;
+      var mk = h.ma ? madreDe(h) : null, hm = mk != null ? DB.hist[mk] : null, t = null;
       if (hm && h.fn) (hm.pa || []).forEach(function (p) { if (!t && p[3] && Math.abs(A.diffDays(p[0], h.fn)) <= 7) t = String(p[3]).trim(); });
       return t || null;
     }
@@ -3454,7 +3480,7 @@
         : '<div class="itor"><div class="ith"><span>Toro · hijas</span><span class="itc">Reprod.</span><span class="itc">Leche</span><span class="itc ix">Índice</span></div>' +
           V5.map(function (x) { var k = Math.round(x.ix); return '<button class="itr" data-a="ixtoro" data-tor="' + esc(x.t) + '"><span class="itn"><b>' + esc(x.t) + '</b> <small>· ' + x.n + '</small></span>' + sg(x.re) + sg(x.le) + '<span class="itc ix ' + (k >= 101 ? 'up' : k <= 99 ? 'dn' : '') + '">' + k + '</span></button>'; }).join('') + '</div>';
       // madres e hijas: hijas de madres del 10% mejor contra el resto, y la correlación entre los dos índices
-      var P = []; r.vacas.forEach(function (V) { var h = DB.hist[V.a.rp], M = h && h.ma ? r.por[h.ma] : null; if (M) P.push([M, V]); });
+      var P = []; r.vacas.forEach(function (V) { var h = DB.hist[V.a.rp], mk = h && h.ma ? madreDe(h) : null, M = mk != null ? r.por[mk] : null; if (M) P.push([M, V]); });
       var nota = '';
       if (P.length >= 15) {
         var tp = P.filter(function (q) { return q[0].tier === 'top'; }), ot = P.filter(function (q) { return q[0].tier !== 'top'; });
@@ -4068,7 +4094,7 @@
     }
     function fichaBajaHTML(a) {
       var h = hist(a.key);
-      var madre = h && h.ma ? (byRp(h.ma) ? '<button class="lnk" data-rp="' + esc(h.ma) + '">' + esc(h.ma) + '</button>' : esc(h.ma)) : null;
+      var madre = madreHTML(h);
       var lp = h && h.pa.length ? h.pa[h.pa.length - 1] : null;
       var ls = h && h.ev.length ? h.ev[h.ev.length - 1] : null, lt = h && h.ta.length ? h.ta[h.ta.length - 1] : null;
       var codes = DB.codes || {};
@@ -4115,7 +4141,7 @@
         ['Último parto', a.pFecha ? A.fmt(a.pFecha) : null],
         ['Días de parida', a.pFecha ? nf(A.diffDays(t, a.pFecha)) : (dLac != null ? nf(dLac) : null)]
       ]);
-      var madre = h && h.ma ? (byRp(h.ma) ? '<button class="lnk" data-rp="' + esc(h.ma) + '">' + esc(h.ma) + '</button>' : esc(h.ma)) : null;
+      var madre = madreHTML(h);
       return '<button class="backbtn" data-a="back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver</button>' +
         // debajo de la caravana, una sola palabra: ordeñe, seca, vaquillona o ternera
         '<header class="fh"><div class="fhtag">' + tagSVG(a.rp, 118) + '<div class="fhlote" style="text-align:center;margin-top:6px;max-width:118px;font-size:15px;font-weight:700;line-height:1.2">' + (enPreparto(a) ? 'Preparto' : ({ vaca: 'Ordeñe', seca: 'Seca', vaquillona: 'Vaquillona', ternera: 'Ternera' }[a.cat] || '')) + '</div>' + (a.pN > 0 && a.cat !== 'vaquillona' && a.cat !== 'ternera' ? '<div class="fhlac" style="text-align:center;max-width:118px;margin-top:1px;font-size:14px;font-weight:500;color:var(--muted)">' + a.pN + 'ª lactancia</div>' : '') + '</div><div class="fhinfo"><div class="nm">' + esc(a.nombre || 'Sin nombre') + '</div>' +
