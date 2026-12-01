@@ -2086,7 +2086,7 @@
       SCONT = { db: DB, sel: String(DB.sel), f: DB.fecha, v: v };
       return v;
     }
-    function esCont() { return !POBCALC && !POBCORTE && servTodoAnio() === true; }
+    function esCont() { if (POBCORTE && POBCORTE.cont) return true; return !POBCALC && !POBCORTE && servTodoAnio() === true; }
     function iniZafra() {
       if (state.ini21def !== undefined && state.ini21def.db === DB && state.ini21def.pob === POBCALC) return state.ini21def.f;
       // parición continua (1/12/2026): la zafra va del 1 de enero al 31 de diciembre; en las primeras 3 semanas del año
@@ -6163,6 +6163,8 @@
         // concepción de más de 65%: casi seguro toro sin anotar; sale de los indicadores de servicios como los marcados con toro
         var Tq = r.sTodo ? r.T12 : r.T; if (Tq && Tq.sOk + Tq.sMal >= 20 && Tq.sOk / (Tq.sOk + Tq.sMal) > 0.65) { r.toroAuto = true; r.toroConc = Tq.sOk / (Tq.sOk + Tq.sMal) * 100; }
         r.vacas = DB.animales.filter(function (a) { return !a.cat || a.cat === 'vaca' || a.cat === 'seca'; }).length;
+        // informe anual, corte de la zafra: en los de parición continua la zafra es de enero a diciembre del año (no de mayo a febrero)
+        if (POBCORTE && POBCORTE.rep && r.sTodo) { POBCORTE.cont = true; state.ini21 = POBCORTE.yA + '-01-01'; }
         var D = infDatos('12'); r.ips = D.ips; r.ipp = D.ipp; r.spp = D.spp; r.pg = D.pg; r.ps = D.apt >= 30 ? D.ps : null; r.vo = D.avo; r.vs = D.avs; r.vm = D.avm;
         r.mk = D.M.map(function (m) { return m.key; }); r.pv = D.pv; r.pq = D.pq; r.best = D.best;
         // leche: último control y promedio de los últimos 12 meses (litros por vaca en ordeñe)
@@ -6175,7 +6177,7 @@
         }
         pobExtra(r);
       } catch (e) { r.error = String(e && e.message || e); }
-      finally { POBCALC = false; o.sel = selAntes; o.fecha = fechaAntes; A.setTactoHasta(null); DB = g.DB; TAMBOS.activo = g.act; state.ini21 = g.ini21; state.pev = g.pev; }
+      finally { POBCALC = false; if (POBCORTE) POBCORTE.cont = false; o.sel = selAntes; o.fecha = fechaAntes; A.setTactoHasta(null); DB = g.DB; TAMBOS.activo = g.act; state.ini21 = g.ini21; state.pev = g.pev; }
       if (POBCORTE) { r.ref = POBCORTE.ref; r.resp = fechaAntes; delete r.zw; delete r.zDif; delete r.oto; delete r.proy; delete r.est0; }
       return r;
     }
@@ -7186,7 +7188,7 @@
        Todo se guarda en el almacenamiento grande del equipo (IndexedDB), no en el chico (localStorage). */
     var POBE = null;
     // versión de las cuentas del informe: subirla cuando cambia un cálculo, así los informes móviles guardados se rearman solos
-    var EJ_VER = 3; // 3 (1/12/2026): el año va con su propia zafra (antes, con la zafra anterior)
+    var EJ_VER = 4; // 4: en parición continua, servidas, preñez general e intervalos de enero a diciembre
     var EJ_MARGEN = 90, EJ_MES0 = null, EJ_SIN21 = false, EJ_FUERA21 = ['serv', 'serv3', 'pren', 'prenA', 'prenP'];
     var EJC = {}; // informes guardados: 'pobej:jj:2025' (el móvil, el último armado) y 'pobfoto:jj:2025:<hora>' (las fotos)
     // informe anual (1/12/2026, corregido): cuenta solo lo que pasó en el año calendario Y. La dinámica (partos, bajas, leche, rodeo)
