@@ -6851,7 +6851,8 @@
     function pobTiles(s, F) { var h = s.p.map(function (k) { return pobTile(k, s, F); }).join(''); return h ? '<div class="ppg">' + h + '</div>' : ''; }
     function pobBlk(n, t, sub) { return '<h2 class="ppblk"><span>' + n + '</span><div>' + esc(t) + '<small>' + sub + '</small></div></h2>'; }
     // ===== Panel de la población: 1) el último ejercicio cerrado, 2) la temporada en curso, 3) lo que viene =====
-    function pobPanelHTML(S) {
+    // parte: 'anual' (lo que pasó: el informe anual) o 'mon' (monitoreo: la temporada en curso y lo que viene)
+    function pobPanelHTML(S, parte) {
       pobCss(); tvCss();
       var FL = S.L, ids = {}, vac = 0, nTodo = 0, nEst = 0; FL.forEach(function (f) { ids[f.id] = 1; vac += f.vacas || 0; if (f.sTodo === true) nTodo++; else if (f.sTodo === false) nEst++; });
       var SECS = pobSecciones(pobTipoEj()), sec = function (t) { return SECS.filter(function (s) { return s.t === t; })[0]; };
@@ -6904,7 +6905,8 @@
       // 3) lo que viene
       var sC = sec('Lo que viene');
       var hC = '<div class="pobC">' + pobBlk(3, 'Lo que viene', 'Partos confirmados por tacto, a la fecha de cada respaldo') + pobTiles(sC, FL) + pobCurvaPartos(FL) + '</div>';
-      return '<section class="card rkhead"><h2>Panel de la población</h2><p class="cap">Tres bloques en orden: el último ejercicio cerrado, la temporada en curso y lo que viene. Cada cuadro: el promedio de los tambos (cada uno pesa igual); la franja va del 25% al 75% de los tambos, con una raya en la mediana. Tocá un cuadro para ver su ranking.</p></section>' + sum + hA + hB + hC + '<p class="ifirma">Dr. Mauro Torterolo</p>';
+      return (parte === 'mon' ? '<section class="card rkhead"><h2>Monitoreo de la población</h2><p class="cap">Lo que está pasando: la zafra en curso (tasas de servicio, concepción y preñez cada 21 días, preñez acumulada contra la zafra anterior) y lo que viene (partos confirmados por tacto), a la fecha de cada respaldo. Cada cuadro: el promedio de los tambos (cada uno pesa igual); la franja va del 25% al 75% de los tambos, con una raya en la mediana. Tocá un cuadro para ver su ranking.</p></section>'
+        : '<section class="card rkhead"><h2>Informe anual de la población</h2><p class="cap">Lo que pasó: el año cerrado y la zafra que parió en ese año. Cada cuadro: el promedio de los tambos (cada uno pesa igual); la franja va del 25% al 75% de los tambos, con una raya en la mediana. Tocá un cuadro para ver su ranking.</p></section>') + sum + (parte === 'mon' ? hB.replace(pobBlk(2, 'La temporada en curso', 'Hoy, a la fecha de cada respaldo'), pobBlk(1, 'La zafra en curso', 'Hoy, a la fecha de cada respaldo')).replace(pobBlk(3, 'Lo que viene', 'Partos confirmados por tacto, a la fecha de cada respaldo'), '') + hC.replace(pobBlk(3, 'Lo que viene', 'Partos confirmados por tacto, a la fecha de cada respaldo'), pobBlk(2, 'Lo que viene', 'Partos confirmados por tacto, a la fecha de cada respaldo')) : hA) + '<p class="ifirma">Dr. Mauro Torterolo</p>';
     }
     /* ===== Informe de ejercicio (modo veterinario): la población cortada en un ejercicio cerrado =====
        Julio–junio o año calendario: dos informes por año. Entra cada tambo cuyo respaldo es de 90 días o más después del cierre
@@ -7114,7 +7116,7 @@
     }
     function pdfPob(soloA) {
       var t = document.title, v = state.pobVista;
-      document.title = (soloA && POBE && POBE.R ? 'Informe ' + POBE.R.lbl.replace('/', '-') + ' ' : v === 'gen' ? 'Indicadores de la poblacion ' : v === 'tambo' ? 'Tambo en la poblacion ' : v === 'muestra' ? 'Muestra de la poblacion ' : v === 'msj' ? 'Mensajes de la poblacion ' : v === 'rank' ? 'Ranking de la poblacion ' : 'Panel de la poblacion ') + today();
+      document.title = (soloA && POBE && POBE.R ? 'Informe ' + POBE.R.lbl.replace('/', '-') + ' ' : v === 'gen' ? 'Indicadores de la poblacion ' : v === 'tambo' ? 'Tambo en la poblacion ' : v === 'muestra' ? 'Muestra de la poblacion ' : v === 'msj' ? 'Mensajes de la poblacion ' : v === 'rank' ? 'Ranking de la poblacion ' : v === 'mon' ? 'Monitoreo de la poblacion ' : 'Informe anual de la poblacion ') + today();
       document.body.classList.toggle('soloA', !!soloA);
       setTimeout(function () { window.print(); setTimeout(function () { document.title = t; document.body.classList.remove('soloA'); }, 500); }, 50);
     }
@@ -7123,7 +7125,7 @@
       // Ranking (con la tabla de indicadores como anexo), Tambo y Mensajes. Tablas pasó a Excel (en Muestra) y el informe de
       // ejercicio es el bloque 1 del Panel.
       var vista = state.pobVista || 'panel'; if (vista === 'ejer' || vista === 'tabla') vista = state.pobVista = 'panel';
-      var bar = '<div class="infbar"><button class="btn" data-a="pobcerrar">Volver</button><div class="filters">' + [['muestra', 'Muestra'], ['panel', 'Panel'], ['rank', 'Ranking'], ['tambo', 'Tambo'], ['msj', 'Mensajes']].map(function (c) { return '<button class="fchip" data-a="pobvista" data-pv="' + c[0] + '" aria-pressed="' + (vista === c[0] || (c[0] === 'rank' && vista === 'gen')) + '">' + c[1] + '</button>'; }).join('') + '</div>' +
+      var bar = '<div class="infbar"><button class="btn" data-a="pobcerrar">Volver</button><div class="filters">' + [['muestra', 'Muestra'], ['panel', 'Informe anual'], ['mon', 'Monitoreo'], ['rank', 'Ranking'], ['tambo', 'Tambo'], ['msj', 'Mensajes']].map(function (c) { return '<button class="fchip" data-a="pobvista" data-pv="' + c[0] + '" aria-pressed="' + (vista === c[0] || (c[0] === 'rank' && vista === 'gen')) + '">' + c[1] + '</button>'; }).join('') + '</div>' +
         '<button class="btn primary" data-a="pobpdf">PDF</button></div>';
       if (!POB || POB.cargando) return bar + '<section class="card"><h2>Población de tambos</h2><p class="hint">Calculando… ' + esc(POB && POB.prog || '') + '</p></section>';
       var S = pobSets(), F = S.L;
@@ -7133,13 +7135,13 @@
       if (vista === 'gen') return '<div class="pob">' + bar + chips + pobGenHTML(S) + '</div>';
       if (vista === 'tambo') return '<div class="pob">' + bar + chips + pobTamboHTML(S) + '</div>';
       if (vista === 'msj') return '<div class="pob">' + bar + chips + pobMensajesHTML(F) + '</div>';
-      if (vista === 'panel') {
+      if (vista === 'panel' || vista === 'mon') {
         var MS = Fp0(), tp = state.pobTipo || 'todos', nMS = S.todos.filter(MS.ok).length;
         F = S.todos;
         var lista = tp === 'ms' ? '<section class="card"><h2>Vacas que paren solo de marzo a setiembre</h2><p class="cap" style="margin-top:0">Tambos donde el 95% o más de los partos de vacas (2ª lactancia o más) de los últimos 12 meses cayó de marzo a setiembre: ' + nMS + ' de ' + F.filter(function (f) { return MS.pct(f) != null; }).length + ' tambos con 20 partos de vacas o más.</p>' +
           (nMS ? '<div class="tblwrap"><table class="tbl tvtbl tvt3"><thead><tr><th style="text-align:left">Tambo</th><th>Partos de vacas</th><th>De marzo a setiembre</th></tr></thead><tbody>' + F.filter(MS.ok).sort(function (a, b) { return MS.pct(b) - MS.pct(a) || a.nombre.localeCompare(b.nombre, 'es'); }).map(function (f) { return '<tr><td>' + esc(f.nombre) + '</td><td>' + nf(MS.n(f)) + '</td><td>' + nf(MS.pct(f)) + '%</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="hint">Ningún tambo cumple esa condición.</p>') +
           '<p class="cap">Los que quedan cerca (90% a 95%): ' + (F.filter(function (f) { var q = MS.pct(f); return q != null && q >= 90 && q < 95; }).map(function (f) { return esc(f.nombre) + ' (' + nf(MS.pct(f)) + '%)'; }).join(', ') || 'ninguno') + '.</p></section>' : '';
-        return '<div class="pob">' + bar + chips + lista + pobPanelHTML(S) + '</div>';
+        return '<div class="pob">' + bar + chips + lista + pobPanelHTML(S, vista === 'mon' ? 'mon' : 'anual') + '</div>';
       }
       var p = function (n, d) { return d ? Math.round(n / d * 100) + '%' : '–'; }, v = function (x, d) { return x == null || isNaN(x) ? '–' : nf(x, d || 0); };
       var hoy = today(), viejo = function (f) { return A.diffDays(hoy, f.ref) > 60; };
