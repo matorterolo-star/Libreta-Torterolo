@@ -6595,6 +6595,11 @@
     ];
     function pobInd(k) { for (var i = 0; i < POB_IND.length; i++) if (POB_IND[i].k === k) return POB_IND[i]; return null; }
     // secciones con sus indicadores para un tipo de informe ('jj' julio–junio o 'cal' año calendario), más las del anexo
+    // control de calidad (1/12/2026): fuera del anexo los indicadores que repiten a otro con otra cuenta o que ya no se usan:
+    // tasas mezclando estacionales y continuos (están separadas), "Cierre de zafra" (repite % preñez general, preñadas a 150 días,
+    // concepción, parto–preñez y pérdidas), preñez que llegó a parto (eliminada), partos de multíparas/primíparas por ejercicio
+    // julio–junio (repiten partos de vacas y vaquillonas) y abortos (está dentro de preñeces perdidas)
+    var POB_FUERA = { serv: 1, conc: 1, pren: 1, prenA: 1, prenP: 1, ejM: 1, ejMA: 1, ejMD: 1, ejP: 1, zPren: 1, z150: 1, zConc: 1, zIpc: 1, zPerd: 1, zExc: 1, zDif: 1, abo: 1 };
     function pobSecciones(tipo) {
       var en = {};
       var L = POB_SECS.map(function (s) {
@@ -6603,7 +6608,7 @@
         return { t: s.t, bl: s.bl, c: s.c, d: s.d, k: k.filter(pobInd), p: p.filter(pobInd) };
       });
       POB_IND.forEach(function (i) {
-        if (en[i.k]) return;
+        if (en[i.k] || POB_FUERA[i.k]) return;
         var g = 'Anexo · ' + i.g, s = null; L.forEach(function (q) { if (q.t === g) s = q; });
         if (!s) { s = { t: g, bl: 'X', c: ['#888780', '#5F5E5A', '#B4B2A9'], d: '', k: [], p: [] }; L.push(s); }
         s.k.push(i.k);
@@ -6630,9 +6635,9 @@
       var R = POBE && POBE.R && !POBE.cargando ? POBE.R : null;
       return { L: FT.filter(fil), A: R ? R.filas.filter(function (f) { return !f.sin && !f.error && fil(f); }) : null, R: R, todos: FT };
     }
-    function pobFde(s, S) { return s.bl === 'A' && S.A ? S.A : S.L; }
+    function pobFde(s, S) { return (s.bl === 'A' || s.bl === 'X') && S.A ? S.A : S.L; }
     // en el ejercicio cerrado el período lo dice el título del bloque: "Partos de vacas, últimos 12 meses" queda "Partos de vacas"
-    function pobNomS(ind, s) { var t = pobNomZ(ind); return s && s.bl === 'A' ? t.replace(/, (últimos 12 meses|último ejercicio)$/, '') : t; }
+    function pobNomS(ind, s) { var t = pobNomZ(ind); return s && (s.bl === 'A' || (s.bl === 'X' && POBE && POBE.R)) ? t.replace(/, (últimos 12 meses|último ejercicio)$/, '') : t; }
     function pobTitS(ind, s) { return pobNomS(ind, s) + (ind.u ? ' (' + ind.u + ')' : ''); }
     // cuarto de un valor (25% mejor 'ok', 25% peor 'mal', en el medio ''), comparado como se ve (redondeado), para que
     // el número que se lee y su color nunca se contradigan; es el mismo corte en el Ranking y en Tambo
@@ -6643,7 +6648,7 @@
     }
     // período de una sección, dicho una vez en su título
     function pobPerSec(s, S) {
-      if (s.bl === 'A') return S.R ? S.R.lbl + ' (' + A.fmt(ejPeriodo(S.R.tipo, S.R.y).d0) + (S.R.encurso ? ' a la fecha de cada respaldo' : ' al ' + A.fmt(S.R.cierre)) + ')' : 'Ejercicio sin armar: a la fecha de cada respaldo';
+      if (s.bl === 'A' || (s.bl === 'X' && S.R)) return S.R ? S.R.lbl + (S.R.tipo === 'an' ? ': enero a diciembre y la zafra ' + String(S.R.y).slice(2) : ' (' + A.fmt(ejPeriodo(S.R.tipo, S.R.y).d0) + ' al ' + A.fmt(S.R.cierre) + ')') : 'Informe anual sin armar: a la fecha de cada respaldo';
       if (s.bl === 'B') return 'Hoy, a la fecha de cada respaldo';
       if (s.bl === 'C') return 'Confirmado por tacto, a la fecha de cada respaldo';
       return 'Cada indicador con su período';
@@ -6717,7 +6722,7 @@
       var ctrl = '<section class="card noprint"><h2>Ranking por indicador</h2>' + pobRkChips('rank') + '<label class="secfecha">Mostrar <select id="pobSel"><option value="anon"' + (modo === 'anon' ? ' selected' : '') + '>Sin nombres (anónimo)</option><option value="nombres"' + (modo === 'nombres' ? ' selected' : '') + '>Con todos los nombres</option>' +
         Object.keys(tambos).sort(function (a, b) { return tambos[a].localeCompare(tambos[b], 'es'); }).map(function (id) { return '<option value="' + esc(id) + '"' + (sel === id ? ' selected' : '') + '>Solo ' + esc(tambos[id]) + '</option>'; }).join('') + '</select></label>' +
         '<label class="secfecha">Sección <select id="pobGr"><option value="">Todas</option>' + SECS.map(function (s) { return '<option' + (gr === s.t ? ' selected' : '') + '>' + esc(s.t) + '</option>'; }).join('') + '</select></label>' +
-        '<p class="cap">Con "Solo …" se ve únicamente el nombre de ese tambo (y sus unidades); el resto queda como barras sin nombre. El 1° es el mejor en cada indicador. Las rayas marcan el 25% mejor, el promedio y el 25% peor.' + (sel ? '</p><p><button class="btn" data-a="pobvertb" data-id="' + esc(sel) + '">Ver ' + esc(tambos[sel]) + ' contra la población</button>' : '') + '</p>' + pobToroHTML(S.todos) + '</section>';
+        '<p class="cap">Con "Solo …" se ve únicamente el nombre de ese tambo (y sus unidades); el resto queda como barras sin nombre. El 1° es el mejor en cada indicador. Las rayas marcan el 25% superior, el promedio y el 25% inferior.' + (sel ? '</p><p><button class="btn" data-a="pobvertb" data-id="' + esc(sel) + '">Ver ' + esc(tambos[sel]) + ' contra la población</button>' : '') + '</p>' + pobToroHTML(S.todos) + '</section>';
       var nom = function (f) { return modo === 'nombres' || (sel && String(f.id) === String(sel)) ? esc(f.nombre) : ''; };
       var card = function (ind, F, s) {
         var St = pobStats(F, ind); if (!St.n) return '';
@@ -6727,7 +6732,7 @@
         var mej = ind.alto ? St.p75 : St.p25, peo = ind.alto ? St.p25 : St.p75;
         var cls = function (x) { return pobCuarto(x, ind, St); };
         var sep = function (c, t) { return '<div class="rksep ' + c + '"><i></i><span>' + t + '</span><i></i></div>'; };
-        var tM = '25% mejor · ' + pobFmt(mej, ind) + (ind.alto ? ' o más' : ' o menos'), tP = '25% peor · ' + pobFmt(peo, ind) + (ind.alto ? ' o menos' : ' o más'), tPr = 'Promedio · ' + pobFmt(St.prom, ind);
+        var tM = '25% superior · ' + pobFmt(mej, ind) + (ind.alto ? ' o más' : ' o menos'), tP = '25% inferior · ' + pobFmt(peo, ind) + (ind.alto ? ' o menos' : ' o más'), tPr = 'Promedio · ' + pobFmt(St.prom, ind);
         var fila = function (z, pos1, c, extra) {
           var mio = sel && String(z.f.id) === String(sel);
           return '<div class="rkr' + (mio ? ' mio' : '') + '"><span class="rkp">' + pos1 + '</span><span class="rkn">' + nom(z.f) + '</span><span class="rkb"><i class="' + c + '" style="width:' + pos(z.x).toFixed(1) + '%"></i>' + (extra ? '' : '<em style="left:' + pos(St.prom).toFixed(1) + '%"></em>') + '</span><span class="rkv">' + (z.atip ? '<span class="rkat" title="Valor atípico">⚠</span>' : '') + pobFmt(z.x, ind) + (extra ? '<small style="display:block;font-size:10.5px;font-weight:500">' + extra + '</small>' : '') + '</span></div>';
@@ -6763,11 +6768,11 @@
       return '<section class="card noprint">' + pobRkChips('gen') + '</section><section class="card rkhead"><h2>Indicadores de la población</h2><p class="cap">' + Object.keys(ids).length + ' tambos (' + S.L.length + ' tambos o unidades) · ' + nf(vac) + ' vacas · ' + A.fmt(today()) + '</p></section>' +
         SECS.map(function (s) {
           var F = pobFde(s, S), INDS = s.k.map(pobInd);
-          return '<section class="card genc"><h3>' + esc(s.t) + '</h3><p class="cap" style="margin:-2px 0 6px">' + esc(pobPerSec(s, S)) + '</p><div class="tblwrap"><table class="tbl gentbl"><thead><tr><th>Indicador</th><th>Prom.</th><th>Med.</th><th>25% mejor</th><th>25% peor</th><th>Rango</th></tr></thead><tbody>' +
+          return '<section class="card genc"><h3>' + esc(s.t) + '</h3><p class="cap" style="margin:-2px 0 6px">' + esc(pobPerSec(s, S)) + '</p><div class="tblwrap"><table class="tbl gentbl"><thead><tr><th>Indicador</th><th>25% superior</th><th>Promedio</th><th>Mediana</th><th>25% inferior</th><th>Rango</th></tr></thead><tbody>' +
             INDS.map(function (ind) {
               var St = pobStats(F, ind); if (!St.n) return '<tr><td>' + esc(pobTitS(ind, s)) + '</td><td colspan="5">Sin datos</td></tr>';
               var mej = ind.alto ? St.p75 : St.p25, peo = ind.alto ? St.p25 : St.p75, nat = St.ex.length;
-              return '<tr><td>' + esc(pobTitS(ind, s)) + '<small>' + St.n + ' en la estadística' + (St.fuera.length ? ' · ' + St.fuera.length + ' con toro' : '') + (nat ? ' · ⚠ ' + nat + ' atípico' + (nat === 1 ? '' : 's') + ' o en cero' : '') + ' (no entran)</small></td><td><b>' + pobNum(St.prom, ind) + '</b></td><td>' + pobNum(St.med, ind) + '</td><td>' + (ind.neutro ? '–' : pobNum(mej, ind)) + '</td><td>' + (ind.neutro ? '–' : pobNum(peo, ind)) + '</td><td class="nw">' + pobNum(St.min, ind) + '–' + pobNum(St.max, ind) + '</td></tr>';
+              return '<tr><td>' + esc(pobTitS(ind, s)) + '<small>' + St.n + ' en la estadística' + (St.fuera.length ? ' · ' + St.fuera.length + ' con toro' : '') + (nat ? ' · ⚠ ' + nat + ' atípico' + (nat === 1 ? '' : 's') + ' o en cero' : '') + ' (no entran)</small></td><td>' + (ind.neutro ? '–' : pobNum(mej, ind)) + '</td><td>' + pobNum(St.prom, ind) + '</td><td><b>' + pobNum(St.med, ind) + '</b></td><td>' + (ind.neutro ? '–' : pobNum(peo, ind)) + '</td><td class="nw">' + pobNum(St.min, ind) + '–' + pobNum(St.max, ind) + '</td></tr>';
             }).join('') + '</tbody></table></div>' +
             INDS.map(function (ind) {
               var St = pobStats(F, ind); if (!St.n || St.max === St.min) return '';
@@ -6776,9 +6781,9 @@
               return '<div class="genr"><span class="genl">' + esc(pobNomS(ind, s)) + '</span><span class="genb"><i class="r"></i><i class="q" style="left:' + w(St.p25) + '%;width:' + (w(St.p75) - w(St.p25)).toFixed(1) + '%"></i><i class="m" style="left:' + w(St.med) + '%"></i><i class="p" style="left:' + w(St.prom) + '%"></i></span><span class="genx">' + pobNum(a, ind) + '–' + pobNum(b, ind) + (ind.u ? ' ' + ind.u : '') + '</span></div>';
             }).join('') + '</section>';
         }).join('') +
-        '<p class="cap">Prom.: promedio simple de los tambos o unidades (cada uno pesa igual). Med.: mediana (la mitad está por encima y la mitad por debajo). 25% mejor: el valor a partir del cual está el cuarto de mejores resultados; 25% peor: el límite del cuarto de peores. Debajo de cada indicador, cuántos tambos o unidades tienen dato, cuántos no entran por tener toro en el rodeo y cuántos tienen un valor atípico (muy alejado del resto) o están en cero (falta de registro). Las secciones del Anexo son los indicadores que no van en el Panel.</p><p class="ifirma">Dr. Mauro Torterolo</p>';
+        '<p class="cap">Prom.: promedio simple de los tambos o unidades (cada uno pesa igual). Med.: mediana (la mitad está por encima y la mitad por debajo). 25% superior: el valor a partir del cual está el cuarto de mejores resultados; 25% inferior: el límite del cuarto de peores. Debajo de cada indicador, cuántos tambos o unidades tienen dato, cuántos no entran por tener toro en el rodeo y cuántos tienen un valor atípico (muy alejado del resto) o están en cero (falta de registro). Las secciones del Anexo son los indicadores que no van en el Panel.</p><p class="ifirma">Dr. Mauro Torterolo</p>';
     }
-    // un tambo (o unidad) frente a la población: cada indicador con su semáforo (25% mejor, medio, 25% peor) y las referencias,
+    // un tambo (o unidad) frente a la población: cada indicador con su semáforo (25% superior, medio, 25% inferior) y las referencias,
     // por sección y con el mismo período que el Panel (el ejercicio cerrado sale de la fila del tambo cortada al cierre)
     function pobTamboHTML(S) {
       tvCss(); pobCss();
@@ -6800,21 +6805,21 @@
           }
           var val = x == null || isNaN(x) ? '–' : '<span class="tvp ' + c + '">' + pobFmt(x, ind).replace(/ (días|meses|años|L|puntos)$/, '') + '</span>';
           var sub = ind.sub && f ? ind.sub(f) : '';
-          return '<tr><td>' + esc(pobTitS(ind, s)) + (sub ? '<small>' + esc(sub) + '</small>' : '') + (sinT ? '<small>' + (toro ? 'con toro' : 'concepción de más de 65%: toro probable') + ', no se compara</small>' : exz ? '<small>' + exz.mot + ': no entra en la estadística</small>' : '') + '</td><td>' + val + '</td><td>' + (ind.neutro ? '–' : pobNum(mej, ind)) + '</td><td>' + pobNum(St.prom, ind) + '</td><td>' + (ind.neutro ? '–' : pobNum(peo, ind)) + '</td></tr>';
+          return '<tr><td>' + esc(pobTitS(ind, s)) + (sub ? '<small>' + esc(sub) + '</small>' : '') + (sinT ? '<small>' + (toro ? 'con toro' : 'concepción de más de 65%: toro probable') + ', no se compara</small>' : exz ? '<small>' + exz.mot + ': no entra en la estadística</small>' : '') + '</td><td>' + val + '</td><td>' + (ind.neutro ? '–' : pobNum(mej, ind)) + '</td><td>' + pobNum(St.prom, ind) + '</td><td>' + pobNum(St.med, ind) + '</td><td>' + (ind.neutro ? '–' : pobNum(peo, ind)) + '</td></tr>';
         }).join('');
         if (!filas) return '';
-        return '<section class="card tvcard"><h2>' + esc(s.t) + '</h2><p class="cap" style="margin:-6px 0 8px">' + esc(pobPerSec(s, S)) + (s.bl === 'A' && S.A && !f ? ' · este tambo no está en el informe del ejercicio' : '') + '</p><table class="tvtbl"><colgroup><col style="width:36%"><col style="width:19%"><col style="width:15%"><col style="width:14%"><col style="width:16%"></colgroup>' +
-          '<thead><tr><th></th><th>Tambo</th><th>25% mejor</th><th>Prom.</th><th>25% peor</th></tr></thead><tbody>' + filas + '</tbody></table>' +
-          '<div class="tvleg"><span><span class="tvp ok">verde</span> 25% mejor</span><span><span class="tvp med">amarillo</span> en el medio</span><span><span class="tvp mal">rojo</span> 25% peor</span></div></section>';
+        return '<section class="card tvcard"><h2>' + esc(s.t) + '</h2><p class="cap" style="margin:-6px 0 8px">' + esc(pobPerSec(s, S)) + ((s.bl === 'A' || s.bl === 'X') && S.A && !f ? ' · este tambo no está en el informe anual' : '') + '</p><table class="tvtbl"><colgroup><col style="width:32%"><col style="width:16%"><col style="width:13%"><col style="width:13%"><col style="width:13%"><col style="width:13%"></colgroup>' +
+          '<thead><tr><th></th><th>Tambo</th><th>25% superior</th><th>Promedio</th><th>Mediana</th><th>25% inferior</th></tr></thead><tbody>' + filas + '</tbody></table>' +
+          '<div class="tvleg"><span><span class="tvp ok">verde</span> 25% superior</span><span><span class="tvp med">amarillo</span> en el medio</span><span><span class="tvp mal">rojo</span> 25% inferior</span></div></section>';
       };
       var cards = SECS.filter(function (s) { return s.bl !== 'X'; }).map(function (s) { return sec(s, true); }).join('');
       var anexo = SECS.filter(function (s) { return s.bl === 'X'; }).map(function (s) { return sec(s, false); }).join('');
       var ids = {}; S.L.forEach(function (x) { ids[x.id] = 1; });
       return ctrl + '<section class="card rkhead"><h2>' + esc(f0.nombre) + ' en la población</h2><p class="cap">' + Object.keys(ids).length + ' tambos (' + S.L.length + ' tambos o unidades) · datos del tambo al ' + A.fmt(f0.ref || today()) + ' · ' + A.fmt(today()) + '</p>' +
         '<p class="cap" style="margin:4px 0 0">' + (f0.sTodo === true ? 'Servicio todo el año: tasas de 21 días de los últimos 12 meses' : f0.sTodo === false ? 'Servicio estacional (sin servicios ' + esc(f0.sCorte) + '): tasas de 21 días de la temporada' : '') + '</p>' +
-        '<p style="margin:6px 0 0"><b>' + cuenta.ok + '</b> indicadores en el 25% mejor y <b>' + cuenta.mal + '</b> en el 25% peor.</p></section>' + cards +
+        '<p style="margin:6px 0 0"><b>' + cuenta.ok + '</b> indicadores en el 25% superior y <b>' + cuenta.mal + '</b> en el 25% inferior.</p></section>' + cards +
         (anexo ? '<details class="nota"><summary>Anexo: otros indicadores</summary>' + anexo + '</details>' : '') +
-        '<p class="cap">25% mejor: el valor desde el cual está el cuarto de tambos con mejor resultado; 25% peor: el límite del cuarto con peor resultado; Prom.: promedio simple de los tambos o unidades con dato (cada uno pesa igual). En los indicadores donde lo mejor es un número bajo (días, meses, mastitis, salidas), el 25% mejor es el número más chico. En gris, indicadores sin "mejor" o "peor" (tamaño, días de seca promedio, primíparas). Solo indicadores con al menos 4 tambos con dato.</p><p class="ifirma">Dr. Mauro Torterolo</p>';
+        '<p class="cap">25% superior: el valor desde el cual está el cuarto de tambos con mejor resultado; 25% inferior: el límite del cuarto con peor resultado; Prom.: promedio simple de los tambos o unidades con dato (cada uno pesa igual). En los indicadores donde lo mejor es un número bajo (días, meses, mastitis, salidas), el 25% superior es el número más chico. En gris, indicadores sin "mejor" o "peor" (tamaño, días de seca promedio, primíparas). Solo indicadores con al menos 4 tambos con dato.</p><p class="ifirma">Dr. Mauro Torterolo</p>';
     }
     var SHX = null; // encabezado de la imagen compartida cuando el tambo no es el abierto
     function tvCss() {
@@ -6995,7 +7000,9 @@
     }
     // ===== Mensajes: ideas fuerza de la población para productores y técnicos (formato A: comparación de grupos con barras;
     // formato B: número grande). Son asociaciones en la población, no causas: se dice con cuántos tambos se calculó cada una.
-    function pobMensajesHTML(F) {
+    // control de calidad (1/12/2026): con el informe anual armado, los mensajes salen de ese año (los mismos números que el informe);
+    // la preñez se compara con el % de preñez general y las preñadas a 150 días (nunca con tasas que mezclan estacionales y continuos)
+    function pobMensajesHTML(F, lblP) {
       if (!document.getElementById('msjCss')) {
         var st = document.createElement('style'); st.id = 'msjCss';
         st.textContent = '.msj{padding:16px 18px}.msj .mf{padding-right:40px}.msj.b{padding-right:56px}.msj.b .mf{padding-right:0}.msj h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;margin:0 0 4px;color:var(--mc)}.msj .mf{font-size:18px;font-weight:800;line-height:1.35;margin:0 0 12px}.msj .mr{margin:0 0 9px;font-size:13px}.msj .mr div{display:flex;justify-content:space-between;gap:8px;margin-bottom:3px}.msj .mr span{color:var(--muted)}.msj .mb{height:13px;background:var(--bg);border-radius:7px;overflow:hidden}.msj .mb i{display:block;height:13px;border-radius:7px;background:var(--mc);-webkit-print-color-adjust:exact;print-color-adjust:exact}.msj .mb i.g{background:#B4B2A9}.msj .mki{margin:12px 0 4px;font-size:12.5px;font-weight:700}' +
@@ -7006,7 +7013,7 @@
       var TT = pobToro(), sinT = function (f) { return !TT[pobKey(f)] && !f.toroAuto; };
       var val = function (k, f) { var I = ind(k); var x = I ? I.val(f) : null; if (x == null || isNaN(x)) return null; if (I.sinToro && !sinT(f)) return null; if (!I.cero && Math.abs(x) < 0.05) return null; return x; };
       var avg = function (L, k) { var v = L.map(function (f) { return val(k, f); }).filter(function (x) { return x != null; }); return v.length >= 4 ? { m: v.reduce(function (a, b) { return a + b; }, 0) / v.length, n: v.length } : null; };
-      var fm = function (x, k) { return pobFmt(x, ind(k)); }, nT = F.length, out = [], pie = function (t) { return '<p class="mp">' + t + ' · ' + nT + ' tambos de la población · Dr. Mauro Torterolo</p>'; };
+      var fm = function (x, k) { return pobFmt(x, ind(k)); }, nT = F.length, out = [], pie = function (t) { return '<p class="mp">' + t + (lblP ? ' · ' + lblP : '') + ' · ' + nT + ' tambos de la población · Dr. Mauro Torterolo</p>'; };
       var barras = function (k, g1, l1, g2, l2) {
         var a = avg(g1, k), b = avg(g2, k); if (!a || !b) return null;
         var mx = Math.max(a.m, b.m) || 1, I = ind(k);
@@ -7017,15 +7024,15 @@
       var dif = function (a, b, d) { return nf(Math.abs(a - b), d || 0); };
       // 1) tactar seguido
       var t1 = F.filter(function (f) { return f.reg && f.reg.tInt != null && f.reg.tInt <= 35; }), t2 = F.filter(function (f) { return f.reg && f.reg.tInt != null && f.reg.tInt > 60; });
-      var b1 = barras('pren', t1, 'Tactan cada 35 días o menos', t2, 'Tactan cada más de 60 días'), b1b = barras('vac150', t1, 'Tactan cada 35 días o menos', t2, 'Tactan cada más de 60 días');
-      if (b1) out.push(cardA('Tactar seguido', '#185FA5', 'Los tambos que tactan cada 35 días o menos preñan ' + (b1.a.m >= b1.b.m ? dif(b1.a.m, b1.b.m) + ' puntos más' : dif(b1.a.m, b1.b.m) + ' puntos menos') + ' cada 21 días' + (b1b ? ' y tienen ' + (b1b.a.m <= b1b.b.m ? dif(b1b.a.m, b1b.b.m) + ' puntos menos' : dif(b1b.a.m, b1b.b.m) + ' puntos más') + ' de vacas vacías con más de 150 días' : '') + '.', b1.h + (b1b ? b1b.h : ''), 'Frecuencia de tacto: mediana de los días entre visitas de cada tambo, últimos 12 meses'));
-      // 2) preñar temprano: 25% con mejor tasa de preñez contra el 25% peor
-      var S = pobStats(F, ind('pren'));
+      var b1 = barras('pg', t1, 'Tactan cada 35 días o menos', t2, 'Tactan cada más de 60 días'), b1b = barras('p150', t1, 'Tactan cada 35 días o menos', t2, 'Tactan cada más de 60 días');
+      if (b1) out.push(cardA('Tactar seguido', '#185FA5', 'Los tambos que tactan cada 35 días o menos tienen ' + (b1.a.m >= b1.b.m ? dif(b1.a.m, b1.b.m) + ' puntos más' : dif(b1.a.m, b1.b.m) + ' puntos menos') + ' de preñez general' + (b1b ? ' y ' + (b1b.a.m >= b1b.b.m ? dif(b1b.a.m, b1b.b.m) + ' puntos más' : dif(b1b.a.m, b1b.b.m) + ' puntos menos') + ' de vacas preñadas a los 150 días en leche' : '') + '.', b1.h + (b1b ? b1b.h : ''), 'Frecuencia de tacto: mediana de los días entre visitas de cada tambo' + (lblP ? '' : ', últimos 12 meses')));
+      // 2) preñar temprano: 25% con mejor % de preñez general contra el 25% peor
+      var S = pobStats(F, ind('pg'));
       if (S.n >= 12) {
         var q = Math.floor(S.n / 4), top = S.L.slice(0, q).map(function (z) { return z.f; }), bot = S.L.slice(-q).map(function (z) { return z.f; });
-        var c = [['iep'], ['p12V'], ['delP'], ['lv12'], ['vac150']].map(function (k) { return barras(k[0], top, '25% con mejor tasa de preñez', bot, '25% con peor tasa de preñez'); }).filter(Boolean);
+        var c = [['iep'], ['p12V'], ['delP'], ['lv12'], ['p150']].map(function (k) { return barras(k[0], top, '25% superior en preñez general', bot, '25% inferior en preñez general'); }).filter(Boolean);
         var ie = barras('iep', top, '', bot, '');
-        if (c.length) out.push(cardA('Preñar temprano', '#185FA5', 'El 25% de los tambos que mejor preña tiene ' + (ie ? dif(ie.a.m, ie.b.m) + ' días menos de intervalo entre partos' : 'mejores resultados') + ' que el 25% que peor preña' + (function () { var pv2 = barras('p12V', top, '', bot, ''); return pv2 && pv2.a.m > pv2.b.m ? ', y ' + dif(pv2.a.m, pv2.b.m) + ' partos de vacas más cada 100 vacas en el año' : ''; })() + '.', c.map(function (x) { return x.h; }).join(''), 'Grupos de ' + q + ' tambos según la tasa de preñez cada 21 días (temporada o 12 meses), sin tambos con toro'));
+        if (c.length) out.push(cardA('Preñar temprano', '#185FA5', 'El 25% de los tambos que mejor preña tiene ' + (ie ? dif(ie.a.m, ie.b.m) + ' días menos de intervalo entre partos' : 'mejores resultados') + ' que el 25% que peor preña' + (function () { var pv2 = barras('p12V', top, '', bot, ''); return pv2 && pv2.a.m > pv2.b.m ? ', y ' + dif(pv2.a.m, pv2.b.m) + ' partos de vacas más cada 100 vacas en el año' : ''; })() + '.', c.map(function (x) { return x.h; }).join(''), 'Grupos de ' + q + ' tambos según el % de preñez general de la zafra'));
       }
       // 3) lo que se pierde en el camino
       // el tambo promedio, con los mismos tambos y las mismas cuentas que los indicadores de preñez al parto (anexo): suman 100
@@ -7039,16 +7046,16 @@
       if (be) out.push(cardA('La recría cuesta tiempo', '#534AB7', 'En ' + be.b.n + ' tambos las vaquillonas paren con más de 30 meses: ' + dif(be.b.m, be.a.m, 1) + ' meses más de recría por vaquillona que en los que paren a los 24 meses, y ' + nf((be.b.m / be.a.m - 1) * 100, 0) + '% más vaquillonas en el campo para reponer lo mismo.', be.h, 'Vaquillonas que parieron en los últimos 2 años'));
       // 5) reposición
       var rep2 = F.filter(function (f) { return val('repo', f) != null && val('p12Q', f) != null; }), ach = rep2.filter(function (f) { return val('p12Q', f) < val('repo', f); });
-      if (rep2.length >= 10) out.push(cardB('¿Alcanza la reposición?', '#993C1D', nf(ach.length / rep2.length * 100, 0) + '%', 'de los tambos', 'tuvieron menos vaquillonas paridas que vacas que salieron en el último año', 'Promedio: salieron ' + fm(avg(rep2, 'repo').m, 'repo') + ' de la vaca masa y entraron ' + fm(avg(rep2, 'p12Q').m, 'p12Q') + ' como vaquillonas paridas.', 'Últimos 12 meses, ' + rep2.length + ' tambos con dato'));
+      if (rep2.length >= 10) out.push(cardB('¿Alcanza la reposición?', '#993C1D', nf(ach.length / rep2.length * 100, 0) + '%', 'de los tambos', 'tuvieron menos vaquillonas paridas que vacas que salieron en el año', 'Promedio: salieron ' + fm(avg(rep2, 'repo').m, 'repo') + ' de la vaca masa y entraron ' + fm(avg(rep2, 'p12Q').m, 'p12Q') + ' como vaquillonas paridas.', (lblP ? '' : 'Últimos 12 meses, ') + rep2.length + ' tambos con dato'));
       // 6) salidas tempranas
       var sa = avg(F, 'salT'); if (sa) out.push(cardB('Salen al principio de la lactancia', '#993C1D', nf(sa.m, 1), 'de cada 100', 'vacas que paren se van del tambo antes de los 60 días', 'Referencia: hasta 5 está bien; más de 8 es un problema del período de transición.', 'Partos de 12 meses con 60 días de seguimiento, ' + sa.n + ' tambos'));
       // 7) registrar
       var c1 = F.filter(function (f) { return f.reg && f.reg.meses >= 10; }), c2 = F.filter(function (f) { return f.reg && f.reg.meses <= 3; });
-      var bc = barras('vac150', c1, 'Control lechero 10 meses o más', c2, 'Control lechero 3 meses o menos'), bc2 = barras('pren', c1, 'Control lechero 10 meses o más', c2, 'Control lechero 3 meses o menos');
-      if (bc || bc2) out.push(cardA('Lo que se registra se puede mejorar', '#0F6E56', 'Los tambos que hacen control lechero todos los meses' + (bc2 ? ' preñan ' + (bc2.a.m >= bc2.b.m ? dif(bc2.a.m, bc2.b.m) + ' puntos más' : dif(bc2.a.m, bc2.b.m) + ' puntos menos') + ' cada 21 días' : '') + (bc ? (bc2 ? ' y' : '') + ' tienen ' + (bc.a.m <= bc.b.m ? dif(bc.a.m, bc.b.m) + ' puntos menos' : dif(bc.a.m, bc.b.m) + ' puntos más') + ' de vacas vacías con más de 150 días' : '') + ' que los que casi no controlan.', (bc2 ? bc2.h : '') + (bc ? bc.h : ''), 'Meses con control en los últimos 12'));
+      var bc = barras('p150', c1, 'Control lechero 10 meses o más', c2, 'Control lechero 3 meses o menos'), bc2 = barras('pg', c1, 'Control lechero 10 meses o más', c2, 'Control lechero 3 meses o menos');
+      if (bc || bc2) out.push(cardA('Lo que se registra se puede mejorar', '#0F6E56', 'Los tambos que hacen control lechero todos los meses' + (bc2 ? ' tienen ' + (bc2.a.m >= bc2.b.m ? dif(bc2.a.m, bc2.b.m) + ' puntos más' : dif(bc2.a.m, bc2.b.m) + ' puntos menos') + ' de preñez general' : '') + (bc ? (bc2 ? ' y' : ' tienen') + ' ' + (bc.a.m >= bc.b.m ? dif(bc.a.m, bc.b.m) + ' puntos más' : dif(bc.a.m, bc.b.m) + ' puntos menos') + ' de vacas preñadas a los 150 días en leche' : '') + ' que los que casi no controlan.', (bc2 ? bc2.h : '') + (bc ? bc.h : ''), (lblP ? 'Meses con control en el año' : 'Meses con control en los últimos 12')));
       var sinReg = [['sin control lechero todos los meses', function (f) { return !(f.reg && f.reg.meses >= 10); }], ['sin la causa de las bajas anotada', function (f) { return !(f.cz && f.cz.n >= 5 && f.cz.con >= f.cz.n * 0.5); }], ['sin mastitis anotada', function (f) { return !(f.reg && f.reg.mast >= 5); }], ['sin las terneras registradas al nacer', function (f) { return !(f.baj && f.baj.nacH >= 10 && f.baj.nac >= f.baj.nacH * 0.5); }]];
-      out.push(cardB('Lo que no se registra', '#0F6E56', nf(F.filter(function (f) { return sinReg.filter(function (q2) { return q2[1](f); }).length >= 2; }).length / nT * 100, 0) + '%', 'de los tambos', 'no registran dos o más de estas cosas', sinReg.map(function (q2) { return nf(F.filter(q2[1]).length / nT * 100, 0) + '% ' + q2[0]; }).join(' · '), 'Lo que está en el respaldo de cada tambo, últimos 12 meses'));
-      return '<section class="card rkhead"><h2>Mensajes de la población</h2><p class="cap">Ideas fuerza que salen de los datos de los tambos cargados, para productores y técnicos. Las comparaciones entre grupos de tambos muestran una asociación, no prueban la causa. Cada mensaje se comparte como imagen con la flecha de arriba a la derecha.</p></section><div class="msjg">' + out.join('') + '</div><p class="ifirma">Dr. Mauro Torterolo</p>';
+      out.push(cardB('Lo que no se registra', '#0F6E56', nf(F.filter(function (f) { return sinReg.filter(function (q2) { return q2[1](f); }).length >= 2; }).length / nT * 100, 0) + '%', 'de los tambos', 'no registran dos o más de estas cosas', sinReg.map(function (q2) { return nf(F.filter(q2[1]).length / nT * 100, 0) + '% ' + q2[0]; }).join(' · '), (lblP ? 'Lo que está en el respaldo de cada tambo, en el año' : 'Lo que está en el respaldo de cada tambo, últimos 12 meses')));
+      return '<section class="card rkhead"><h2>Mensajes de la población</h2><p class="cap">Ideas fuerza que salen de los datos de los tambos cargados, para productores y técnicos. ' + (lblP ? 'Salen del informe anual (' + esc(lblP) + '), con los mismos números.' : '<b>Armá el Informe anual</b> para que salgan del año cerrado, con los mismos números del informe; mientras tanto, son los últimos 12 meses a la fecha de cada respaldo.') + ' Las comparaciones entre grupos de tambos muestran una asociación, no prueban la causa. Cada mensaje se comparte como imagen con la flecha de arriba a la derecha.</p></section><div class="msjg">' + out.join('') + '</div><p class="ifirma">Dr. Mauro Torterolo</p>';
     }
     // secciones del panel (opción B elegida): un renglón por sección, cada una con su color (claro / oscuro)
     // estilos de Población (panel, secciones, ranking)
@@ -7192,7 +7199,8 @@
        Todo se guarda en el almacenamiento grande del equipo (IndexedDB), no en el chico (localStorage). */
     var POBE = null;
     // versión de las cuentas del informe: subirla cuando cambia un cálculo, así los informes móviles guardados se rearman solos
-    var EJ_VER = 5; // 5: la cascada cuenta las servidas // 4: en parición continua, servidas, preñez general e intervalos de enero a diciembre
+    var EJ_VER = 6; // 6: servidas y preñez general de las mismas vacas que la cascada
+    // 5: la cascada cuenta las servidas // 4: en parición continua, servidas, preñez general e intervalos de enero a diciembre
     var EJ_MARGEN = 90, EJ_MES0 = null, EJ_SIN21 = false, EJ_FUERA21 = ['serv', 'serv3', 'pren', 'prenA', 'prenP'];
     var EJC = {}; // informes guardados: 'pobej:jj:2025' (el móvil, el último armado) y 'pobfoto:jj:2025:<hora>' (las fotos)
     // informe anual (1/12/2026, corregido): cuenta solo lo que pasó en el año calendario Y. La dinámica (partos, bajas, leche, rodeo)
@@ -7298,6 +7306,9 @@
       if (D.sin || Rr.sin) return D;
       EJ_REP.forEach(function (k) { if (Rr[k] !== undefined) D[k] = Rr[k]; else delete D[k]; });
       if (Rr.error && !D.error) D.error = Rr.error;
+      // control de calidad (1/12/2026): % de vacas servidas y % de preñez general salen de las mismas vacas que la cascada,
+      // para que el número de la tabla y el de la cascada sean el mismo
+      if (D.casc && D.casc.n >= 30 && D.casc.serv != null) { D.ps = D.casc.serv / D.casc.n * 100; D.pg = D.casc.pren / D.casc.n * 100; }
       D.refRep = refR;
       return D;
     }
@@ -7342,6 +7353,8 @@
       var K = ['n', 'desc', 'antes', 'serv', 'pren', 'par', 'sal', 'porP', 'perd'], M = {}, vmT = 0, pVM = 0;
       K.forEach(function (k) { M[k] = 0; });
       C.forEach(function (f) { vmT += f.vm; K.forEach(function (k) { M[k] += (f.casc[k] || 0) / f.casc.n0 * 100 / C.length; }); pVM += f.casc.par / f.vm * 100 / C.length; });
+      // cada paso contra el anterior: promedio de los tambos (cada uno pesa igual), igual que % de vacas servidas y % preñez general
+      var rq = function (a, b) { var v = C.filter(function (f) { return (typeof b === 'function' ? b(f.casc) : f.casc[b]) > 0; }).map(function (f) { return (typeof a === 'function' ? a(f.casc) : f.casc[a]) / (typeof b === 'function' ? b(f.casc) : f.casc[b]) * 100; }); return v.length ? Math.round(v.reduce(function (x, y) { return x + y; }, 0) / v.length) : 0; };
       var nCo = C.filter(function (f) { return f.casc.cont; }).length, lbl = pobModa(C.filter(function (f) { return !f.casc.cont; }), function (f) { return f.casc.lbl; }) || 'la zafra', lblT = nCo ? lbl + ' (estacionales) · ' + (pobModa(C.filter(function (f) { return f.casc.cont; }), function (f) { return f.casc.lbl; }) || '').toLowerCase() + ' (parición continua)' : lbl, r = function (x) { return Math.round(x); }, p = function (a, b) { return b ? Math.round(a / b * 100) : 0; };
       var fila = function (t, n, sub, col, de) {
         return '<div class="ejcf"><div class="ejct"><b>' + t + '</b><small>' + sub + '</small></div><div class="ejcb"><i style="width:' + Math.min(100, n).toFixed(1) + '%;background:' + col + '"></i></div><div class="ejcn"><b>' + r(n) + '%</b><small>' + (de || '') + '</small></div></div>';
@@ -7350,9 +7363,9 @@
       return '<section class="card ejcasc"><h2>Cascada de la preñez · ' + esc(lblT) + '</h2><p class="cap" style="margin-top:0">De cada 100 vacas que estuvieron en el tambo y cumplieron la espera voluntaria dentro de la zafra, cuántas llegan a cada paso. Promedio de ' + C.length + ' tambos (cada tambo pesa igual)' + (nCo ? ': ' + (C.length - nCo) + ' estacionales con la zafra (del 1 de mayo al 1 de febrero) y ' + nCo + ' de parición continua con los servicios de enero a diciembre' : '') + '.</p>' +
         fila('Vacas de la zafra', 100, 'en el tambo y con la espera voluntaria cumplida dentro de la zafra', '#9AA5B1', '') +
         fila('Aptas para preñar', M.n, 'sin los descartes (' + nf(M.desc, 1) + '%) ni las que salieron antes (' + nf(M.antes, 1) + '%)', '#6B8FC2', '') +
-        fila('Servidas', M.serv, 'con al menos un servicio en la zafra', '#378ADD', p(M.serv, M.n) + '% de las aptas') +
-        fila('Preñadas', M.pren, 'de la zafra', '#185FA5', p(M.pren, M.serv) + '% de las servidas') +
-        fila('Parieron', M.par, 'parto entre 240 y 320 días de la concepción', '#BA7517', p(M.par, M.pren - M.porP) + '% de las preñadas' + (M.porP >= 0.5 ? '*' : '')) +
+        fila('Servidas', M.serv, 'con al menos un servicio en la zafra', '#378ADD', rq('serv', 'n') + '% de las aptas') +
+        fila('Preñadas', M.pren, 'de la zafra', '#185FA5', rq('pren', 'n') + '% de las aptas') +
+        fila('Parieron', M.par, 'parto entre 240 y 320 días de la concepción', '#BA7517', rq('par', function (c) { return c.pren - c.porP; }) + '% de las preñadas' + (M.porP >= 0.5 ? '*' : '')) +
         '<div class="mleg" style="margin-top:10px"><span><i style="background:#EF9F27"></i>Salieron preñadas <b>' + nf(M.sal, 1) + '%</b></span><span><i style="background:#E24B4A"></i>Se perdieron o sin parto anotado <b>' + nf(M.perd, 1) + '%</b></span>' + (M.porP >= 0.5 ? '<span><i style="background:#B4B2A9"></i>Todavía por parir <b>' + nf(M.porP, 1) + '%</b></span>' : '') + '<span style="color:var(--muted)">(de las vacas de la zafra)</span></div>' +
         '<div class="kpis" style="margin-top:14px"><div><b>' + r(M.par) + '%</b><span>Parieron de las que tuvieron chance de preñar</span></div><div><b>' + r(pVM) + '</b><span>Partos de la zafra cada 100 de vaca masa</span><small>vaca masa: promedio de vacas en ordeñe y secas del año (' + nf(vmT) + ' en los ' + C.length + ' tambos)</small></div></div>' +
         '<p class="cap">De cada 100 vacas de la zafra, ' + r(M.n) + ' estuvieron aptas para preñar, se sirvieron ' + r(M.serv) + ', se preñaron ' + r(M.pren) + ' y parieron ' + r(M.par) + '. Sobre la vaca masa promedio, son ' + r(pVM) + ' partos cada 100 vacas.' + (anual ? ' Las preñadas de la zafra paren al año siguiente: "Parieron" cuenta los partos anotados hasta la fecha de cada respaldo.' : '') + (M.porP >= 0.5 ? ' *Sin contar las que todavía no llegaron a la fecha de parto.' : '') + '</p></section>';
@@ -7431,7 +7444,7 @@
       if (vista === 'rank') return '<div class="pob">' + bar + chips + pobRankHTML(S) + '</div>';
       if (vista === 'gen') return '<div class="pob">' + bar + chips + pobGenHTML(S) + '</div>';
       if (vista === 'tambo') return '<div class="pob">' + bar + chips + pobTamboHTML(S) + '</div>';
-      if (vista === 'msj') return '<div class="pob">' + bar + chips + pobMensajesHTML(F) + '</div>';
+      if (vista === 'msj') return '<div class="pob">' + bar + chips + pobMensajesHTML(S.A && S.A.length ? S.A : F, S.A && S.A.length ? S.R.lbl : null) + '</div>';
       if (vista === 'panel' || vista === 'mon') {
         var MS = Fp0(), tp = state.pobTipo || 'todos', nMS = S.todos.filter(MS.ok).length;
         F = S.todos;
