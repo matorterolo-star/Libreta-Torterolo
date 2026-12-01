@@ -7033,6 +7033,9 @@
       };
       // las tasas de cada paso salen de los mismos números que se ven, para que la cuenta cierre a la vista
       var pPren = p(M.pren, M.n), pPar = p(M.par, M.pren - M.porP);
+      // para comparar: los partos de vacas del período en los mismos tambos y pesando igual a cada tambo (la cuenta de "Partos de vacas")
+      var CP = C.filter(function (f) { return f.pv && f.pv.length; }), pV = CP.length ? CP.reduce(function (a, f) { return a + f.pv.reduce(function (x, y) { return x + y; }, 0) / f.vm * 100; }, 0) / CP.length : null;
+      var cmp = pV == null ? '' : '<div class="ejcf" style="margin-top:14px;padding-top:10px;border-top:1px dashed var(--line)"><div class="ejct"><b>Partos de vacas del período</b><small>todos los partos de vacas del período, de cualquier concepción, en los mismos tambos</small></div><div class="ejcb"><i style="width:' + (pV / mx * 100).toFixed(1) + '%;background:#7A5A2B"></i></div><div class="ejcn"><b>' + r(pV) + '</b><small>' + (r(pV) - r(M.par) >= 0 ? '+' : '−') + Math.abs(r(pV) - r(M.par)) + ' contra la cascada</small></div></div>';
       return '<section class="card ejcasc"><h2>Cascada de la preñez · ' + esc(lbl) + '</h2><p class="cap" style="margin-top:0">Cada 100 vacas de vaca masa (promedio de vacas en ordeñe y secas del período), cuántas llegan a cada paso. Promedio de ' + C.length + ' tambos con servicio estacional y la zafra cerrada (cada tambo pesa igual).</p>' +
         '<div class="ejch"><span></span><span></span><span>cada 100</span></div>' +
         fila('Vaca masa', 100, nf(T.vm) + ' vacas promedio en los ' + C.length + ' tambos', '#9AA5B1', '') +
@@ -7041,7 +7044,7 @@
         fila('Preñadas', M.pren, 'de la zafra', '#185FA5', pPren + '% de las aptas') +
         fila('Parieron', M.par, 'parto entre 240 y 320 días de la concepción', '#BA7517', pPar + '% de las preñadas' + (M.porP >= 0.05 ? '*' : '')) +
         '<div class="mleg" style="margin-top:10px"><span><i style="background:#EF9F27"></i>Salieron preñadas <b>' + nf(M.sal, 1) + '</b></span><span><i style="background:#E24B4A"></i>Se perdieron o sin parto anotado <b>' + nf(M.perd, 1) + '</b></span>' + (M.porP >= 0.05 ? '<span><i style="background:#B4B2A9"></i>Todavía por parir <b>' + nf(M.porP, 1) + '</b></span>' : '') + '<span style="color:var(--muted)">(cada 100 de vaca masa)</span></div>' +
-        '<p class="cap">De cada 100 vacas de vaca masa, ' + r(M.n) + ' estuvieron aptas para preñar, se preñó el ' + pPren + '% de ellas y parió el ' + pPar + '% de las preñadas: ' + r(M.par) + ' partos cada 100 de vaca masa. Las que pasaron por la zafra pueden ser más que la vaca masa porque el rodeo rota en el año (entran las que paren y salen las que se van).' + (M.porP >= 0.05 ? ' *Sin contar las que todavía no llegaron a la fecha de parto.' : '') + ' No es lo mismo que los partos de vacas del período, que en buena parte vienen de la zafra anterior.</p></section>';
+        cmp + '<p class="cap">De cada 100 vacas de vaca masa, ' + r(M.n) + ' estuvieron aptas para preñar, se preñó el ' + pPren + '% de ellas y parió el ' + pPar + '% de las preñadas: ' + r(M.par) + ' partos cada 100 de vaca masa. Las que pasaron por la zafra pueden ser más que la vaca masa porque el rodeo rota en el año (entran las que paren y salen las que se van).' + (M.porP >= 0.05 ? ' *Sin contar las que todavía no llegaron a la fecha de parto.' : '') + ' La última barra son todos los partos de vacas del período: la diferencia con los que parieron de la zafra son los partos que vienen de la zafra anterior o de servicios fuera de la zafra, menos los de esta zafra que caen después del cierre.</p></section>';
     }
     function ejCss() {
       if (document.getElementById('ejCss')) return;
