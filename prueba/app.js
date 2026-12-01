@@ -2761,7 +2761,7 @@
       if (!document.getElementById('lzCss')) {
         var st = document.createElement('style'); st.id = 'lzCss';
         st.textContent = '.lztbl td.lzm{color:#B3261E}.lztbl td.lzm small{color:#B3261E;opacity:.85}@media (prefers-color-scheme:dark){.lztbl td.lzm,.lztbl td.lzm small{color:#F2B8B5}}' +
-          '.lztbl tr[data-lz]{cursor:pointer}.lztbl tr[data-lz]>td:first-child b{border-bottom:1.5px dotted currentColor}.lztbl tr.lzab>td{background:var(--chip,rgba(127,127,127,.12))}' +
+          '.evotbl th:first-child{width:38%}.evotbl tr[data-evo]{cursor:pointer}.evotbl tr[data-evo]>td:first-child b{border-bottom:1.5px dotted currentColor}.evotbl td small{display:inline!important}.lztbl tr[data-lz]{cursor:pointer}.lztbl tr[data-lz]>td:first-child b{border-bottom:1.5px dotted currentColor}.lztbl tr.lzab>td{background:var(--chip,rgba(127,127,127,.12))}' +
           '.lztbl tr.lzdet td{text-align:left;white-space:normal;padding:4px 6px 10px;font-size:13.5px;border-top:0}.lzvs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.lzvs button{font:inherit;font-size:13px;padding:4px 9px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}';
         document.head.appendChild(st);
       }
@@ -2784,6 +2784,66 @@
       return '<section class="card"><h2>' + zafLbl(Z0.ini) + ' por lactancia</h2><p class="cap" style="margin-top:0">' + sub + '</p>' +
         '<table class="tbl rtbl titbl lztbl"><thead><tr><th>Lact.</th><th>Vacas</th><th>Servidas</th><th>Concep.</th><th>Preñadas</th></tr></thead><tbody>' + filas + fila('T', 'Tambo', T, true) + '</tbody></table>' +
         '<p class="cap">Vacas: las de la zafra que cumplieron la espera voluntaria (sin descartes ni las que se fueron antes). Servidas y preñadas: % de esas vacas. Concepción: servicios que preñaron / servicios con resultado. En rojo, 5 puntos o más abajo del tambo (grupos de 10 o más). Tocá una lactancia para ver los intervalos y las vacas sin preñar.</p></section>';
+    }
+    /* ----- Evolución de las zafras (1/12/2026): tabla con una columna por zafra (fotos de cierre + la zafra en curso);
+       al tocar un indicador, una línea por lactancia ----- */
+    var EVO_IND = [
+      { k: 'sv', t: 'Servidas', u: '%', v: function (g) { return g.n ? g.sv / g.n * 100 : null; }, lac: true },
+      { k: 'c', t: 'Concepción', u: '%', v: function (g) { return g.sRes ? g.sOk / g.sRes * 100 : null; }, lac: true },
+      { k: 'p', t: 'Preñez', u: '%', v: function (g) { return g.n ? g.pren / g.n * 100 : null; }, lac: true, fuerte: true },
+      { k: 'ips', t: 'Parto–1er serv.', tl: 'Parto–1er servicio', u: 'd', v: function (g) { return g.nIpps ? g.ipps / g.nIpps : null; }, lac: true },
+      { k: 'ipc', t: 'Parto–concep.', tl: 'Parto–concepción', u: 'd', v: function (g) { return g.nIpc ? g.ipc / g.nIpc : null; }, lac: true },
+      { k: 'q150', t: 'Preñ. <150 d', u: '%', r: function (R) { return R.n150 ? R.ok150 / R.n150 * 100 : null; } },
+      { k: 'q200', t: 'Preñ. <200 d', u: '%', r: function (R) { return R.n200 ? R.ok200 / R.n200 * 100 : null; } }
+    ];
+    function evoHTML() {
+      if (DB.fuente !== 'syscaw' || !DB.hist || esOperario()) return '';
+      var D; try { D = prenDatos(); } catch (e) { return ''; }
+      var F = DB.fotosZaf || {}, sk = '|' + fotoSel();
+      var cols = Object.keys(F).filter(function (k) { return k.slice(-sk.length) === sk; }).sort().slice(-4).map(function (k) { var f = F[k]; return { y: +k.slice(0, 4), lbl: 'Z' + String(f.ini).slice(2, 4) + (f.rec ? '*' : ''), L: f.L, R: f.R }; });
+      if (!cols.length) return '';
+      var Z0 = D.Zs[0];
+      if (Z0 && !Z0.F && Z0.Z && cols[cols.length - 1].y < +Z0.ini.slice(0, 4)) cols.push({ y: +Z0.ini.slice(0, 4), lbl: 'Z' + Z0.ini.slice(2, 4), L: lacResumen(Z0.Z), R: Z0.R, cur: true });
+      var val = function (I, c, g) { var x = I.r ? (g ? null : (c.cur ? null : I.r(c.R))) : (c.L && c.L[g || 'T'] ? I.v(c.L[g || 'T']) : null); return x; };
+      var fmt = function (I, x) { return x == null ? '–' : Math.round(x) + (I.u === '%' ? '%' : ''); };
+      var gris = 'color:var(--muted)';
+      var filas = EVO_IND.map(function (I) {
+        var ab = state.evoInd === I.k;
+        return '<tr' + (I.lac ? ' data-evo="' + I.k + '"' : '') + (ab ? ' class="lzab"' : '') + '><td>' + (I.lac ? '<b' + (I.fuerte ? '' : ' style="font-weight:500"') + '>' + I.t + '</b>' : I.t) + '</td>' +
+          cols.map(function (c) { var x = val(I, c); return '<td' + (c.cur ? ' style="' + gris + '"' : I.fuerte ? ' style="font-weight:700"' : '') + '>' + fmt(I, x) + '</td>'; }).join('') + '</tr>';
+      }).join('');
+      var graf = '';
+      var I = EVO_IND.filter(function (x) { return x.k === state.evoInd; })[0];
+      if (I) {
+        var W = 330, H = 170, ml = 34, mr = 14, mt = 12, mb = 26, ser = [], todos = [];
+        var COL = { '1': '#C0392B', '2': '#1D9E75', '3': '#2457A6', '4': '#888780' };
+        LACG.forEach(function (gc) {
+          var pts = cols.map(function (c, i) { var g = c.L && c.L[gc[0]]; var x = g && g.n >= 10 ? I.v(g) : null; if (x != null) todos.push(x); return x == null ? null : { i: i, v: x, cur: c.cur }; });
+          ser.push({ g: gc, pts: pts });
+        });
+        if (todos.length) {
+          var lo = Math.floor(Math.min.apply(null, todos) / 10) * 10, hi = Math.ceil(Math.max.apply(null, todos) / 10) * 10; if (hi - lo < 20) { hi = lo + 20; }
+          var X = function (i) { return ml + (cols.length > 1 ? i * (W - ml - mr) / (cols.length - 1) : (W - ml - mr) / 2); }, Y = function (v) { return mt + (hi - v) / (hi - lo) * (H - mt - mb); };
+          var sv = '';
+          for (var v = lo; v <= hi; v += (hi - lo > 40 ? 20 : 10)) sv += '<line class="lgrid" x1="' + ml + '" x2="' + (W - mr) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '"/><text class="mlbl" x="' + (ml - 5) + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end">' + v + '</text>';
+          cols.forEach(function (c, i) { sv += '<text class="mlbl" x="' + X(i).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + c.lbl + '</text>'; });
+          ser.forEach(function (S) {
+            var c = COL[S.g[0]], prev = null;
+            S.pts.forEach(function (q) {
+              if (!q) { prev = null; return; }
+              if (prev) sv += '<line x1="' + X(prev.i).toFixed(1) + '" y1="' + Y(prev.v).toFixed(1) + '" x2="' + X(q.i).toFixed(1) + '" y2="' + Y(q.v).toFixed(1) + '" stroke="' + c + '" stroke-width="2.5" stroke-linecap="round"' + (q.cur ? ' stroke-dasharray="4 4"' : '') + '/>';
+              sv += '<circle cx="' + X(q.i).toFixed(1) + '" cy="' + Y(q.v).toFixed(1) + '" r="3.5" fill="' + (q.cur ? 'var(--surface,#fff)' : c) + '" stroke="' + c + '" stroke-width="2"><title>' + S.g[1] + ' · ' + cols[q.i].lbl + ': ' + fmt(I, q.v) + '</title></circle>';
+              prev = q;
+            });
+          });
+          graf = '<h3 class="vh3">' + (I.tl || I.t) + (I.u === 'd' ? ' (días)' : '') + ' por lactancia</h3><svg class="mchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + I.t + ' por lactancia en cada zafra">' + sv + '</svg>' +
+            '<div class="mleg">' + LACG.map(function (gc) { return '<span><i style="background:' + COL[gc[0]] + '"></i>' + gc[1] + '</span>'; }).join('') + '</div>' +
+            '<p class="cap">Solo los grupos con 10 vacas o más en la zafra. Punteado: la zafra en curso.</p>';
+        }
+      }
+      return '<section class="card"><h2>Evolución de las zafras</h2><p class="cap" style="margin-top:0">Fotos de cierre de cada zafra' + (cols.some(function (c) { return /\*/.test(c.lbl); }) ? ' · * reconstruida con la historia del respaldo' : '') + (cols.some(function (c) { return c.cur; }) ? ' · en gris, la zafra en curso' : '') + '</p>' +
+        '<table class="tbl rtbl titbl lztbl evotbl"><thead><tr><th></th>' + cols.map(function (c) { return '<th' + (c.cur ? ' style="' + gris + '"' : '') + '>' + c.lbl + '</th>'; }).join('') + '</tr></thead><tbody>' + filas + '</tbody></table>' +
+        graf + '<p class="cap">Parto–1er serv. y parto–concep.: promedio en días. Preñ. <150 y <200 d: preñadas antes de esos días en leche. Tocá un indicador para verlo por lactancia. Cada zafra se cierra con el último tacto antes de la zafra siguiente' + (esCont() ? ' (en parición continua, el 15 de marzo)' : '') + ', y sus números ya no cambian.</p></section>';
     }
     function prenHTML() {
       if (!document.getElementById('pzCss')) {
@@ -3546,7 +3606,7 @@
       // agrupadas por tema; un grupo sin tarjetas no muestra su título
       // mosaico: cuatro cuadros que abren su propia pantalla con Volver; un tema sin tarjetas no aparece
       var G = [['Lo que pasó', partosOcHTML() + vovsHTML() + salTempHTML()],
-        ['Reproducción', repHTML() + lacZafHTML() + prenPartosHTML() + tactosZafraHTML() + celosPerdidosHTML() + (prenOK() ? prenHTML() : '')],
+        ['Reproducción', repHTML() + lacZafHTML() + evoHTML() + prenPartosHTML() + tactosZafraHTML() + celosPerdidosHTML() + (prenOK() ? prenHTML() : '')],
         ['Lo que viene', lecturaHTML() + probables + proyHTML() + guacheraHTML()],
         ['El rodeo', vacasAnioHTML() + idxCardHTML() + (prenOK() ? ccRodeoHTML() : '') + vidaHTML()]];
       return '<h1 class="ptitle">Rodeo</h1>' + catsHTML() + mosaicoHTML('rodeo', G);
@@ -8363,6 +8423,7 @@
       if ((cpt = e.target.closest('[data-ayud]'))) { ayuToggle(cpt.dataset.ayud); return; }
       if ((cpt = e.target.closest('[data-ayuk]'))) { state.ayu = cpt.dataset.ayuk; render(); window.scrollTo(0, 0); return; }
       if ((cpt = e.target.closest('[data-ayum]'))) { state.ayuOff = +cpt.dataset.ayum; render(); return; }
+      if ((cpt = e.target.closest('[data-evo]'))) { state.evoInd = state.evoInd === cpt.dataset.evo ? null : cpt.dataset.evo; render(); return; }
       if ((cpt = e.target.closest('[data-lz]'))) { state.lzAb = state.lzAb === cpt.dataset.lz ? null : cpt.dataset.lz; render(); return; }
       var row = e.target.closest('[data-rp]');
       if (row) { openFicha(row.getAttribute('data-rp')); return; }
