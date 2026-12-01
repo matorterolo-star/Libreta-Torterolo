@@ -6932,6 +6932,8 @@
        Foto: "Cerrar informe" lo congela tal como está, con su fecha; las fotos no cambian y viajan en la copia de la base.
        Todo se guarda en el almacenamiento grande del equipo (IndexedDB), no en el chico (localStorage). */
     var POBE = null;
+    // versión de las cuentas del informe: subirla cuando cambia un cálculo, así los informes móviles guardados se rearman solos
+    var EJ_VER = 2;
     var EJ_MARGEN = 90, EJ_MES0 = null, EJ_SIN21 = false, EJ_FUERA21 = ['serv', 'serv3', 'pren', 'prenA', 'prenP'];
     var EJC = {}; // informes guardados: 'pobej:jj:2025' (el móvil, el último armado) y 'pobfoto:jj:2025:<hora>' (las fotos)
     // informe anual (desde el 1/12/2026 el único): la dinámica (partos, bajas, leche, rodeo) del año calendario y la reproducción de
@@ -6974,6 +6976,7 @@
     // el móvil está viejo si cambió algún tambo guardado (respaldo nuevo, tambo nuevo o borrado) desde que se armó
     function ejViejo(R) {
       if (!R || !R.tf) return true;
+      if (R.v !== EJ_VER) return true; // cambiaron las cuentas del informe: el móvil se vuelve a armar (las fotos no se tocan)
       if (R.tipo === 'an' && !!R.encurso !== (R.cierre >= today())) return true; // el año en curso ya cerró (o al revés): se vuelve a armar
       var ids = {}, viejo = false;
       TAMBOS.lista.forEach(function (t) { ids[t.id] = 1; if ((R.tf[t.id] || '') !== (t.fecha || '')) viejo = true; });
@@ -6996,7 +6999,7 @@
       var paso = function () {
         if (i >= L.length) {
           POBCORTE = null;
-          var R = { tipo: P.tipo, y: P.y, lbl: P.lbl, cierre: P.cierre, encurso: !!P.encurso, hecho: today(), filas: F, fuera: fuera, tf: tf };
+          var R = { v: EJ_VER, tipo: P.tipo, y: P.y, lbl: P.lbl, cierre: P.cierre, encurso: !!P.encurso, hecho: today(), filas: F, fuera: fuera, tf: tf };
           POBE = { R: R, P: P }; render();
           ejGuardar(ejClave(P), R).then(function (ok) { if (!ok) { R.guardado = false; render(); } });
           return;
