@@ -942,7 +942,7 @@
           return (tipo === 'dhmrar' ? H.mdbDeRar(buf, { unrar: root.Unrar, wasmBinary: b64(root.UNRAR_WASM_B64) }) : Promise.resolve(buf)).then(function (mdb) {
             return H.fromFile(mdb, f.name, { elegir: elegirLote });
           }).then(function (d) { busy(true, 'Guardando el tambo…'); return d; });
-        }) : sigea ? cargarSigea().then(function (S) { return S.fromFile(buf, f.name); }) : fosapp ? Promise.all([cargarSqlJs(), cargarXlsx()]).then(function (r) { return root.Fosapp.fromFile(buf, f.name, { initSqlJs: r[0], wasmUrl: 'sql-wasm.wasm?v=1', XLSX: r[1] }); })
+        }) : sigea ? cargarSigea().then(function (S) { return S.fromFile(buf, f.name); }) : fosapp ? Promise.all([cargarSqlJs(), cargarXlsx()]).then(function (r) { return root.Fosapp.fromFile(buf, f.name, { initSqlJs: r[0], wasmUrl: 'sql-wasm.wasm?v=1', XLSX: r[1], diasHist: esVet() ? 1461 : 730 }); })
           : root.SysCaw.fromRar(buf, f.name, { unrar: root.Unrar, wasmBinary: b64(root.UNRAR_WASM_B64), Paradox: root.Paradox, elegir: elegirLote, todas: true })).then(function (d) {
           if (!habilitado(d.idProd)) { busy(false); state.destino = null; bloqueado(d.tambo || nombreDesdeArchivo(f.name)); return; }
           var sel = d.unidadesSel || [], parcial = !!d.sel;
@@ -6741,13 +6741,16 @@
       for (var i = 0; i < 12; i++) G.push({ n: 0, t1: 0, t2: 0, t3: 0, del: 0 });
       // el tambo promedio: los mismos tambos del indicador Días en leche promedio; cada mes, el promedio de las proporciones de cada tambo
       var iD = pobInd('delP'), SD = pobStats(F, iD), S1 = pobStats(F, pobInd('ter1')), S3 = pobStats(F, pobInd('ter3'));
-      SD.L.forEach(function (z) { var f = z.f; nT++; f.est.forEach(function (e) { if (e.n < 20) return; var m = +e.k.slice(5, 7) - 1, g = G[m]; g.n++; g.t1 += e.t1 / e.n; g.t2 += e.t2 / e.n; g.t3 += e.t3 / e.n; g.del += e.del / e.n; }); });
+      SD.L.forEach(function (z) { var f = z.f; nT++; f.est.forEach(function (e) { if (e.n < 20) return; var m = +e.k.slice(5, 7) - 1, g = G[m]; g.n++; g.yr = g.yr || {}; g.yr[e.k.slice(0, 4)] = (g.yr[e.k.slice(0, 4)] || 0) + 1; g.t1 += e.t1 / e.n; g.t2 += e.t2 / e.n; g.t3 += e.t3 / e.n; g.del += e.del / e.n; }); });
       if (!nT) return '';
-      var m0 = m0p != null ? m0p : EJ_MES0 == null ? 1 : EJ_MES0, orden = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(function (k) { return (m0 + k) % 12; }), W = 680, H = 240, ml = 34, mr = 36, mt = 22, mb = 30, gw = (W - ml - mr) / 12, bw = gw * 0.62;
+      var m0 = m0p != null ? m0p : EJ_MES0 == null ? 1 : EJ_MES0, orden = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(function (k) { return (m0 + k) % 12; }), W = 680, H = 252, ml = 34, mr = 36, mt = 22, mb = 42, gw = (W - ml - mr) / 12, bw = gw * 0.62;
       var Y = function (p) { return H - mb - p / 100 * (H - mt - mb); }, dmax = 300, Yd = function (d) { return H - mb - d / dmax * (H - mt - mb); }, sv = '', pts = [];
       for (var g = 0; g <= 100; g += 25) sv += '<line class="lgrid" x1="' + ml + '" x2="' + (W - mr) + '" y1="' + Y(g).toFixed(1) + '" y2="' + Y(g).toFixed(1) + '"/><text class="mlbl" x="' + (ml - 5) + '" y="' + (Y(g) + 4).toFixed(1) + '" text-anchor="end">' + g + '%</text><text class="mlbl" x="' + (W - mr + 5) + '" y="' + (Y(g) + 4).toFixed(1) + '">' + Math.round(g / 100 * dmax) + '</text>';
       orden.forEach(function (m, i) {
         var e = G[m], x0 = ml + i * gw + (gw - bw) / 2; sv += '<text class="mlbl" x="' + (x0 + bw / 2).toFixed(1) + '" y="' + (H - mb + 15) + '" text-anchor="middle">' + MS[m] + '</text>';
+        // el año de ese mes (el que tiene la mayoría de los tambos: los respaldos pueden ser de meses distintos)
+        var yy = e.yr ? Object.keys(e.yr).sort(function (p, q) { return e.yr[q] - e.yr[p]; })[0] : null;
+        if (yy) sv += '<text class="mlbl" font-size="9" opacity=".7" x="' + (x0 + bw / 2).toFixed(1) + '" y="' + (H - mb + 28) + '" text-anchor="middle">' + yy.slice(2) + '</text>';
         if (!e.n) return;
         var a = e.t1 / e.n * 100, b = e.t2 / e.n * 100, c = 100 - a - b;
         sv += '<rect x="' + x0.toFixed(1) + '" y="' + Y(a).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + (Y(0) - Y(a)).toFixed(1) + '" fill="#1D9E75"/>' +
@@ -7095,7 +7098,7 @@
         (R.fuera.length || err.length ? '<details class="nota"><summary>Quedaron afuera (' + (R.fuera.length + err.length) + ')</summary><ul class="ejfuera">' + R.fuera.concat(err.map(function (f) { return { nombre: f.nombre, motivo: f.error ? 'error al calcular' : 'sin datos' }; })).map(function (q) { return '<li><b>' + esc(q.nombre) + '</b>: ' + esc(q.motivo) + '</li>'; }).join('') + '</ul></details>' : '') + '</section>';
       if (!F.length) return tit + ctrl + head;
       var cuerpo = SECS.filter(function (s) { return s.bl === 'A'; }).map(function (s) {
-        var extra = s.t === 'De la preñez al parto' ? ejCascHTML(F) : s.t === 'Rodeo y leche' ? pobTercios(F, R.tipo === 'jj' ? 6 : 0) : '';
+        var extra = s.t === 'De la preñez al parto' ? ejCascHTML(F) : s.t === 'Rodeo y leche' ? pobTercios(F, R.tipo === 'jj' ? 6 : R.encurso ? +(pobModa(F, function (f) { return f.ref; }) || today()).slice(5, 7) % 12 : 0) : '';
         var t = pobTiles(s, F);
         return t || extra ? pobSecH(s, S, s.d) + t + extra : '';
       }).join('');

@@ -113,7 +113,8 @@
     });
     var info = infoFromName(opts.nombreArchivo);
     var ref = info.fecha && info.fecha >= maxF ? info.fecha : maxF;
-    var desdeHist = addDays(ref, -730);
+    // historia que se guarda: 2 años; en modo veterinario 4 (para el informe anual de la población: la zafra anterior y el año previo)
+    var desdeHist = addDays(ref, -(opts.diasHist || 730));
     // resumen de cada control lechero del tambo (todas las vacas, también las que después se fueron)
     var porF = {};
     H.forEach(function (a) {
@@ -253,7 +254,7 @@
     try {
       var ok = filas(db, "select count(*) from sqlite_master where name in ('Animal','Evento','EventoDato')")[0][0];
       if (ok < 3) throw new Error('El respaldo no tiene las tablas de FOSAPP (Animal, Evento).');
-      var d = build(db, { nombreArchivo: nombre });
+      var d = build(db, { nombreArchivo: nombre, diasHist: opts.diasHist });
       d.unidades = []; d.sel = null; d.unidadesSel = [];
       return d;
     } finally { db.close(); }
