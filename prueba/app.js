@@ -279,7 +279,7 @@
           }
         }
       }
-      return { p: p[0], np: np ? np[0] : null, sv: sv, ta: ta, conc: conc, est: est, pos: ta.filter(function (t) { return esPren(t[1]); }).map(function (t) { return t[0]; }), perdida: perdida };
+      return { p: p[0], n: p[1], np: np ? np[0] : null, sv: sv, ta: ta, conc: conc, est: est, pos: ta.filter(function (t) { return esPren(t[1]); }).map(function (t) { return t[0]; }), perdida: perdida };
     });
   }
   // servida sin resultado: después del último servicio no hay otro servicio ni tacto vacía (25 días o más después)
@@ -337,7 +337,7 @@
           L.ta.some(function (t) { return t[0] > f && diffDays(t[0], f) >= 25 && !esPren(t[1]); });
         if (falla) sRes++;
       });
-      R.push({ ent: ent, sz: svz.some(function (e) { return e[0] >= ini; }), sOk: sOk, sRes: sRes, sTot: L.sv.filter(function (e) { return e[0] >= ini && e[0] <= fin; }).length, rp: x.rp, p: L.p, conc: conc, est: conc ? L.est : false, s1: s1, ult: ult, pend: pend, salida: x.salida || null, excl: excl, conf: !!T1, perd: T1 ? L.perdida(T1) : false });
+      R.push({ n: L.n, ent: ent, sz: svz.some(function (e) { return e[0] >= ini; }), sOk: sOk, sRes: sRes, sTot: L.sv.filter(function (e) { return e[0] >= ini && e[0] <= fin; }).length, rp: x.rp, p: L.p, conc: conc, est: conc ? L.est : false, s1: s1, ult: ult, pend: pend, salida: x.salida || null, excl: excl, conf: !!T1, perd: T1 ? L.perdida(T1) : false });
     });
     return R;
   }
@@ -953,7 +953,7 @@
           if (!q) return;
           var d = q.d, nom = q.nom, cambio = prepararDestino(nom, d.idProd || []);
           if ((!d.tambo || externo(d.origen)) && tamboAct() && tamboAct().nombre) nom = tamboAct().nombre; // sin nombre en el respaldo: se mantiene el que ya tenía
-          var nuevo = { animales: [], todos: d.animales, idProd: d.idProd || [], vovsH: d.vovsH || null, ctrls: d.ctrls || [], curvas: d.curvas || null, bajasT: d.bajas || [], config: d.config || {}, unidades: d.unidades.length > 1 ? d.unidades : null, sel: d.sel, hist: d.hist, codes: d.codes, fecha: d.fecha, desdeHist: d.desdeHist, cargada: today(), archivo: f.name, fuente: 'syscaw', origen: d.origen || 'syscaw', idsMano: d.idsMano || null };
+          var nuevo = { animales: [], todos: d.animales, idProd: d.idProd || [], vovsH: d.vovsH || null, ctrls: d.ctrls || [], curvas: d.curvas || null, bajasT: d.bajas || [], config: d.config || {}, unidades: d.unidades.length > 1 ? d.unidades : null, sel: d.sel, hist: d.hist, codes: d.codes, fecha: d.fecha, desdeHist: d.desdeHist, cargada: today(), archivo: f.name, fuente: 'syscaw', origen: d.origen || 'syscaw', idsMano: d.idsMano || null, fotosZaf: d.fotosZaf || null };
           return leerDB(TAMBOS.activo).then(function (viejo) { return { cambio: cambio, nom: nom, n: unirRespaldo(nuevo, viejo) }; }, function () { return { cambio: cambio, nom: nom, n: { db: nuevo, bajas: 0 } }; });
         }).then(function (r) {
           if (!r) return;
@@ -982,6 +982,7 @@
     // (bajas viejas que quedaron fuera de los 2 años, su historia y controles lecheros anteriores). Lo del respaldo nuevo manda.
     function unirRespaldo(N, V) {
       var out = { db: N, bajas: 0 };
+      if (V && V.fotosZaf) N.fotosZaf = Object.assign({}, N.fotosZaf || {}, V.fotosZaf); // las fotos de cierre de zafra no se pierden ni se pisan
       if (V && V.idsMano) N.idsMano = Object.assign({}, V.idsMano, N.idsMano || {}); // los IDs cargados a mano no se pierden con el respaldo nuevo; si el archivo o link nuevo trae los suyos, se suman (en la misma caravana manda el que llega)
       if (!V || V.fuente !== 'syscaw' || !V.hist) return out;
       var ids = N.idProd || [], vids = V.idProd || [];
@@ -2642,6 +2643,73 @@
       return (porU ? DB.todos : DB.animales).map(function (a) { var h = DB.hist[a.rp]; return conU({ rp: a.rp, h: h, salida: null, desc: a.dFecha || (a.rech ? '0000' : null) }, a, h); })
         .concat(((porU ? DB.bajasT : DB.bajas) || []).map(function (b) { var h = DB.hist[b.key]; return conU({ rp: b.rp, h: h, salida: b.bFecha, desc: b.dFecha || null }, b, h); }));
     }
+    /* ----- cierre de zafra y fotos (1/12/2026) -----
+       Estacionales: la zafra se cierra cuando empieza la siguiente (primer servicio a una vaca desde el 1 de mayo), con todo
+       lo que había hasta el último tacto antes de ese servicio. Parición continua: se cierra el 15 de marzo del año siguiente.
+       La foto guarda solo los números y no se vuelve a calcular nunca: viaja con el tambo (archivo, link y copia de la base)
+       y no se pierde al cargar un respaldo nuevo. Las zafras viejas se reconstruyen con la historia del respaldo. */
+    function lacGrp(n) { n = +n || 1; return n >= 4 ? '4' : String(n); }
+    var LACG = [['1', '1ª'], ['2', '2ª'], ['3', '3ª'], ['4', '4ª y más']];
+    function lacResumen(Z) {
+      var G = {}, nueva = function () { return { n: 0, sv: 0, pren: 0, sOk: 0, sRes: 0, ipps: 0, nIpps: 0, ipc: 0, nIpc: 0 }; };
+      var T = nueva();
+      Z.forEach(function (r) {
+        if (r.excl) return; var k = lacGrp(r.n), g = G[k] || (G[k] = nueva());
+        [g, T].forEach(function (o) {
+          o.n++; if (r.sz) o.sv++; if (r.conc) o.pren++; o.sOk += r.sOk || 0; o.sRes += r.sRes || 0;
+          if (r.s1) { o.ipps += A.diffDays(r.s1, r.p); o.nIpps++; }
+          if (r.conc) { o.ipc += A.diffDays(r.conc, r.p); o.nIpc++; }
+        });
+      });
+      G.T = T; return G;
+    }
+    function fotoSel() { return DB.sel && DB.sel.length ? DB.sel.slice().sort().join(',') : 'todo'; }
+    // inicio de la zafra del año y0 (la que empieza en mayo de y0, o en enero de y0 en los continuos)
+    function zafIni(y0, ini) {
+      if (esCont()) return y0 + '-01-01';
+      if (ini && +ini.slice(0, 4) === y0) return ini;
+      return primServ(y0 + '-05-01', (y0 + 1) + '-' + finMD()) || null;
+    }
+    // fecha con la que se cierra la zafra (null si todavía no se cerró)
+    function zafCorte(i0, ref) {
+      var y = +i0.slice(0, 4);
+      if (esCont()) { var c = (y + 1) + '-03-15'; return ref >= c ? c : null; }
+      var ns = primServ((y + 1) + '-05-01', ref); if (!ns) return null;
+      var ult = null;
+      zafAn().forEach(function (x) { ((x.h && x.h.ta) || []).forEach(function (t) { if (t[0] < ns && t[0] > i0 && (!ult || t[0] > ult)) ult = t[0]; }); });
+      return ult || A.addDays(ns, -1);
+    }
+    // los animales como estaban el día d: sin lo que pasó después (partos, servicios, tactos, bajas)
+    function anAl(an, d, ref) {
+      var hoy = A.diffDays(ref, d) < 60;
+      return an.map(function (x) {
+        var h = x.h; if (!h) return x;
+        var h2 = Object.assign({}, h, { pa: (h.pa || []).filter(function (q) { return q[0] <= d; }), ev: (h.ev || []).filter(function (e) { return e[0] <= d; }), ta: (h.ta || []).filter(function (t) { return t[0] <= d; }), ab: (h.ab || []).filter(function (f) { return f <= d; }) });
+        var y = Object.assign({}, x, { h: h2, salida: x.salida && x.salida <= d ? x.salida : null, desc: x.desc === '0000' ? (hoy ? '0000' : null) : (x.desc && x.desc <= d ? x.desc : null) });
+        return y;
+      });
+    }
+    function fotoZafra(an, i0, f0, corte, pev, ref) {
+      var A2 = anAl(an, corte, ref), Z = A.zafraPren(A2, esPren, esVacia, i0, f0, pev, corte);
+      var Q = A.pren150(A2, esPren, esVacia, i0, f0 < corte ? f0 : corte, pev, corte), R = zafResumen(Z, i0, Q), Q2 = [];
+      try { Q2 = A.pren150(A2, esPren, esVacia, i0, f0 < corte ? f0 : corte, pev, corte, 200).filter(function (r) { return !r.excl; }); } catch (e) {}
+      R.n200 = Q2.length; R.ok200 = Q2.filter(function (r) { return r.ok; }).length;
+      return { ini: i0, fin: f0, corte: corte, hecha: ref, rec: A.diffDays(ref, corte) > 60, cont: esCont(), pev: pev, R: R, L: lacResumen(Z) };
+    }
+    // arma las fotos que faltan de las zafras cerradas (hasta 5 para atrás, con la historia que tenga el respaldo)
+    function fotosZafras(an, ini, pev, ref) {
+      if (POBCALC || POBCORTE || DB.fuente !== 'syscaw' || !DB.hist) return false;
+      var F = DB.fotosZaf || {}, sk = fotoSel(), desde = DB.desdeHist || '0000', nuevo = false;
+      for (var j = 0; j < 6; j++) {
+        var y0 = +ini.slice(0, 4) - j, k = y0 + '|' + sk; if (F[k]) continue;
+        var i0 = zafIni(y0, ini); if (!i0 || i0 > ref || i0 < desde) continue;
+        var corte = zafCorte(i0, ref); if (!corte) continue;
+        try { F[k] = fotoZafra(an, i0, finZaf(i0), corte, pev, ref); nuevo = true; } catch (e) {}
+      }
+      if (nuevo) { DB.fotosZaf = F; setTimeout(function () { saveDB(); }, 0); }
+      return nuevo;
+    }
+    function fotoDe(i0) { if (POBCALC || POBCORTE) return null; var F = DB.fotosZaf || {}; return F[+i0.slice(0, 4) + '|' + fotoSel()] || null; }
     function prenDatos() {
       var ini = inicio21(), pev = pevActual(), ref = DB.fecha || today(), fin = finZaf(ini);
       var k = (DB.guardada || 0) + '|' + (DB.sel ? DB.sel.join(',') : '') + '|' + DB.animales.length + '|' + ini + '|' + pev + '|' + fin + '|' + ref;
@@ -2649,16 +2717,20 @@
       // con una o algunas unidades elegidas: todos los animales del respaldo, cada uno contado en la unidad donde estaba en cada fecha (pases)
       var an = zafAn();
       var desde = DB.desdeHist || '0000', Zs = [];
+      fotosZafras(an, ini, pev, ref);
       // zafra actual y hasta dos anteriores (con historial completo; si no, la foto guardada al cerrarla)
       var guard = {}; try { guard = JSON.parse(getP('zafras') || '{}') || {}; } catch (e) { guard = {}; }
       for (var j = 0; j < 3; j++) {
         var y0 = +ini.slice(0, 4) - j, i0 = j ? (esCont() ? y0 + ini.slice(4) : primServ(y0 + '-05-01', (y0 + 1) + '-' + finMD()) || y0 + ini.slice(4)) : ini, f0 = finZaf(i0);
         if (i0 > ref) continue;
-        if (j && i0 < desde) { if (guard[i0]) Zs.push({ ini: i0, fin: guard[i0].fin, lbl: zafLbl(i0), R: guard[i0].R, foto: true, estado: 'Cerrada' }); continue; }
+        var FZ = fotoDe(i0);
+        if (j && i0 < desde) { if (FZ) { Zs.push({ ini: FZ.ini, fin: FZ.fin, lbl: zafLbl(FZ.ini), R: FZ.R, foto: true, F: FZ, estado: 'Cerrada' }); continue; } if (guard[i0]) Zs.push({ ini: i0, fin: guard[i0].fin, lbl: zafLbl(i0), R: guard[i0].R, foto: true, estado: 'Cerrada' }); continue; }
         var Z = A.zafraPren(an, esPren, esVacia, i0, f0, pev, ref), corte = f0 < ref ? f0 : ref;
         var Q = A.pren150(an, esPren, esVacia, i0, corte, pev, ref), R = zafResumen(Z, i0, Q);
-        var estado = ref <= f0 ? 'En curso' : (R.pend <= R.n * 0.05 && A.diffDays(ref, f0) >= 35 ? 'Cerrada' : 'Provisoria');
-        Zs.push({ ini: i0, fin: f0, lbl: zafLbl(i0), Z: Z, an: an, R: R, estado: estado });
+        // cerrada: tiene foto (se cerró con el último tacto antes de la zafra siguiente, o el 15/3 en los continuos); sus números son los de la foto
+        var estado = FZ ? 'Cerrada' : ref <= f0 ? 'En curso' : 'Provisoria';
+        if (FZ) R = FZ.R;
+        Zs.push({ ini: i0, fin: f0, lbl: zafLbl(i0), Z: Z, an: an, R: R, F: FZ, estado: estado });
         if (estado === 'Cerrada' && R.n) guard[i0] = { fin: f0, R: R, f: ref };
       }
       try { setP('zafras', JSON.stringify(guard)); } catch (e) {}
@@ -2680,6 +2752,38 @@
       var u = cur[cur.length - 1];
       if (u && u.v != null) s += '<circle cx="' + X(u.w).toFixed(1) + '" cy="' + Y(u.v).toFixed(1) + '" r="3.5" style="fill:var(--pz1)"><title>Semana ' + u.w + ': ' + Math.round(u.v) + '% preñadas</title></circle>';
       return '<svg class="mchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Preñez acumulada por semana de la zafra, esta y la anterior">' + s + '</svg>';
+    }
+    function lacZafHTML() {
+      if (DB.fuente !== 'syscaw' || !DB.hist || esOperario()) return '';
+      var D; try { D = prenDatos(); } catch (e) { return ''; }
+      var Z0 = D.Zs[0]; if (!Z0) return '';
+      var F = Z0.F, G = F ? F.L : (Z0.Z ? lacResumen(Z0.Z) : null); if (!G || !G.T || !G.T.n) return '';
+      if (!document.getElementById('lzCss')) {
+        var st = document.createElement('style'); st.id = 'lzCss';
+        st.textContent = '.lztbl td.lzm{color:#B3261E}.lztbl td.lzm small{color:#B3261E;opacity:.85}@media (prefers-color-scheme:dark){.lztbl td.lzm,.lztbl td.lzm small{color:#F2B8B5}}' +
+          '.lztbl tr[data-lz]{cursor:pointer}.lztbl tr[data-lz]>td:first-child b{border-bottom:1.5px dotted currentColor}.lztbl tr.lzab>td{background:var(--chip,rgba(127,127,127,.12))}' +
+          '.lztbl tr.lzdet td{text-align:left;white-space:normal;padding:4px 6px 10px;font-size:13.5px;border-top:0}.lzvs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.lzvs button{font:inherit;font-size:13px;padding:4px 9px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}';
+        document.head.appendChild(st);
+      }
+      var pc = function (n, d) { return d ? Math.round(n / d * 100) : null; }, T = G.T, tv = { sv: pc(T.sv, T.n), c: pc(T.sOk, T.sRes), p: pc(T.pren, T.n) };
+      var celda = function (n, d, ref, tot) { var v = pc(n, d); if (v == null) return '<td>–</td>'; var mal = !tot && d >= 10 && ref != null && v <= ref - 5; return '<td' + (mal ? ' class="lzm"' : '') + '>' + v + '%<small>' + n + '/' + d + '</small></td>'; };
+      var dias = function (s, n) { return n ? Math.round(s / n) + ' días' : '–'; };
+      var fila = function (k, lbl, g, tot) {
+        var ab = state.lzAb === k;
+        var h = '<tr' + (tot ? ' class="ttot"' : ' data-lz="' + k + '"' + (ab ? ' class="lzab"' : '')) + '><td>' + (tot ? 'Tambo' : '<b>' + lbl + '</b>') + '</td><td>' + g.n + '</td>' +
+          celda(g.sv, g.n, tv.sv, tot) + celda(g.sOk, g.sRes, tv.c, tot) + celda(g.pren, g.n, tv.p, tot) + '</tr>';
+        if (ab && !tot) {
+          var vac = Z0.Z && !F ? Z0.Z.filter(function (r) { return !r.excl && !r.conc && lacGrp(r.n) === k; }).sort(function (a, b) { return String(a.rp).localeCompare(String(b.rp), 'es', { numeric: true }); }) : [];
+          h += '<tr class="lzdet"><td colspan="5">Parto a 1er servicio: <b>' + dias(g.ipps, g.nIpps) + '</b> · Parto a preñez: <b>' + dias(g.ipc, g.nIpc) + '</b>' +
+            (vac.length ? '<div class="cap" style="margin:8px 0 0">Sin preñar (' + vac.length + '):</div><div class="lzvs">' + vac.map(function (r) { return '<button data-rp="' + esc(r.rp) + '">' + esc(r.rp) + '</button>'; }).join('') + '</div>' : '') + '</td></tr>';
+        }
+        return h;
+      };
+      var filas = LACG.filter(function (c) { return G[c[0]] && G[c[0]].n; }).map(function (c) { return fila(c[0], c[1], G[c[0]]); }).join('');
+      var sub = F ? 'Cerrada con el tacto del ' + A.fmt(F.corte) + (F.rec ? ' · reconstruida' : '') : 'Desde el 1er servicio (' + A.fmt(Z0.ini) + ') hasta hoy';
+      return '<section class="card"><h2>' + zafLbl(Z0.ini) + ' por lactancia</h2><p class="cap" style="margin-top:0">' + sub + '</p>' +
+        '<table class="tbl rtbl titbl lztbl"><thead><tr><th>Lact.</th><th>Vacas</th><th>Servidas</th><th>Concep.</th><th>Preñadas</th></tr></thead><tbody>' + filas + fila('T', 'Tambo', T, true) + '</tbody></table>' +
+        '<p class="cap">Vacas: las de la zafra que cumplieron la espera voluntaria (sin descartes ni las que se fueron antes). Servidas y preñadas: % de esas vacas. Concepción: servicios que preñaron / servicios con resultado. En rojo, 5 puntos o más abajo del tambo (grupos de 10 o más). Tocá una lactancia para ver los intervalos y las vacas sin preñar.</p></section>';
     }
     function prenHTML() {
       if (!document.getElementById('pzCss')) {
@@ -3442,7 +3546,7 @@
       // agrupadas por tema; un grupo sin tarjetas no muestra su título
       // mosaico: cuatro cuadros que abren su propia pantalla con Volver; un tema sin tarjetas no aparece
       var G = [['Lo que pasó', partosOcHTML() + vovsHTML() + salTempHTML()],
-        ['Reproducción', repHTML() + prenPartosHTML() + tactosZafraHTML() + celosPerdidosHTML() + (prenOK() ? prenHTML() : '')],
+        ['Reproducción', repHTML() + lacZafHTML() + prenPartosHTML() + tactosZafraHTML() + celosPerdidosHTML() + (prenOK() ? prenHTML() : '')],
         ['Lo que viene', lecturaHTML() + probables + proyHTML() + guacheraHTML()],
         ['El rodeo', vacasAnioHTML() + idxCardHTML() + (prenOK() ? ccRodeoHTML() : '') + vidaHTML()]];
       return '<h1 class="ptitle">Rodeo</h1>' + catsHTML() + mosaicoHTML('rodeo', G);
@@ -5371,7 +5475,7 @@
       var t = tamboAct();
       return leerDB(TAMBOS.activo).then(function (o) {
         if (!o || !o.hist) throw new Error('El tambo no tiene datos cargados.');
-        return { animales: o.todos || o.animales || [], bajas: o.bajasT || o.bajas || [], vovsH: o.vovsH || null, ctrls: o.ctrls || [], curvas: o.curvas || null, config: o.config || {}, unidades: o.unidades || [], sel: null, unidadesSel: [], hist: o.hist, codes: o.codes, fecha: o.fecha, desdeHist: o.desdeHist, idProd: o.idProd && o.idProd.length ? o.idProd : ['L' + meta.id], tambo: (t && t.nombre) || PERFIL.nombre || '', origen: o.origen || 'syscaw', idsMano: o.idsMano || null };
+        return { animales: o.todos || o.animales || [], bajas: o.bajasT || o.bajas || [], vovsH: o.vovsH || null, ctrls: o.ctrls || [], curvas: o.curvas || null, config: o.config || {}, unidades: o.unidades || [], sel: null, unidadesSel: [], hist: o.hist, codes: o.codes, fecha: o.fecha, desdeHist: o.desdeHist, idProd: o.idProd && o.idProd.length ? o.idProd : ['L' + meta.id], tambo: (t && t.nombre) || PERFIL.nombre || '', origen: o.origen || 'syscaw', idsMano: o.idsMano || null, fotosZaf: o.fotosZaf || null };
       });
     }
     function subirDatos() {
@@ -8259,6 +8363,7 @@
       if ((cpt = e.target.closest('[data-ayud]'))) { ayuToggle(cpt.dataset.ayud); return; }
       if ((cpt = e.target.closest('[data-ayuk]'))) { state.ayu = cpt.dataset.ayuk; render(); window.scrollTo(0, 0); return; }
       if ((cpt = e.target.closest('[data-ayum]'))) { state.ayuOff = +cpt.dataset.ayum; render(); return; }
+      if ((cpt = e.target.closest('[data-lz]'))) { state.lzAb = state.lzAb === cpt.dataset.lz ? null : cpt.dataset.lz; render(); return; }
       var row = e.target.closest('[data-rp]');
       if (row) { openFicha(row.getAttribute('data-rp')); return; }
       var el;
