@@ -5922,7 +5922,9 @@
       var estado = function (x, D) {
         if (x.a.bTipo && x.a.bFecha && x.a.bFecha <= D) return null;
         var pa = x.h.pa, k = -1; for (var q = 0; q < pa.length; q++) if (pa[q][0] <= D) k = q;
-        if (k < 0) return pa.some(function (p) { return p[1] >= 2 && A.diffDays(p[0], D) <= 400 * (p[1] - 1); }) ? 'M' : null;
+        // sin parto anotado todavía: cuenta como vaca solo si su PRIMER parto anotado es de 2ª lactancia o más (ya era vaca antes
+        // de la historia). Antes miraba cualquier parto y contaba como vacas a las vaquillonas antes de su primer parto (1/12/2026)
+        if (k < 0) { var p0 = pa[0]; return p0 && p0[1] >= 2 && A.diffDays(p0[0], D) <= 400 * (p0[1] - 1) ? 'M' : null; }
         var p = pa[k], np = pa[k + 1], seco = p[5] || (np ? A.addDays(np[0], -A.SECADO) : null);
         return seco && seco <= D ? 'S' : 'O';
       };
@@ -7252,7 +7254,8 @@
        Todo se guarda en el almacenamiento grande del equipo (IndexedDB), no en el chico (localStorage). */
     var POBE = null;
     // versión de las cuentas del informe: subirla cuando cambia un cálculo, así los informes móviles guardados se rearman solos
-    var EJ_VER = 6; // 6: servidas y preñez general de las mismas vacas que la cascada
+    var EJ_VER = 7; // 7: vaca masa sin las vaquillonas antes de su primer parto
+    // 6: // 6: servidas y preñez general de las mismas vacas que la cascada
     // 5: la cascada cuenta las servidas // 4: en parición continua, servidas, preñez general e intervalos de enero a diciembre
     var EJ_MARGEN = 90, EJ_MES0 = null, EJ_SIN21 = false, EJ_FUERA21 = ['serv', 'serv3', 'pren', 'prenA', 'prenP'];
     var EJC = {}; // informes guardados: 'pobej:jj:2025' (el móvil, el último armado) y 'pobfoto:jj:2025:<hora>' (las fotos)
