@@ -681,8 +681,16 @@
       return idbGet(dbKey(id)).then(function (o) { return o; }, function () { return null; }).then(function (o) {
         if (!o) { try { var r = localStorage.getItem(KEY + ':' + id); if (r) o = JSON.parse(r); } catch (e) {} }
         if (o && o.todos && !o.animales) o.animales = [];
+        if (o && Array.isArray(o.animales)) fosappCic(o);
         return o && Array.isArray(o.animales) ? o : null;
       });
+    }
+    // FOSAPP: el estado 8 del control reproductivo es "ciclando" (1/12/2026). Los tambos guardados antes lo tenían como "Estado 8":
+    // se corrige al abrirlos, sin volver a cargar el respaldo
+    function fosappCic(o) {
+      if (o.origen !== 'fosapp' || !o.codes || !o.codes['8'] || !/^Estado 8/.test(o.codes['8'][0] || '')) return;
+      o.codes['8'] = ['Ciclando', 'Ciclando', '1'];
+      (o.animales || []).concat(o.todos || []).forEach(function (a) { if (a && a.estado === 'otro' && /^Estado 8/.test(a.result || '')) { a.estado = 'ciclando'; a.result = 'Ciclando'; } });
     }
     // deja activo un tambo: carga su libreta y sus ajustes
     function abrirTambo(id) {
