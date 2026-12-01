@@ -6004,10 +6004,20 @@
         // cascada de la preñez (informe de ejercicio): de las vacas de la zafra a las que parieron. Cada preñada de la zafra:
         // parió (parto entre 240 y 320 días de la concepción), salió preñada (vendida o muerta antes de parir), todavía por parir
         // (parto esperado después de la fecha del respaldo) o se perdió (aborto, vacía después o sin parto registrado)
-        if (r.zc && zc.Z && POBCORTE) {
+        // cada tambo con su ventana (1/12/2026): estacionales, la zafra (1 de mayo al 1 de febrero); parición continua, los servicios
+        // de enero a diciembre del año anterior (en el informe anual), con las mismas cuentas de la zafra
+        var cZ = r.zc && zc.Z ? { Z: zc.Z, R: zc.R, lbl: zc.lbl } : null;
+        if (r.sTodo && POBCORTE && POBCORTE.anual) {
+          cZ = null;
+          try {
+            var ca0 = (POBCORTE.yA - 1) + '-01-01', ca1 = (POBCORTE.yA - 1) + '-12-31';
+            if (ca0 >= (DB.desdeHist || '0000')) { var cZz = A.zafraPren(zafAn(), esPren, esVacia, ca0, ca1, pevActual(), ref); var cR = zafResumen(cZz, ca0, []); if (cR.n >= 30) cZ = { Z: cZz, R: cR, lbl: 'Servicios ' + (POBCORTE.yA - 1), cont: true }; }
+          } catch (eC) {}
+        }
+        if (cZ && POBCORTE) {
           var HM = {}; infLista().forEach(function (x) { HM[x.a.rp] = x; });
-          var K = { n0: zc.R.n0, n: zc.R.n, desc: zc.R.desc, antes: zc.R.antes + (zc.R.pase || 0), pren: 0, par: 0, sal: 0, porP: 0, perd: 0, lbl: zc.lbl }, hoyR = POBCORTE.resp || ref;
-          zc.Z.forEach(function (z) {
+          var K = { n0: cZ.R.n0, n: cZ.R.n, desc: cZ.R.desc, antes: cZ.R.antes + (cZ.R.pase || 0), pren: 0, par: 0, sal: 0, porP: 0, perd: 0, lbl: cZ.lbl, cont: !!cZ.cont }, hoyR = POBCORTE.resp || ref;
+          cZ.Z.forEach(function (z) {
             if (z.excl || !z.conc) return; K.pren++;
             var x = HM[z.rp], pa = x ? (x.h.pa || []) : [], b = x ? x.a.bFecha : null;
             if (pa.some(function (p) { var d = A.diffDays(p[0], z.conc); return !/^A/.test(p[2] || '') && d >= 240 && d <= 320; })) { K.par++; return; }
@@ -7042,11 +7052,11 @@
     // cascada de la preñez: de la vaca masa a las vacas que parieron (tambos estacionales con la zafra cerrada).
     // Como todo en Población, es el tambo promedio: cada tambo llevado a 100 vacas de vaca masa y promediado (cada uno pesa igual)
     function ejCascHTML(F) {
-      var C = F.filter(function (f) { return f.casc && f.vm && f.casc.n >= 30; }); if (C.length < 3) return '<p class="hint">No hay tambos de servicio estacional con la zafra cerrada en este período.</p>';
+      var C = F.filter(function (f) { return f.casc && f.vm && f.casc.n >= 30; }); if (C.length < 3) return '<p class="hint">No hay tambos con la zafra (o los servicios del año anterior) cerrada en este período.</p>';
       var K = ['n0', 'n', 'desc', 'antes', 'pren', 'par', 'sal', 'porP', 'perd'], T = { vm: 0 }, M = {};
       K.forEach(function (k) { T[k] = 0; M[k] = 0; });
       C.forEach(function (f) { T.vm += f.vm; K.forEach(function (k) { T[k] += f.casc[k] || 0; M[k] += (f.casc[k] || 0) / f.vm * 100 / C.length; }); });
-      var lbl = pobModa(C, function (f) { return f.casc.lbl; }) || 'la zafra', r = function (x) { return Math.round(x); }, p = function (a, b) { return b ? Math.round(a / b * 100) : 0; };
+      var nCo = C.filter(function (f) { return f.casc.cont; }).length, lbl = pobModa(C.filter(function (f) { return !f.casc.cont; }), function (f) { return f.casc.lbl; }) || 'la zafra', lblT = nCo ? lbl + ' (estacionales) · ' + (pobModa(C.filter(function (f) { return f.casc.cont; }), function (f) { return f.casc.lbl; }) || '').toLowerCase() + ' (parición continua)' : lbl, r = function (x) { return Math.round(x); }, p = function (a, b) { return b ? Math.round(a / b * 100) : 0; };
       var mx = Math.max(100, M.n0), fila = function (t, n, sub, col, de) {
         return '<div class="ejcf"><div class="ejct"><b>' + t + '</b><small>' + sub + '</small></div><div class="ejcb"><i style="width:' + (n / mx * 100).toFixed(1) + '%;background:' + col + '"></i></div><div class="ejcn"><b>' + r(n) + '</b><small>' + (de || '') + '</small></div></div>';
       };
@@ -7059,7 +7069,7 @@
       var anual = POBE && POBE.R && POBE.R.tipo === 'an', fuera = pV == null ? null : Math.max(0, r(pV) - r(M.par));
       if (anual) cmp = '';
       var cmp = anual ? '' : pV == null ? '' : '<div class="ejcf" style="margin-top:14px;padding-top:10px;border-top:1px dashed var(--line)"><div class="ejct"><b>Partos de vacas del período</b><small>todos los partos de vacas del período, de cualquier concepción, en los mismos tambos</small></div><div class="ejcb"><i style="width:' + (pV / mx * 100).toFixed(1) + '%;background:#7A5A2B"></i></div><div class="ejcn"><b>' + r(pV) + '</b><small>' + (r(pV) - r(M.par) >= 0 ? '+' : '−') + Math.abs(r(pV) - r(M.par)) + ' contra la cascada</small></div></div>';
-      return '<section class="card ejcasc"><h2>Cascada de la preñez · ' + esc(lbl) + '</h2><p class="cap" style="margin-top:0">Cada 100 vacas de vaca masa (promedio de vacas en ordeñe y secas del período), cuántas llegan a cada paso. Promedio de ' + C.length + ' tambos con servicio estacional y la zafra cerrada (cada tambo pesa igual).</p>' +
+      return '<section class="card ejcasc"><h2>Cascada de la preñez · ' + esc(lblT) + '</h2><p class="cap" style="margin-top:0">Cada 100 vacas de vaca masa (promedio de vacas en ordeñe y secas del período), cuántas llegan a cada paso. Promedio de ' + C.length + ' tambos (cada tambo pesa igual)' + (nCo ? ': ' + (C.length - nCo) + ' estacionales con la zafra (del 1 de mayo al 1 de febrero) y ' + nCo + ' de parición continua con los servicios de enero a diciembre' : '') + '.</p>' +
         '<div class="ejch"><span></span><span></span><span>cada 100</span></div>' +
         fila('Vaca masa', 100, nf(T.vm) + ' vacas promedio en los ' + C.length + ' tambos', '#9AA5B1', '') +
         fila('Pasaron por la zafra', M.n0, 'las del inicio y las que parieron durante la zafra', '#6B8FC2', '') +
@@ -7067,7 +7077,7 @@
         fila('Preñadas', M.pren, 'de la zafra', '#185FA5', pPren + '% de las aptas') +
         fila('Parieron', M.par, 'parto entre 240 y 320 días de la concepción', '#BA7517', pPar + '% de las preñadas' + (M.porP >= 0.05 ? '*' : '')) +
         '<div class="mleg" style="margin-top:10px"><span><i style="background:#EF9F27"></i>Salieron preñadas <b>' + nf(M.sal, 1) + '</b></span><span><i style="background:#E24B4A"></i>Se perdieron o sin parto anotado <b>' + nf(M.perd, 1) + '</b></span>' + (M.porP >= 0.05 ? '<span><i style="background:#B4B2A9"></i>Todavía por parir <b>' + nf(M.porP, 1) + '</b></span>' : '') + '<span style="color:var(--muted)">(cada 100 de vaca masa)</span></div>' +
-        cmp + '<p class="cap">' + (anual && fuera != null ? 'Los partos de vacas ' + (POBE.R.encurso ? 'de los últimos 12 meses' : 'del año') + ' fueron ' + r(pV) + ' cada 100 de vaca masa: ' + r(M.par) + ' de la zafra y ' + fuera + ' de servicios fuera de la zafra. ' : '') + 'De cada 100 vacas de vaca masa, ' + r(M.n) + ' estuvieron aptas para preñar, se preñó el ' + pPren + '% de ellas y parió el ' + pPar + '% de las preñadas: ' + r(M.par) + ' partos cada 100 de vaca masa. Las que pasaron por la zafra pueden ser más que la vaca masa porque el rodeo rota en el año (entran las que paren y salen las que se van).' + (M.porP >= 0.05 ? ' *Sin contar las que todavía no llegaron a la fecha de parto.' : '') + ' ' + (anual ? '' : 'La última barra son todos los partos de vacas del período: la diferencia con los que parieron de la zafra son los partos que vienen de la zafra anterior o de servicios fuera de la zafra, menos los de esta zafra que caen después del cierre.') + '</p></section>';
+        cmp + '<p class="cap">' + (anual && fuera != null ? 'Los partos de vacas ' + (POBE.R.encurso ? 'de los últimos 12 meses' : 'del año') + ' fueron ' + r(pV) + ' cada 100 de vaca masa: ' + r(M.par) + ' de la zafra y ' + fuera + ' de servicios fuera de la zafra' + (nCo ? ' (o, en los de parición continua, del año de servicios)' : '') + '. ' : '') + 'De cada 100 vacas de vaca masa, ' + r(M.n) + ' estuvieron aptas para preñar, se preñó el ' + pPren + '% de ellas y parió el ' + pPar + '% de las preñadas: ' + r(M.par) + ' partos cada 100 de vaca masa. Las que pasaron por la zafra pueden ser más que la vaca masa porque el rodeo rota en el año (entran las que paren y salen las que se van).' + (M.porP >= 0.05 ? ' *Sin contar las que todavía no llegaron a la fecha de parto.' : '') + ' ' + (anual ? '' : 'La última barra son todos los partos de vacas del período: la diferencia con los que parieron de la zafra son los partos que vienen de la zafra anterior o de servicios fuera de la zafra, menos los de esta zafra que caen después del cierre.') + '</p></section>';
     }
     function ejCss() {
       if (document.getElementById('ejCss')) return;
