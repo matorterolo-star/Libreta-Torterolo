@@ -6155,9 +6155,9 @@
         // tasas de 21 días de los últimos 12 meses (ciclos cerrados), para los tambos que sirven todo el año
         r.T12 = suma(A.ciclos21(an, esPren, A.addDays(ref, -364), pev, ref));
         if (A.addDays(ref, -729) >= (DB.desdeHist != null ? DB.desdeHist : A.addDays(ref, -730))) r.T12A = suma(A.ciclos21(an, esPren, A.addDays(ref, -729), pev, A.addDays(ref, -365)));
-        // informe anual: en los tambos de parición continua la reproducción es la de enero a diciembre del año anterior (su "zafra")
+        // informe anual: en los tambos de parición continua la reproducción es la de enero a diciembre del mismo año (su "zafra")
         if (POBCORTE && POBCORTE.anual) {
-          var a0 = (POBCORTE.yA - 1) + '-01-01', a1 = (POBCORTE.yA - 1) + '-12-31';
+          var a0 = POBCORTE.yA + '-01-01', a1 = POBCORTE.yA + '-12-31';
           r.T12 = a0 >= (DB.desdeHist || '0000') ? suma(A.ciclos21(an, esPren, a0, pev, a1)) : null; r.T12A = null;
         }
         // concepción de más de 65%: casi seguro toro sin anotar; sale de los indicadores de servicios como los marcados con toro
@@ -6200,6 +6200,8 @@
       // cierre de zafra: la última zafra terminada (si la actual está en curso, la anterior), como en Comparar zafras
       try {
         PZC.k = null; var PD = prenDatos(), Zs = PD.Zs, zc = Zs[0] && Zs[0].estado === 'En curso' ? Zs[1] : Zs[0];
+        // informe anual: la zafra que empezó en el año del informe, ya cerrada
+        if (POBCORTE && POBCORTE.anual) zc = Zs.filter(function (z) { return z.ini && +z.ini.slice(0, 4) === POBCORTE.yA && z.estado !== 'En curso'; })[0] || null;
         // con muchos servicios sin tacto la preñez total queda corta: no entra
         if (zc && zc.R && zc.R.n >= 30 && (zc.R.pend || 0) <= zc.R.n * 0.1) r.zc = { lbl: zc.lbl, estado: zc.estado, R: zc.R };
         // cascada de la preñez (informe de ejercicio): de las vacas de la zafra a las que parieron. Cada preñada de la zafra:
@@ -6211,8 +6213,8 @@
         if (r.sTodo && POBCORTE && POBCORTE.anual) {
           cZ = null;
           try {
-            var ca0 = (POBCORTE.yA - 1) + '-01-01', ca1 = (POBCORTE.yA - 1) + '-12-31';
-            if (ca0 >= (DB.desdeHist || '0000')) { var cZz = A.zafraPren(zafAn(), esPren, esVacia, ca0, ca1, pevActual(), ref); var cR = zafResumen(cZz, ca0, []); if (cR.n >= 30) cZ = { Z: cZz, R: cR, lbl: 'Servicios ' + (POBCORTE.yA - 1), cont: true }; }
+            var ca0 = POBCORTE.yA + '-01-01', ca1 = POBCORTE.yA + '-12-31';
+            if (ca0 >= (DB.desdeHist || '0000')) { var cZz = A.zafraPren(zafAn(), esPren, esVacia, ca0, ca1, pevActual(), ref); var cR = zafResumen(cZz, ca0, []); if (cR.n >= 30) cZ = { Z: cZz, R: cR, lbl: 'Servicios ' + POBCORTE.yA, cont: true }; }
           } catch (eC) {}
         }
         if (cZ && POBCORTE) {
@@ -6245,7 +6247,7 @@
           r.zw = { cur: zc2, prev: zp2, lbl: cur.lbl, plbl: prev ? prev.lbl : '' };
         }
         // preñadas a 150 días en leche de los últimos 12 meses: no depende de la época de servicio
-        var an0 = POBCORTE && POBCORTE.anual, q0 = an0 ? (POBCORTE.yA - 1) + '-01-01' : A.addDays(ref, -365), q1 = an0 ? (POBCORTE.yA - 1) + '-12-01' : A.addDays(ref, -30), Q12 = A.pren150(PD.an, esPren, esVacia, q0, q1, PD.pev, ref).filter(function (q) { return !q.excl; });
+        var an0 = POBCORTE && POBCORTE.anual, q0 = an0 ? POBCORTE.yA + '-01-01' : A.addDays(ref, -365), q1 = an0 ? POBCORTE.yA + '-12-01' : A.addDays(ref, -30), Q12 = A.pren150(PD.an, esPren, esVacia, q0, q1, PD.pev, ref).filter(function (q) { return !q.excl; });
         if (Q12.length >= 30) r.p150 = Q12.filter(function (q) { return q.ok; }).length / Q12.length * 100;
         // la misma cuenta a los 200 días en leche (vacas que cumplieron 200 días en los 12 meses)
         var Q2 = A.pren150(PD.an, esPren, esVacia, q0, q1, PD.pev, ref, 200).filter(function (q) { return !q.excl; });
@@ -7173,7 +7175,7 @@
       var sC = sec('Lo que viene');
       var hC = '<div class="pobC">' + pobBlk(3, 'Lo que viene', 'Partos confirmados por tacto, a la fecha de cada respaldo') + pobTabla(sC, FL) + pobCurvaPartos(FL) + '</div>';
       return (parte === 'mon' ? '<section class="card rkhead"><h2>Monitoreo de la población</h2><p class="cap">Lo que está pasando: la zafra en curso (tasas de servicio, concepción y preñez cada 21 días, preñez acumulada contra la zafra anterior) y lo que viene (partos confirmados por tacto), a la fecha de cada respaldo. Cada fila: el 25%, la mediana, el 75% y el promedio de los tambos (cada uno pesa igual). Tocá una fila para ver cómo se reparten los tambos.</p></section>'
-        : '<section class="card rkhead"><h2>Informe anual de la población</h2><p class="cap">Lo que pasó: el año cerrado y la zafra que parió en ese año. Cada fila: el 25%, la mediana, el 75% y el promedio de los tambos (cada uno pesa igual). Tocá una fila para ver cómo se reparten los tambos.</p></section>') + sum + (parte === 'mon' ? hB.replace(pobBlk(2, 'La temporada en curso', 'Hoy, a la fecha de cada respaldo'), pobBlk(1, 'La zafra en curso', 'Hoy, a la fecha de cada respaldo')).replace(pobBlk(3, 'Lo que viene', 'Partos confirmados por tacto, a la fecha de cada respaldo'), '') + hC.replace(pobBlk(3, 'Lo que viene', 'Partos confirmados por tacto, a la fecha de cada respaldo'), pobBlk(2, 'Lo que viene', 'Partos confirmados por tacto, a la fecha de cada respaldo')) : hA) + '<p class="ifirma">Dr. Mauro Torterolo</p>';
+        : '<section class="card rkhead"><h2>Informe anual de la población</h2><p class="cap">Lo que pasó en un año ya cerrado, de enero a diciembre: los partos, las bajas, la leche y el rodeo, y la reproducción de la zafra de ese año. Cada fila: el 25%, la mediana, el 75% y el promedio de los tambos (cada uno pesa igual). Tocá una fila para ver cómo se reparten los tambos.</p></section>') + sum + (parte === 'mon' ? hB.replace(pobBlk(2, 'La temporada en curso', 'Hoy, a la fecha de cada respaldo'), pobBlk(1, 'La zafra en curso', 'Hoy, a la fecha de cada respaldo')).replace(pobBlk(3, 'Lo que viene', 'Partos confirmados por tacto, a la fecha de cada respaldo'), '') + hC.replace(pobBlk(3, 'Lo que viene', 'Partos confirmados por tacto, a la fecha de cada respaldo'), pobBlk(2, 'Lo que viene', 'Partos confirmados por tacto, a la fecha de cada respaldo')) : hA) + '<p class="ifirma">Dr. Mauro Torterolo</p>';
     }
     /* ===== Informe de ejercicio (modo veterinario): la población cortada en un ejercicio cerrado =====
        Julio–junio o año calendario: dos informes por año. Entra cada tambo cuyo respaldo es de 90 días o más después del cierre
@@ -7184,21 +7186,23 @@
        Todo se guarda en el almacenamiento grande del equipo (IndexedDB), no en el chico (localStorage). */
     var POBE = null;
     // versión de las cuentas del informe: subirla cuando cambia un cálculo, así los informes móviles guardados se rearman solos
-    var EJ_VER = 2;
+    var EJ_VER = 3; // 3 (1/12/2026): el año va con su propia zafra (antes, con la zafra anterior)
     var EJ_MARGEN = 90, EJ_MES0 = null, EJ_SIN21 = false, EJ_FUERA21 = ['serv', 'serv3', 'pren', 'prenA', 'prenP'];
     var EJC = {}; // informes guardados: 'pobej:jj:2025' (el móvil, el último armado) y 'pobfoto:jj:2025:<hora>' (las fotos)
-    // informe anual (desde el 1/12/2026 el único): la dinámica (partos, bajas, leche, rodeo) del año calendario y la reproducción de
-    // la zafra anterior, que es la que pare en ese año: estacionales del primer servicio desde el 1 de mayo al 1 de febrero,
-    // parición continua de enero a diciembre del año anterior. Se arma con respaldos del 1 de enero siguiente en adelante.
+    // informe anual (1/12/2026, corregido): cuenta solo lo que pasó en el año calendario Y. La dinámica (partos, bajas, leche, rodeo)
+    // de enero a diciembre de Y y la reproducción de la zafra Y (estacionales: primer servicio desde el 1 de mayo de Y al 1 de
+    // febrero; parición continua: servicios de enero a diciembre de Y). Solo años cerrados: el año aparece cuando su zafra ya
+    // está tactada (desde el 15 de marzo siguiente) y entran los tambos con respaldo de esa fecha en adelante. No hay año en curso:
+    // la zafra en curso se sigue en Monitoreo.
     function ejPeriodo(tipo, y) {
-      if (tipo === 'an') return { tipo: 'an', y: y, y0: y - 1, d0: y + '-01-01', dh: (y - 1) + '-05-01', cierre: y + '-12-31', margen: 1, lbl: 'Año ' + y + ' · zafra ' + String(y - 1).slice(2), corto: String(y) };
+      if (tipo === 'an') return { tipo: 'an', y: y, y0: y, d0: y + '-01-01', dh: y + '-01-01', cierre: y + '-12-31', lim: (y + 1) + '-03-15', refRep: (y + 1) + '-04-30', lbl: 'Año ' + y, corto: String(y) };
       return tipo === 'cal' ? { tipo: 'cal', y: y, y0: y, d0: y + '-01-01', cierre: y + '-12-31', lbl: 'Año ' + y, corto: String(y) }
         : { tipo: 'jj', y: y, y0: y, d0: y + '-07-01', cierre: (y + 1) + '-06-30', lbl: 'Ejercicio ' + String(y).slice(2) + '/' + String(y + 1).slice(2), corto: String(y).slice(2) + '/' + String(y + 1).slice(2) };
     }
     // ejercicios ya cerrados, del más nuevo al más viejo
     function ejOpciones(tipo) {
       var hoy = today(), y = +hoy.slice(0, 4), L = [];
-      for (var k = y; k >= y - 6 && L.length < 4; k--) { var P = ejPeriodo(tipo, k); if (P.cierre < hoy) L.push(P); else if (tipo === 'an' && hoy >= k + '-03-01') { P.encurso = true; P.lbl = 'Año ' + k + ' en curso · zafra ' + String(k - 1).slice(2); P.corto = k + ' en curso'; L.push(P); } }
+      for (var k = y; k >= y - 6 && L.length < 4; k--) { var P = ejPeriodo(tipo, k); if (P.cierre < hoy && (!P.lim || P.lim <= hoy)) L.push(P); }
       return L;
     }
     function ejSel() {
@@ -7207,7 +7211,7 @@
     }
     function ejClave(P) { return 'pobej:' + P.tipo + ':' + P.y; }
     function ejLeer(P) { return P ? EJC[ejClave(P)] || null : null; }
-    function ejFotos(P) { var pre = 'pobfoto:' + P.tipo + ':' + P.y + ':'; return Object.keys(EJC).filter(function (k) { return k.indexOf(pre) === 0; }).sort().reverse().map(function (k) { return { k: k, R: EJC[k] }; }); }
+    function ejFotos(P) { var pre = 'pobfoto:' + P.tipo + ':' + P.y + ':'; return Object.keys(EJC).filter(function (k) { return k.indexOf(pre) === 0 && !(P.tipo === 'an' && (EJC[k].v || 0) < 3); }).sort().reverse().map(function (k) { return { k: k, R: EJC[k] }; }); }
     function ejGuardar(k, R) { EJC[k] = R; return idbSet(k, R).then(function () { return true; }, function () { return false; }); }
     function idbKeys() { return idb().then(function (db) { return new Promise(function (res) { var q = db.transaction('kv').objectStore('kv').getAllKeys(); q.onsuccess = function () { res(q.result || []); }; q.onerror = function () { res([]); }; }); }, function () { return []; }); }
     // trae a memoria los informes guardados; los que estaban en localStorage (antes del 30/11/2026) pasan a IndexedDB sin perderse
@@ -7243,7 +7247,7 @@
     }
     function ejCalc(P) {
       // año en curso: entra el tambo con respaldo desde marzo (la zafra anterior ya tactada); cada tambo se corta en su respaldo
-      var lim = P.encurso ? P.y + '-03-01' : A.addDays(P.cierre, P.margen != null ? P.margen : EJ_MARGEN);
+      var lim = ejLim(P);
       POBE = { cargando: true, P: P, prog: '' }; render();
       var L = TAMBOS.lista.slice(), F = [], fuera = [], tf = {}, i = 0;
       L.forEach(function (t) { tf[t.id] = t.fecha || ''; });
@@ -7262,15 +7266,34 @@
           else if (!o.fecha || o.fecha < lim) fuera.push({ nombre: nom, motivo: 'respaldo del ' + (o.fecha ? A.fmt(o.fecha) : '?') + ' (hace falta del ' + A.fmt(lim) + ' en adelante)' });
           else if (o.desdeHist && o.desdeHist > (P.dh || P.d0)) fuera.push({ nombre: nom, motivo: 'el respaldo no tiene la historia del período (empieza el ' + A.fmt(o.desdeHist) + ')' });
           else {
-            var refT = P.encurso && o.fecha < P.cierre ? o.fecha : P.cierre;
-            POBCORTE = { ref: refT, tacto: P.encurso ? o.fecha : lim, y0: P.y0, yA: P.y, anual: P.tipo === 'an', finMD: P.tipo === 'an' ? '02-01' : null };
-            try { var us = pobUnidades(t, o); if (us) us.forEach(function (u) { F.push(pobResumen(t, o, u)); }); else F.push(pobResumen(t, o)); }
+            try { var us = pobUnidades(t, o); if (us) us.forEach(function (u) { F.push(ejResumen(P, t, o, u, lim)); }); else F.push(ejResumen(P, t, o, null, lim)); }
             finally { POBCORTE = null; }
           }
           setTimeout(paso, 30);
         }, function () { fuera.push({ nombre: t.nombre || 'Sin nombre', motivo: 'no se pudo leer' }); setTimeout(paso, 30); });
       };
       setTimeout(paso, 30);
+    }
+    function ejLim(P) { return P.lim || A.addDays(P.cierre, P.margen != null ? P.margen : EJ_MARGEN); }
+    // un tambo en el informe. Anual: dos pasadas con las mismas cuentas de siempre. La dinámica, cortada el 31/12 del año; la
+    // reproducción (zafra del año), cortada al 30 de abril siguiente (o en el respaldo si es anterior), con los tactos hasta ahí.
+    // De la segunda pasada se toman solo los indicadores de la zafra.
+    var EJ_REP = ['T', 'T3', 'TA', 'TP', 'iniAnt', 'finAnt', 'ini', 'sTodo', 'sCorte', 'T12', 'T12A', 'toroAuto', 'toroConc', 'ips', 'ipp', 'spp', 'pg', 'ps', 'zc', 'casc', 'p150', 'p200', 'vaq'];
+    function ejResumen(P, t, o, u, lim) {
+      if (P.tipo !== 'an') {
+        POBCORTE = { ref: P.cierre, tacto: lim, y0: P.y0, yA: P.y, anual: false, finMD: null };
+        return pobResumen(t, o, u || undefined);
+      }
+      POBCORTE = { ref: P.cierre, tacto: A.addDays(P.cierre, 1), y0: P.y, yA: P.y, anual: true, finMD: '02-01' };
+      var D = pobResumen(t, o, u || undefined);
+      var refR = o.fecha < P.refRep ? o.fecha : P.refRep;
+      POBCORTE = { ref: refR, tacto: refR, y0: P.y, yA: P.y, anual: true, rep: true, finMD: '02-01' };
+      var Rr = pobResumen(t, o, u || undefined);
+      if (D.sin || Rr.sin) return D;
+      EJ_REP.forEach(function (k) { if (Rr[k] !== undefined) D[k] = Rr[k]; else delete D[k]; });
+      if (Rr.error && !D.error) D.error = Rr.error;
+      D.refRep = refR;
+      return D;
     }
     // cerrar el informe: una foto del móvil tal como está, con su fecha (no se pisa: cada cierre es una foto nueva)
     function ejFoto() {
@@ -7318,9 +7341,9 @@
       var pPren = p(M.pren, M.n), pPar = p(M.par, M.pren - M.porP);
       // para comparar: los partos de vacas del período en los mismos tambos y pesando igual a cada tambo (la cuenta de "Partos de vacas")
       var CP = C.filter(function (f) { return f.pv && f.pv.length; }), pV = CP.length ? CP.reduce(function (a, f) { return a + f.pv.reduce(function (x, y) { return x + y; }, 0) / f.vm * 100; }, 0) / CP.length : null;
-      // informe anual: la zafra anterior es la que pare en el año, así que no hace falta otra barra; se dice en una frase
-      // cuántos partos del año vinieron de servicios fuera de la zafra (antes del 1 de mayo o después del 1 de febrero)
-      var anual = POBE && POBE.R && POBE.R.tipo === 'an', fuera = pV == null ? null : Math.max(0, r(pV) - r(M.par));
+      // informe anual: la cascada es la de la zafra del año; sus partos caen en el año siguiente, así que no se compara con los
+      // partos del año (esos vienen de la zafra anterior)
+      var anual = POBE && POBE.R && POBE.R.tipo === 'an';
       if (anual) cmp = '';
       var cmp = anual ? '' : pV == null ? '' : '<div class="ejcf" style="margin-top:14px;padding-top:10px;border-top:1px dashed var(--line)"><div class="ejct"><b>Partos de vacas del período</b><small>todos los partos de vacas del período, de cualquier concepción, en los mismos tambos</small></div><div class="ejcb"><i style="width:' + (pV / mx * 100).toFixed(1) + '%;background:#7A5A2B"></i></div><div class="ejcn"><b>' + r(pV) + '</b><small>' + (r(pV) - r(M.par) >= 0 ? '+' : '−') + Math.abs(r(pV) - r(M.par)) + ' contra la cascada</small></div></div>';
       return '<section class="card ejcasc"><h2>Cascada de la preñez · ' + esc(lblT) + '</h2><p class="cap" style="margin-top:0">Cada 100 vacas de vaca masa (promedio de vacas en ordeñe y secas del período), cuántas llegan a cada paso. Promedio de ' + C.length + ' tambos (cada tambo pesa igual)' + (nCo ? ': ' + (C.length - nCo) + ' estacionales con la zafra (del 1 de mayo al 1 de febrero) y ' + nCo + ' de parición continua con los servicios de enero a diciembre' : '') + '.</p>' +
@@ -7331,7 +7354,7 @@
         fila('Preñadas', M.pren, 'de la zafra', '#185FA5', pPren + '% de las aptas') +
         fila('Parieron', M.par, 'parto entre 240 y 320 días de la concepción', '#BA7517', pPar + '% de las preñadas' + (M.porP >= 0.05 ? '*' : '')) +
         '<div class="mleg" style="margin-top:10px"><span><i style="background:#EF9F27"></i>Salieron preñadas <b>' + nf(M.sal, 1) + '</b></span><span><i style="background:#E24B4A"></i>Se perdieron o sin parto anotado <b>' + nf(M.perd, 1) + '</b></span>' + (M.porP >= 0.05 ? '<span><i style="background:#B4B2A9"></i>Todavía por parir <b>' + nf(M.porP, 1) + '</b></span>' : '') + '<span style="color:var(--muted)">(cada 100 de vaca masa)</span></div>' +
-        cmp + '<p class="cap">' + (anual && fuera != null ? 'Los partos de vacas ' + (POBE.R.encurso ? 'de los últimos 12 meses' : 'del año') + ' fueron ' + r(pV) + ' cada 100 de vaca masa: ' + r(M.par) + ' de la zafra y ' + fuera + ' de servicios fuera de la zafra' + (nCo ? ' (o, en los de parición continua, del año de servicios)' : '') + '. ' : '') + 'De cada 100 vacas de vaca masa, ' + r(M.n) + ' estuvieron aptas para preñar, se preñó el ' + pPren + '% de ellas y parió el ' + pPar + '% de las preñadas: ' + r(M.par) + ' partos cada 100 de vaca masa. Las que pasaron por la zafra pueden ser más que la vaca masa porque el rodeo rota en el año (entran las que paren y salen las que se van).' + (M.porP >= 0.05 ? ' *Sin contar las que todavía no llegaron a la fecha de parto.' : '') + ' ' + (anual ? '' : 'La última barra son todos los partos de vacas del período: la diferencia con los que parieron de la zafra son los partos que vienen de la zafra anterior o de servicios fuera de la zafra, menos los de esta zafra que caen después del cierre.') + '</p></section>';
+        cmp + '<p class="cap">' + (anual ? 'Las preñadas de la zafra paren al año siguiente: "Parieron" cuenta los partos anotados hasta la fecha de cada respaldo. ' : '') + 'De cada 100 vacas de vaca masa, ' + r(M.n) + ' estuvieron aptas para preñar, se preñó el ' + pPren + '% de ellas y parió el ' + pPar + '% de las preñadas: ' + r(M.par) + ' partos cada 100 de vaca masa. Las que pasaron por la zafra pueden ser más que la vaca masa porque el rodeo rota en el año (entran las que paren y salen las que se van).' + (M.porP >= 0.05 ? ' *Sin contar las que todavía no llegaron a la fecha de parto.' : '') + ' ' + (anual ? '' : 'La última barra son todos los partos de vacas del período: la diferencia con los que parieron de la zafra son los partos que vienen de la zafra anterior o de servicios fuera de la zafra, menos los de esta zafra que caen después del cierre.') + '</p></section>';
     }
     function ejCss() {
       if (document.getElementById('ejCss')) return;
@@ -7344,21 +7367,21 @@
       var tipo = state.ejTipo || 'an', ops = ejOpciones(tipo), P = ejSel(), R = S.R && P && S.R.tipo === P.tipo && S.R.y === P.y ? S.R : null;
       var ctrl = '<div class="noprint"><div class="filters" style="margin:6px 0">' + [].map(function (c) { return '<button class="fchip" data-a="ejtipo" data-et="' + c[0] + '" aria-pressed="' + (tipo === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div>' +
         '<div class="filters" style="margin:0 0 6px">' + ops.map(function (p) { return '<button class="fchip" data-a="ejy" data-ey="' + p.y + '" aria-pressed="' + (P && p.y === P.y) + '">' + esc(p.corto) + (ejFotos(p).length ? ' · foto' : '') + '</button>'; }).join('') + '</div></div>';
-      var tit = pobBlk(1, P ? P.lbl : 'El último ejercicio cerrado', P ? (P.tipo === 'an' ? 'Partos, bajas, leche y rodeo ' + (P.encurso ? 'de los últimos 12 meses a la fecha de cada respaldo (el año se cierra el 31/12)' : 'del ' + A.fmt(P.d0) + ' al ' + A.fmt(P.cierre)) + ' · reproducción de la zafra ' + String(P.y0).slice(2) + ' (estacionales del 1/5/' + String(P.y0).slice(2) + ' al 1/2/' + String(P.y).slice(2) + '; parición continua de enero a diciembre de ' + P.y0 + ')' : 'Del ' + A.fmt(P.d0) + ' al ' + A.fmt(P.cierre) + ' · cada tambo cortado al cierre, con las mismas cuentas') : 'No hay períodos cerrados');
+      var tit = pobBlk(1, P ? P.lbl : 'El último año cerrado', P ? (P.tipo === 'an' ? 'Partos, bajas, leche y rodeo de enero a diciembre de ' + P.y + ' · reproducción de la zafra ' + String(P.y).slice(2) + ', la de los servicios de ' + P.y : 'Del ' + A.fmt(P.d0) + ' al ' + A.fmt(P.cierre) + ' · cada tambo cortado al cierre, con las mismas cuentas') : 'No hay períodos cerrados');
       if (!P) return tit + ctrl;
-      if (POBE && POBE.cargando) return tit + ctrl + '<section class="card"><p class="hint">Armando ' + esc(POBE.P.lbl.toLowerCase()) + '… ' + esc(POBE.prog || '') + '</p><p class="cap">Entran los tambos con respaldo del ' + A.fmt(POBE.P.encurso ? POBE.P.y + '-03-01' : A.addDays(POBE.P.cierre, POBE.P.margen != null ? POBE.P.margen : EJ_MARGEN)) + ' en adelante. Mientras tanto, abajo están la temporada en curso y lo que viene.</p></section>';
+      if (POBE && POBE.cargando) return tit + ctrl + '<section class="card"><p class="hint">Armando ' + esc(POBE.P.lbl.toLowerCase()) + '… ' + esc(POBE.prog || '') + '</p><p class="cap">Entran los tambos con respaldo del ' + A.fmt(ejLim(POBE.P)) + ' en adelante. Mientras tanto, abajo están la temporada en curso y lo que viene.</p></section>';
       if (!R) return tit + ctrl + '<section class="card"><p class="hint">' + esc(P.lbl) + ' todavía no está armado.</p><div class="ejg"><button class="btn primary" data-a="ejcalc">Armar ' + esc(P.lbl.toLowerCase()) + '</button></div></section>';
       var F = S.A, err = R.filas.filter(function (f) { return f.sin || f.error; }), fo = ejFotos(P);
       var ids = {}; F.forEach(function (f) { ids[f.id] = 1; });
       var vm = F.reduce(function (s, f) { return s + (f.vm || 0); }, 0);
       var est = '<div class="ejest">' + (POBE.foto ? '<span><b>Foto del ' + A.fmt(R.foto) + '</b> · no cambia aunque se carguen más tambos</span><button class="btn noprint" data-a="ejmovil">Volver al informe móvil</button>'
-          : '<span><b>Informe móvil</b> · armado el ' + A.fmt(R.hecho) + ' con todos los tambos guardados; se actualiza solo cuando cambian' + (R.encurso ? '. Año en curso: se cierra con respaldos de enero' : '') + '</span>' + (R.encurso ? '' : '<button class="btn primary noprint" data-a="ejfoto">Cerrar informe (foto)</button>')) +
+          : '<span><b>Informe móvil</b> · armado el ' + A.fmt(R.hecho) + ' con todos los tambos guardados; se actualiza solo cuando cambian</span><button class="btn primary noprint" data-a="ejfoto">Cerrar informe (foto)</button>') +
         '<button class="btn noprint" data-a="ejpdf">PDF del informe</button></div>' +
         (fo.length ? '<p class="cap noprint" style="margin:8px 0 0">Fotos: ' + fo.map(function (q) { return '<button class="fchip" data-a="ejverfoto" data-fk="' + esc(q.k) + '" aria-pressed="' + (POBE.foto === q.k) + '">' + A.fmt(q.R.foto) + ' · ' + ejNT(q.R) + ' tambos</button>'; }).join(' ') + '</p>' : '') +
         (R.guardado === false ? '<p class="cap"><b>No se pudo guardar</b> (falta lugar en el equipo).</p>' : '');
       var head = '<section class="card rkhead">' +
         '<div class="kpis"><div><b>' + Object.keys(ids).length + '</b><span>Tambos</span></div><div><b>' + nf(vm) + '</b><span>Vaca masa promedio</span></div><div><b>' + R.fuera.length + '</b><span>Quedaron afuera</span></div></div>' + est +
-        (R.tipo === 'an' ? '<p class="cap">Dos partes que se encadenan: lo que pasó en el año (partos de vacas y vaquillonas, bajas, leche, rodeo) y la reproducción de la zafra anterior, que es la que pare en ese año. Donde un indicador dice "últimos 12 meses" es el año; donde dice "temporada", la zafra. La zafra de los estacionales va del primer servicio desde el 1 de mayo al 1 de febrero; en los de parición continua, de enero a diciembre.</p>' : '') + (R.tipo === 'an' ? '' : '<p class="cap">Donde un indicador dice "últimos 12 meses" o "temporada", acá es este período. La reproducción se mide con indicadores de período cerrado: % de vacas servidas, % de preñez general, preñadas antes de los 150 y de los 200 días en leche, e intervalos parto–1er servicio, parto–preñez y entre partos. Las tasas de servicio, concepción y preñez cada 21 días son para seguir la temporada: están en el bloque 2.</p>') +
+        (R.tipo === 'an' ? '<p class="cap">Todo es del año ' + R.y + '. Los partos, las bajas, la leche y el rodeo van de enero a diciembre. La reproducción es la de la zafra ' + String(R.y).slice(2) + ': en los estacionales, del primer servicio desde el 1 de mayo hasta el 1 de febrero; en los de parición continua, los servicios de enero a diciembre. Donde un indicador dice "últimos 12 meses" es el año; donde dice "temporada", la zafra. Entran los tambos con respaldo del ' + A.fmt(ejLim(ejPeriodo('an', R.y))) + ' en adelante, con la zafra ya tactada.</p>' : '') + (R.tipo === 'an' ? '' : '<p class="cap">Donde un indicador dice "últimos 12 meses" o "temporada", acá es este período. La reproducción se mide con indicadores de período cerrado: % de vacas servidas, % de preñez general, preñadas antes de los 150 y de los 200 días en leche, e intervalos parto–1er servicio, parto–preñez y entre partos. Las tasas de servicio, concepción y preñez cada 21 días son para seguir la temporada: están en el bloque 2.</p>') +
         (R.fuera.length || err.length ? '<details class="nota"><summary>Quedaron afuera (' + (R.fuera.length + err.length) + ')</summary><ul class="ejfuera">' + R.fuera.concat(err.map(function (f) { return { nombre: f.nombre, motivo: f.error ? 'error al calcular' : 'sin datos' }; })).map(function (q) { return '<li><b>' + esc(q.nombre) + '</b>: ' + esc(q.motivo) + '</li>'; }).join('') + '</ul></details>' : '') + '</section>';
       if (!F.length) return tit + ctrl + head;
       var cuerpo = SECS.filter(function (s) { return s.bl === 'A'; }).map(function (s) {
