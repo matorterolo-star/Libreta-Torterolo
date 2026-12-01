@@ -2232,7 +2232,7 @@
         var sv = R.cs ? R.cs.v : null, cv = R.cc ? R.cc.v : null;
         var mal = (sv != null && sv < 50) || (cv != null && cv < 40), at = (sv != null && sv < 60) || (cv != null && cv < 45);
         var sem = !enT ? 'g' : mal ? 'r' : at ? 'a' : 'v', cn = R.cc && !R.cc.tact ? 'Concep. máx.' : 'Concepción';
-        if (enT && mal) avisos.push(['mal', 'Revisá Ciclos de 21 días: ' + [sv != null && sv < 50 ? 'servicio ' + p0(sv) + ' en el ciclo ' + R.cs.n : '', cv != null && cv < 40 ? cn.toLowerCase() + ' ' + p0(cv) + ' en el ciclo ' + R.cc.n : ''].filter(Boolean).join(' y ')]);
+        if (enT && mal) avisos.push(['mal', 'Revisá Tasas cada 21 días: ' + [sv != null && sv < 50 ? 'servicio ' + p0(sv) + ' en el ciclo ' + R.cs.n : '', cv != null && cv < 40 ? cn.toLowerCase() + ' ' + p0(cv) + ' en el ciclo ' + R.cc.n : ''].filter(Boolean).join(' y ')]);
         t1 = tile(sem, 'rep', 'Reproducción 21 días', p0(sv), 'Tasa de servicio' + (R.cs ? ' · ciclo ' + R.cs.n : ''),
           cv != null ? cn + ' ' + p0(cv) + (R.cc.n !== (R.cs && R.cs.n) ? ' · ciclo ' + R.cc.n : '') : (enT ? '' : 'Temporada terminada'));
       }
@@ -2518,7 +2518,7 @@
             : '<td class="enc">en curso</td>' + cmax + '<td class="enc">–</td>') + '</tr>' + aviso;
       }).join('');
       var pevTxt = DB.config && DB.config.pev ? SRC() + ': ' + DB.config.pev : 'sin dato en ' + SRC();
-      return '<section class="card rep"><h2>Ciclos de 21 días</h2>' +
+      return '<section class="card rep"><h2>Tasas cada 21 días</h2>' +
         '<label class="secfecha">Inicio de servicios <input type="date" id="ini21" value="' + ini + '" max="' + ref + '"></label>' +
         (function () { var d = iniZafra(); if (!d) return ''; if (esCont()) return d === ini ? '<p class="cap inidef">Servicio todo el año: la zafra va del 1 de enero al 31 de diciembre.</p>' : '<p class="cap inidef">Servicio todo el año: la zafra va del 1 de enero al 31 de diciembre · <button class="lnk" data-a="ini21def">usar esa fecha</button></p>'; return d === ini ? '<p class="cap inidef">Primer servicio a una vaca de la zafra (desde el 1 de mayo).</p>' : '<p class="cap inidef">Primer servicio de la zafra: ' + A.fmt(d) + ' · <button class="lnk" data-a="ini21def">usar esa fecha</button></p>'; })() +
         '<div class="secsel"><span>Espera voluntaria</span>' + PEVS.map(function (n) { return '<button class="fchip plain" data-pev="' + n + '" aria-pressed="' + (pev === n) + '">' + n + '</button>'; }).join('') + '<span>días <small>(' + pevTxt + ')</small></span></div>' +
@@ -2761,7 +2761,7 @@
       if (!document.getElementById('lzCss')) {
         var st = document.createElement('style'); st.id = 'lzCss';
         st.textContent = '.lztbl td.lzm{color:#B3261E}.lztbl td.lzm small{color:#B3261E;opacity:.85}@media (prefers-color-scheme:dark){.lztbl td.lzm,.lztbl td.lzm small{color:#F2B8B5}}' +
-          '.evotbl th:first-child{width:38%}.evotbl tr[data-evo]{cursor:pointer}.evotbl tr[data-evo]>td:first-child b{border-bottom:1.5px dotted currentColor}.evotbl td small{display:inline!important}.lztbl tr[data-lz]{cursor:pointer}.lztbl tr[data-lz]>td:first-child b{border-bottom:1.5px dotted currentColor}.lztbl tr.lzab>td{background:var(--chip,rgba(127,127,127,.12))}' +
+          '.evotbl{font-size:14px}.evotbl th:first-child{width:31%}.evotbl tr.pzest td{font-size:12px;color:var(--muted);font-weight:600}.evotbl td:not(:first-child){white-space:nowrap}.evotbl td small{display:block!important}.evotbl td:first-child small{display:inline!important}.pzin{margin:0 0 14px}.evotbl tr[data-evo]{cursor:pointer}.evotbl tr[data-evo]>td:first-child b{border-bottom:1.5px dotted currentColor}.lztbl tr[data-lz]{cursor:pointer}.lztbl tr[data-lz]>td:first-child b{border-bottom:1.5px dotted currentColor}.lztbl tr.lzab>td{background:var(--chip,rgba(127,127,127,.12))}' +
           '.lztbl tr.lzdet td{text-align:left;white-space:normal;padding:4px 6px 10px;font-size:13.5px;border-top:0}.lzvs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.lzvs button{font:inherit;font-size:13px;padding:4px 9px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}';
         document.head.appendChild(st);
       }
@@ -2781,42 +2781,54 @@
       };
       var filas = LACG.filter(function (c) { return G[c[0]] && G[c[0]].n; }).map(function (c) { return fila(c[0], c[1], G[c[0]]); }).join('');
       var sub = F ? 'Cerrada con el tacto del ' + A.fmt(F.corte) + (F.rec ? ' · reconstruida' : '') : 'Desde el 1er servicio (' + A.fmt(Z0.ini) + ') hasta hoy';
-      return '<section class="card"><h2>' + zafLbl(Z0.ini) + ' por lactancia</h2><p class="cap" style="margin-top:0">' + sub + '</p>' +
+      return '<section class="card"><h2>Reproducción por lactancia</h2><p class="cap" style="margin-top:0">' + zafLbl(Z0.ini) + ' · ' + sub.charAt(0).toLowerCase() + sub.slice(1) + '</p>' +
         '<table class="tbl rtbl titbl lztbl"><thead><tr><th>Lact.</th><th>Vacas</th><th>Servidas</th><th>Concep.</th><th>Preñadas</th></tr></thead><tbody>' + filas + fila('T', 'Tambo', T, true) + '</tbody></table>' +
         '<p class="cap">Vacas: las de la zafra que cumplieron la espera voluntaria (sin descartes ni las que se fueron antes). Servidas y preñadas: % de esas vacas. Concepción: servicios que preñaron / servicios con resultado. En rojo, 5 puntos o más abajo del tambo (grupos de 10 o más). Tocá una lactancia para ver los intervalos y las vacas sin preñar.</p></section>';
     }
     /* ----- Evolución de las zafras (1/12/2026): tabla con una columna por zafra (fotos de cierre + la zafra en curso);
        al tocar un indicador, una línea por lactancia ----- */
+    // filas de Evolución: las de Comparar zafras más servidas y preñadas a 200 días; las que tienen dato por lactancia (lac) se abren
     var EVO_IND = [
+      { k: 'n', t: 'Vacas en la zafra', f: function (R) { return nf(R.n); } },
       { k: 'sv', t: 'Servidas', u: '%', v: function (g) { return g.n ? g.sv / g.n * 100 : null; }, lac: true },
-      { k: 'c', t: 'Concepción', u: '%', v: function (g) { return g.sRes ? g.sOk / g.sRes * 100 : null; }, lac: true },
-      { k: 'p', t: 'Preñez', u: '%', v: function (g) { return g.n ? g.pren / g.n * 100 : null; }, lac: true, fuerte: true },
-      { k: 'ips', t: 'Parto–1er serv.', tl: 'Parto–1er servicio', u: 'd', v: function (g) { return g.nIpps ? g.ipps / g.nIpps : null; }, lac: true },
-      { k: 'ipc', t: 'Parto–concep.', tl: 'Parto–concepción', u: 'd', v: function (g) { return g.nIpc ? g.ipc / g.nIpc : null; }, lac: true },
-      { k: 'q150', t: 'Preñ. <150 d', u: '%', r: function (R) { return R.n150 ? R.ok150 / R.n150 * 100 : null; } },
-      { k: 'q200', t: 'Preñ. <200 d', u: '%', r: function (R) { return R.n200 ? R.ok200 / R.n200 * 100 : null; } }
+      { k: 'p', t: 'Preñez total', u: '%', v: function (g) { return g.n ? g.pren / g.n * 100 : null; }, lac: true, fuerte: true,
+        f: function (R) { return '<b>' + pcE(R.pren, R.n) + '</b><small>' + R.pren + '/' + R.n + '</small>' + (R.pend > R.n * 0.05 ? '<small>hasta ' + pcE(R.pren + R.pend, R.n) + '</small>' : ''); } },
+      { k: 'np', t: 'No preñadas', f: function (R) { var v = R.vac - (R.pend || 0); return nf(v) + (R.salV ? '<small>' + R.salV + ' se fueron</small>' : ''); } },
+      { k: 'pend', t: 'Servidas sin tacto', solo: function (C) { return C.some(function (c) { return c.R.pend; }); }, f: function (R) { return nf(R.pend || 0); } },
+      { k: 'ex', t: 'Excluidas', f: function (R) { var e = R.desc + R.antes + (R.pase || 0); return pcE(e, R.n0) + '<small>' + e + '</small>'; } },
+      { k: 'c', t: 'Concepción', u: '%', v: function (g) { return g.sRes ? g.sOk / g.sRes * 100 : null; }, lac: true,
+        f: function (R) { return R.sRes == null ? '–' : pcE(R.sOk, R.sRes) + '<small>' + R.sOk + '/' + R.sRes + '</small>'; } },
+      { k: 'q150', t: 'Preñadas a 150 días', f: function (R) { return pcE(R.ok150, R.n150); } },
+      { k: 'q200', t: 'Preñadas a 200 días', f: function (R, c) { return c.cur || R.n200 == null ? '–' : pcE(R.ok200, R.n200); } },
+      { k: 'ips', t: 'Parto–1er servicio', u: 'd', v: function (g) { return g.nIpps ? g.ipps / g.nIpps : null; }, lac: true,
+        f: function (R) { return dE(R.ipps) + '<small>zafra ' + dE(R.ippsT) + '</small>'; } },
+      { k: 'ipc', t: 'Parto–concepción', u: 'd', v: function (g) { return g.nIpc ? g.ipc / g.nIpc : null; }, lac: true, f: function (R) { return dE(R.ipc); } },
+      { k: 'perd', t: 'Pérdida de preñez', f: function (R) { return pcE(R.perd, R.conf) + '<small>' + R.perd + '/' + R.conf + '</small>'; } }
     ];
+    function pcE(n, d) { return d ? Math.round(n / d * 100) + '%' : '–'; }
+    function dE(v) { return v == null ? '–' : Math.round(v) + ''; }
     function evoHTML() {
       if (DB.fuente !== 'syscaw' || !DB.hist || esOperario()) return '';
       var D; try { D = prenDatos(); } catch (e) { return ''; }
       var F = DB.fotosZaf || {}, sk = '|' + fotoSel();
-      var cols = Object.keys(F).filter(function (k) { return k.slice(-sk.length) === sk; }).sort().slice(-4).map(function (k) { var f = F[k]; return { y: +k.slice(0, 4), lbl: 'Z' + String(f.ini).slice(2, 4) + (f.rec ? '*' : ''), L: f.L, R: f.R }; });
-      if (!cols.length) return '';
+      var cols = Object.keys(F).filter(function (k) { return k.slice(-sk.length) === sk; }).sort().slice(-4).map(function (k) { var f = F[k]; return { y: +k.slice(0, 4), lbl: zafLbl(f.ini) + (f.rec ? '*' : ''), L: f.L, R: f.R, estado: 'Cerrada' }; });
       var Z0 = D.Zs[0];
-      if (Z0 && !Z0.F && Z0.Z && cols[cols.length - 1].y < +Z0.ini.slice(0, 4)) cols.push({ y: +Z0.ini.slice(0, 4), lbl: 'Z' + Z0.ini.slice(2, 4), L: lacResumen(Z0.Z), R: Z0.R, cur: true });
-      var val = function (I, c, g) { var x = I.r ? (g ? null : (c.cur ? null : I.r(c.R))) : (c.L && c.L[g || 'T'] ? I.v(c.L[g || 'T']) : null); return x; };
-      var fmt = function (I, x) { return x == null ? '–' : Math.round(x) + (I.u === '%' ? '%' : ''); };
+      if (Z0 && !Z0.F && Z0.Z && Z0.R && Z0.R.n0 && (!cols.length || cols[cols.length - 1].y < +Z0.ini.slice(0, 4))) cols.push({ y: +Z0.ini.slice(0, 4), lbl: zafLbl(Z0.ini), L: lacResumen(Z0.Z), R: Z0.R, cur: true, estado: Z0.estado });
+      if (!cols.length) return '';
+      cols = cols.slice(-4);
       var gris = 'color:var(--muted)';
-      var filas = EVO_IND.map(function (I) {
-        var ab = state.evoInd === I.k;
-        return '<tr' + (I.lac ? ' data-evo="' + I.k + '"' : '') + (ab ? ' class="lzab"' : '') + '><td>' + (I.lac ? '<b' + (I.fuerte ? '' : ' style="font-weight:500"') + '>' + I.t + '</b>' : I.t) + '</td>' +
-          cols.map(function (c) { var x = val(I, c); return '<td' + (c.cur ? ' style="' + gris + '"' : I.fuerte ? ' style="font-weight:700"' : '') + '>' + fmt(I, x) + '</td>'; }).join('') + '</tr>';
-      }).join('');
+      var filas = '<tr class="pzest"><td>Estado</td>' + cols.map(function (c) { return '<td>' + c.estado + '</td>'; }).join('') + '</tr>' +
+        EVO_IND.filter(function (I) { return !I.solo || I.solo(cols); }).map(function (I) {
+          var ab = state.evoInd === I.k;
+          return '<tr' + (I.lac ? ' data-evo="' + I.k + '"' : '') + (ab ? ' class="lzab"' : '') + '><td>' + (I.lac ? '<b' + (I.fuerte ? '' : ' style="font-weight:500"') + '>' + I.t + '</b>' : I.t) + (I.u === 'd' ? ' <small>días</small>' : '') + '</td>' +
+            cols.map(function (c) { var x = I.f ? I.f(c.R, c) : (I.v(c.L.T) == null ? '–' : Math.round(I.v(c.L.T)) + '%') + '<small>' + c.L.T.sv + '/' + c.L.T.n + '</small>'; return '<td' + (c.cur ? ' style="' + gris + '"' : '') + '>' + x + '</td>'; }).join('') + '</tr>';
+        }).join('');
       var graf = '';
-      var I = EVO_IND.filter(function (x) { return x.k === state.evoInd; })[0];
+      var I = EVO_IND.filter(function (x) { return x.k === state.evoInd && x.lac; })[0];
       if (I) {
         var W = 330, H = 170, ml = 34, mr = 14, mt = 12, mb = 26, ser = [], todos = [];
         var COL = { '1': '#C0392B', '2': '#1D9E75', '3': '#2457A6', '4': '#888780' };
+        var fmt = function (x) { return Math.round(x) + (I.u === '%' ? '%' : ''); };
         LACG.forEach(function (gc) {
           var pts = cols.map(function (c, i) { var g = c.L && c.L[gc[0]]; var x = g && g.n >= 10 ? I.v(g) : null; if (x != null) todos.push(x); return x == null ? null : { i: i, v: x, cur: c.cur }; });
           ser.push({ g: gc, pts: pts });
@@ -2826,26 +2838,36 @@
           var X = function (i) { return ml + (cols.length > 1 ? i * (W - ml - mr) / (cols.length - 1) : (W - ml - mr) / 2); }, Y = function (v) { return mt + (hi - v) / (hi - lo) * (H - mt - mb); };
           var sv = '';
           for (var v = lo; v <= hi; v += (hi - lo > 40 ? 20 : 10)) sv += '<line class="lgrid" x1="' + ml + '" x2="' + (W - mr) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '"/><text class="mlbl" x="' + (ml - 5) + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end">' + v + '</text>';
-          cols.forEach(function (c, i) { sv += '<text class="mlbl" x="' + X(i).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + c.lbl + '</text>'; });
+          cols.forEach(function (c, i) { sv += '<text class="mlbl" x="' + X(i).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + c.lbl.replace('Zafra ', 'Z') + '</text>'; });
           ser.forEach(function (S) {
             var c = COL[S.g[0]], prev = null;
             S.pts.forEach(function (q) {
               if (!q) { prev = null; return; }
               if (prev) sv += '<line x1="' + X(prev.i).toFixed(1) + '" y1="' + Y(prev.v).toFixed(1) + '" x2="' + X(q.i).toFixed(1) + '" y2="' + Y(q.v).toFixed(1) + '" stroke="' + c + '" stroke-width="2.5" stroke-linecap="round"' + (q.cur ? ' stroke-dasharray="4 4"' : '') + '/>';
-              sv += '<circle cx="' + X(q.i).toFixed(1) + '" cy="' + Y(q.v).toFixed(1) + '" r="3.5" fill="' + (q.cur ? 'var(--surface,#fff)' : c) + '" stroke="' + c + '" stroke-width="2"><title>' + S.g[1] + ' · ' + cols[q.i].lbl + ': ' + fmt(I, q.v) + '</title></circle>';
+              sv += '<circle cx="' + X(q.i).toFixed(1) + '" cy="' + Y(q.v).toFixed(1) + '" r="3.5" fill="' + (q.cur ? 'var(--surface,#fff)' : c) + '" stroke="' + c + '" stroke-width="2"><title>' + S.g[1] + ' · ' + cols[q.i].lbl + ': ' + fmt(q.v) + '</title></circle>';
               prev = q;
             });
           });
-          graf = '<h3 class="vh3">' + (I.tl || I.t) + (I.u === 'd' ? ' (días)' : '') + ' por lactancia</h3><svg class="mchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + I.t + ' por lactancia en cada zafra">' + sv + '</svg>' +
+          graf = '<h3 class="vh3">' + I.t + (I.u === 'd' ? ' (días)' : '') + ' por lactancia</h3><svg class="mchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + I.t + ' por lactancia en cada zafra">' + sv + '</svg>' +
             '<div class="mleg">' + LACG.map(function (gc) { return '<span><i style="background:' + COL[gc[0]] + '"></i>' + gc[1] + '</span>'; }).join('') + '</div>' +
             '<p class="cap">Solo los grupos con 10 vacas o más en la zafra. Punteado: la zafra en curso.</p>';
         }
       }
-      return '<section class="card"><h2>Evolución de las zafras</h2><p class="cap" style="margin-top:0">Fotos de cierre de cada zafra' + (cols.some(function (c) { return /\*/.test(c.lbl); }) ? ' · * reconstruida con la historia del respaldo' : '') + (cols.some(function (c) { return c.cur; }) ? ' · en gris, la zafra en curso' : '') + '</p>' +
-        '<table class="tbl rtbl titbl lztbl evotbl"><thead><tr><th></th>' + cols.map(function (c) { return '<th' + (c.cur ? ' style="' + gris + '"' : '') + '>' + c.lbl + '</th>'; }).join('') + '</tr></thead><tbody>' + filas + '</tbody></table>' +
-        graf + '<p class="cap">Parto–1er serv. y parto–concep.: promedio en días. Preñ. <150 y <200 d: preñadas antes de esos días en leche. Tocá un indicador para verlo por lactancia. Cada zafra se cierra con el último tacto antes de la zafra siguiente' + (esCont() ? ' (en parición continua, el 15 de marzo)' : '') + ', y sus números ya no cambian.</p></section>';
+      var pev = D.pev;
+      return '<section class="card"><h2>Evolución</h2>' + (prenOK() ? prenHTML(true) : '') +
+        '<h3 class="vh3">Zafras</h3><p class="cap" style="margin-top:0">' + (cols.some(function (c) { return /\*/.test(c.lbl); }) ? '* reconstruida con la historia del respaldo · ' : '') + 'en gris, la zafra que todavía no cerró</p>' +
+        '<table class="tbl rtbl titbl lztbl evotbl"><thead><tr><th></th>' + cols.map(function (c) { return '<th' + (c.cur ? ' style="' + gris + '"' : '') + '>' + c.lbl.replace('Zafra ', 'Z') + '</th>'; }).join('') + '</tr></thead><tbody>' + filas + '</tbody></table>' +
+        graf + '<p class="cap">Tocá Servidas, Preñez, Concepción o los intervalos para verlos por lactancia. Parto–1er servicio: abajo, el de las paridas dentro de la zafra. ' +
+        '<b>En curso</b> hasta el último servicio que cuenta; <b>provisoria</b> hasta que se cierra; <b>cerrada</b>: ' + (esCont() ? 'el 15 de marzo del año siguiente' : 'con el último tacto antes del primer servicio de la zafra siguiente') + '. Al cerrarse sus números se guardan fijos y ya no cambian. ' +
+        '<b>Vacas en la zafra:</b> vacas con al menos un parto, en el rodeo al inicio de servicios o paridas después, no preñadas al inicio y paridas al menos ' + pev + ' días (espera voluntaria) antes del último servicio que cuenta. Las vaquillonas entran cuando paren. ' +
+        '<b>Servidas:</b> vacas en la zafra con al menos un servicio. ' +
+        '<b>Excluidas:</b> descarte programado antes del fin de la zafra sin haberse preñado, las que se fueron antes de cumplir la espera voluntaria y, con varias unidades, las que pasaron vacías a otra unidad. Las que se fueron vacías después de la espera cuentan como no preñadas. ' +
+        '<b>Concepción:</b> servicios a vacas en la zafra que preñaron (por tacto positivo, aunque después se haya perdido) sobre los servicios con resultado. ' +
+        '<b>Preñadas a 150 y a 200 días:</b> vacas que cumplieron esos días en leche en la zafra y se preñaron antes. ' +
+        '<b>Parto–1er servicio:</b> promedio de todas; aparte, el de las paridas dentro de la zafra. <b>Parto–concepción:</b> solo de las preñadas. ' +
+        '<b>Pérdida de preñez:</b> vacas con tacto positivo que después dieron vacía, se volvieron a servir (más de 20 días después) o abortaron, sobre las que tuvieron tacto positivo.</p></section>';
     }
-    function prenHTML() {
+    function prenHTML(dentro) {
       if (!document.getElementById('pzCss')) {
         var st = document.createElement('style'); st.id = 'pzCss';
         st.textContent = ':root{--pz1:#C9A227;--pz0:#12274A}@media (prefers-color-scheme:dark){:root{--pz1:#E3B84A;--pz0:#7FA8EE}}' +
@@ -2857,14 +2879,16 @@
       }
       var D = prenDatos(), ini = D.ini, fin = D.fin, ref = D.ref, pev = D.pev;
       var p = function (n, d) { return d ? Math.round(n / d * 100) + '%' : '–'; }, dias = function (v) { return v == null ? '–' : Math.round(v) + ''; };
-      var cab = '<h2>Preñez de la ' + zafLbl(ini).toLowerCase() + '</h2>';
+      var cab = dentro ? '<h3 class="vh3">Preñez de la ' + zafLbl(ini).toLowerCase() + ' ' + VTAG + '</h3>' : '<h2>Preñez de la ' + zafLbl(ini).toLowerCase() + '</h2>';
       // las fechas de la zafra van al pie, chicas; el último servicio se cambia solo si se toca "cambiar"
       var fechas = '<p class="cap pzfec">Servicios del ' + A.fmt(ini) + ' al ' + A.fmt(fin) + ' · <button class="lnk" data-a="pzfec">' + (state.pzFec ? 'listo' : 'cambiar') + '</button></p>' +
         (state.pzFec ? '<label class="secfecha">Último servicio que cuenta <input type="date" id="finZaf" value="' + fin + '" min="' + A.addDays(ini, 60) + '"></label>' +
-          '<p class="cap inidef">El inicio se cambia en Ciclos de 21 días.' + (finMD() !== '02-15' ? ' Por defecto el último es el 15 de febrero · <button class="lnk" data-a="finzafdef">volver a esa fecha</button>' : '') + '</p>' : '');
+          '<p class="cap inidef">El inicio se cambia en Tasas cada 21 días.' + (finMD() !== '02-15' ? ' Por defecto el último es el 15 de febrero · <button class="lnk" data-a="finzafdef">volver a esa fecha</button>' : '') + '</p>' : '');
       var cur = D.Zs[0];
+      if (dentro && (!cur || ini > ref)) return '';
       if (!cur || ini > ref) return '<section class="card rep">' + cab + fechas + '<p class="hint">Elegí una fecha de inicio anterior al ' + A.fmt(ref) + '.</p></section>';
       var prev = D.Zs[1] && !D.Zs[1].foto ? D.Zs[1] : null, R = cur.R;
+      if (dentro && !R.n0) return '';
       if (!R.n0) return '<section class="card rep">' + cab + '<p class="hint">No hay vacas en esta zafra.</p>' + fechas + '</section>';
       // hoy (o el fin de la zafra si ya terminó) y el mismo momento de la zafra anterior
       var dCur = fin < ref ? fin : ref, off = A.diffDays(dCur, ini), sem = Math.ceil(A.diffDays(fin, ini) / 7);
@@ -2894,6 +2918,7 @@
         (state.pzAb ? '<table class="tbl rtbl pzab"><thead><tr><th>RP</th><th>Días en leche</th><th>Servicios</th><th>Estado</th></tr></thead><tbody>' + abiertas.map(function (a) {
           return '<tr data-rp="' + esc(a.rp) + '"><td><b>' + esc(a.rp) + '</b></td><td>' + A.diffDays(ref, a.pFecha) + '</td><td>' + (a.sN || 0) + (a.sFecha ? '<small>últ. ' + A.fmt(a.sFecha).slice(0, 5) + '</small>' : '') + '</td><td>' + esc(LABEL[a.estado] || a.result || '–') + '</td></tr>';
         }).join('') + '</tbody></table><p class="cap">Sin preñez confirmada y sin descarte programado. Tocá una para ver su ficha.</p>' : '') : '';
+      if (dentro) return '<div class="rep pzin">' + cab + kpis + leg + prenChart(ptsC, ptsP, sem || 1) + lista + fechas + '</div>';
       var card1 = '<section class="card rep">' + cab + kpis + leg + prenChart(ptsC, ptsP, sem || 1) + lista + fechas + '</section>';
       // cierre de zafra: de la más vieja a la actual
       var Zc = D.Zs.slice().reverse();
@@ -3574,7 +3599,7 @@
       'Mastitis': ['', '<path d="M14 3.5s-7.5 8.6-7.5 14a7.5 7.5 0 0 0 15 0c0-5.4-7.5-14-7.5-14z"/><path d="M14 13v8M10 17h8"/>'],
       'Siempre abajo': ['', '<circle cx="14" cy="14" r="9.5"/><path d="M17 10.8c-.5-1-1.6-1.6-3-1.6-1.7 0-3 .9-3 2.2 0 2.9 6 1.5 6 4.6 0 1.3-1.3 2.2-3 2.2-1.4 0-2.6-.6-3.1-1.7M14 7.2v13.6M4.5 4.5l19 19"/>'],
       'Las vacas': ['', '<path d="M6 10h16l-2 14H8zM6 10c0-3 3.5-5 8-5s8 2 8 5M14 13.5s-2.5 3-2.5 4.6a2.5 2.5 0 0 0 5 0c0-1.6-2.5-4.6-2.5-4.6z"/>'] };
-    var MS_DESC = { 'Lo que pasó': 'Partos, ordeñe y secas, salidas', 'Reproducción': 'Ciclos de 21 días, tactos y celos', 'Lo que viene': 'Partos, rodeo y guachera', 'El rodeo': 'Vacas por año, índice, condición',
+    var MS_DESC = { 'Lo que pasó': 'Partos, ordeñe y secas, salidas', 'Reproducción': 'Tasas cada 21 días, por lactancia y evolución', 'Lo que viene': 'Partos, rodeo y guachera', 'El rodeo': 'Vacas por año, índice, condición',
       'Para hacer': 'Tactar, secar y partos', 'Listas para llevar': 'Listados y planillas en Excel', 'Gestión': 'Venta e inseminadores', 'Sanidad': 'Plan sanitario del tambo',
       'Control': 'Último control, curva y vacas por debajo', 'Evolución': 'Últimos 12 meses y curva de lactancia', 'Las vacas': 'Por lactancia, por lote, las que más bajaron', 'Mastitis': 'Casos, metas y días en leche', 'Siempre abajo': 'Bajas en la mayoría de sus lactancias' };
     // G: [título, html, crudo] (crudo = el html ya trae su propio título)
@@ -3606,7 +3631,7 @@
       // agrupadas por tema; un grupo sin tarjetas no muestra su título
       // mosaico: cuatro cuadros que abren su propia pantalla con Volver; un tema sin tarjetas no aparece
       var G = [['Lo que pasó', partosOcHTML() + vovsHTML() + salTempHTML()],
-        ['Reproducción', repHTML() + lacZafHTML() + evoHTML() + prenPartosHTML() + tactosZafraHTML() + celosPerdidosHTML() + (prenOK() ? prenHTML() : '')],
+        ['Reproducción', repHTML() + lacZafHTML() + evoHTML() + (prenOK() ? tactosZafraHTML() + celosPerdidosHTML() : '')],
         ['Lo que viene', lecturaHTML() + probables + proyHTML() + guacheraHTML()],
         ['El rodeo', vacasAnioHTML() + idxCardHTML() + (prenOK() ? ccRodeoHTML() : '') + vidaHTML()]];
       return '<h1 class="ptitle">Rodeo</h1>' + catsHTML() + mosaicoHTML('rodeo', G);
@@ -4601,12 +4626,12 @@
     }
     // marca de lo que solo ve el veterinario (opción A, nov 2026): etiqueta VET al lado del título; no sale en las imágenes
     var VTAG = '<span class="vtag">VET</span>';
-    function soloVetCard(k) { return k === 'Lectura del tambo' || k === 'Comparar zafras' || k === 'Proyección de guachera' || /^Preñez de la zafra/.test(k); }
+    function soloVetCard(k) { return k === 'Lectura del tambo' || k === 'Proyección de guachera' || k === 'Tactos de la zafra' || k === 'Celos perdidos'; }
     // qué hay adentro de cada tarjeta o lista: una línea gris debajo del título
     var DESC = {
       'Partos': 'Vacas y vaquillonas, mes a mes', 'Salidas tempranas': 'Vendidas o muertas antes de los 60 días de paridas', 'Celos perdidos': 'Ciclo normal y celos no detectados entre servicios', 'Vacas por año': 'Ordeñe y vaca masa promedio, año a año', 'Calendario sanitario': 'El plan del año, mes a mes', 'sancal': 'El plan del año, mes a mes', 'Producción': 'Litros por vaca y días en leche del último control', 'Por rodeo': 'Animales y preñadas en cada rodeo', 'Reproducción de vaquillonas': 'Concepción, preñez y servicios por zafra', 'Ordeñe y secas': 'Cómo vinieron los últimos 12 meses',
       'Lectura del tambo': 'Lo que dicen los números, en palabras', 'Proyección de guachera': 'Terneras en la guachera, semana a semana', 'Partos por mes': 'Los partos que se vienen', 'Rodeo por mes': 'Ordeñe, secas y preparto que se vienen',
-      'Ciclos de 21 días': 'Servicio y concepción de cada ciclo', 'Comparar zafras': 'Los indicadores de cada zafra, lado a lado', 'Evolución de las zafras': 'Las zafras cerradas, una al lado de la otra', 'Tactos de la zafra': 'Preñez de cada tacto de la temporada', 'Preñez que llegó a parto': 'La preñez contada por los partos',
+      'Tasas cada 21 días': 'Servicio y concepción de cada ciclo', 'Reproducción por lactancia': 'Servidas, concepción y preñez de 1ª, 2ª, 3ª y 4ª y más', 'Evolución': 'La zafra en curso y las cerradas, lado a lado', 'Tactos de la zafra': 'Preñez de cada tacto de la temporada',
       'Índice del tambo': 'Las mejores y las peores vacas', 'Condición corporal': 'Al secado, al parto, a los 30 días y en la lactancia',
       'Últimos 12 meses': 'Litros y sólidos por vaca, mes a mes', 'Por lote': 'Litros y días en leche de cada lote', 'Mastitis': 'Casos, repetidos y cuándo aparecen', 'Curva de lactancia': 'Primíparas y multíparas según días en leche',
       'Top 5 del control': 'Las que más litros dieron', 'Cayeron más': 'Las que bajaron 20% o más', 'Por lactancia y por tercio': 'Litros según lactancia y días en leche',
@@ -4623,7 +4648,6 @@
       if (ficha) return DESC_FICHA[k] || '';
       if (k === 'tactar' || k === 'tactarvq') return 'Servidas hace ' + A.DX_MIN + ' días o más, sin tacto';
       if (/^Preñez de la zafra/.test(k)) return 'Preñez acumulada contra la zafra anterior';
-      if (/^Zafra \d+ por lactancia/.test(k)) return 'Servidas, concepción y preñez de 1ª, 2ª, 3ª y 4ª y más';
       if (/^La vaca /.test(k)) return 'La línea de vida del tambo';
       return DESC[k] || '';
     }
@@ -8441,7 +8465,7 @@
         if (pa === 'leche') { setTab('leche'); return; }
         if (pa === 'tactar') { state.desp = state.desp || {}; state.desp.tactar = true; state.desp.tactarvq = true; setTab('tareas'); return; }
         if (pa === 'ptvac') { state.cat = 'todas'; state.filtro = 'ptvac'; state.q = ''; state.n = 60; setTab('buscar'); return; }
-        var tit = pa === 'rep' ? 'Ciclos de 21 días' : 'Ordeñe y secas';
+        var tit = pa === 'rep' ? 'Tasas cada 21 días' : 'Ordeñe y secas';
         FICHA_AB[tit] = true; state.cat = 'todas'; setTab('rodeo');
         var rs = Array.prototype.filter.call(document.querySelectorAll('section.card h2'), function (h) { return h.textContent.indexOf(tit) === 0; })[0];
         if (rs) rs.closest('section').scrollIntoView({ block: 'start' });
