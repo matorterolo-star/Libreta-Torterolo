@@ -204,7 +204,8 @@
       });
       x.pa.forEach(function (p) { p.length = 6; });
       var n = x.pa.length, desde = n > 1 ? x.pa[n - 2][0] : n ? x.pa[0][0] : null;
-      x.ctAll = x.ct; x.ct = desde ? x.ct.filter(function (c) { return c[0] >= desde; }) : [];
+      // toda la historia de controles (como FOSAPP y SysCaw): desde el penúltimo parto completos, los anteriores solo fecha y litros
+      x.ctAll = x.ct; x.ct = desde ? x.ct.map(function (c) { return c[0] >= desde ? c : [c[0], c[1]]; }) : [];
     });
     var ctrls = Object.keys(porF).sort().filter(function (f) { return porF[f].v >= 5; }).map(function (f) { var y = porF[f]; return [f, 0, y.v, Math.round(y.l), y.nd ? Math.round(y.d / y.nd) : null, null]; });
 
