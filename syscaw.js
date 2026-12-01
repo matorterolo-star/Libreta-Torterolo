@@ -285,6 +285,8 @@
       var evs = g.ev.filter(function (e) { return e[0] > lpf; });
       var servs = evs.filter(function (e) { return e[1] === 'S'; });
       var le = evs.length ? evs[evs.length - 1] : null;
+      // celo y servicio el mismo día: manda el servicio (1/12/2026)
+      if (le && le[1] === 'C') { var leS = evs.filter(function (e) { return e[1] === 'S' && e[0] === le[0]; }); if (leS.length) le = leS[leS.length - 1]; }
       var tas = g.ta.filter(function (t) { return t[0] >= lpf; });
       var lt = tas.length ? tas[tas.length - 1] : null;
       var res = lt && cod[lt[1]] ? cod[lt[1]].alias : null;
@@ -311,7 +313,7 @@
         pFecha: lp ? lp[0] : null, pN: lp ? lp[1] : null, r1: r12[0] || null, r2: r12[1] || null,
         sFecha: le ? le[0] : null, sN: le ? servs.length : null, toro: le ? (le[1] === 'C' ? 'Celo' : (le[2] || null)) : null,
         tFecha: lt ? lt[0] : null, result: res, partoProb: conc ? addDays(conc, GEST) : null, estado: estado,
-        u: a[11] == null ? 0 : a[11], dFecha: a[8] ? okDate(a[14]) : null, rech: a[8] ? (baja[a[8]] || String(a[8])) : null, rechDet: a[8] && bajaDet[a[8]] ? (bajaDet[a[8]].d || null) : null, pr: pr, celo: estado === 'prenada' && !!le && le[1] === 'C',
+        u: a[11] == null ? 0 : a[11], dFecha: a[8] ? okDate(a[14]) : null, rech: a[8] ? (baja[a[8]] || String(a[8])) : null, rechDet: a[8] && bajaDet[a[8]] ? (bajaDet[a[8]].d || null) : null, pr: pr, celo: estado === 'prenada' && !!le && le[1] === 'C' && (!lt || le[0] > lt[0]),
         dLac: lp && (cat === 'vaca' || cat === 'seca') ? diffDays(ref, lp[0]) : null,
         prodLts: curLac ? curLac[1] : null, mej: mejs.length ? Math.max.apply(null, mejs) : null
       });

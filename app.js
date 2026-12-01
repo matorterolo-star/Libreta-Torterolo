@@ -681,8 +681,16 @@
       return idbGet(dbKey(id)).then(function (o) { return o; }, function () { return null; }).then(function (o) {
         if (!o) { try { var r = localStorage.getItem(KEY + ':' + id); if (r) o = JSON.parse(r); } catch (e) {} }
         if (o && o.todos && !o.animales) o.animales = [];
+        if (o && Array.isArray(o.animales)) fosappCic(o);
         return o && Array.isArray(o.animales) ? o : null;
       });
+    }
+    // FOSAPP: el estado 8 del control reproductivo es "ciclando" (1/12/2026). Los tambos guardados antes lo tenían como "Estado 8":
+    // se corrige al abrirlos, sin volver a cargar el respaldo
+    function fosappCic(o) {
+      if (o.origen !== 'fosapp' || !o.codes || !o.codes['8'] || !/^Estado 8/.test(o.codes['8'][0] || '')) return;
+      o.codes['8'] = ['Ciclando', 'Ciclando', '1'];
+      (o.animales || []).concat(o.todos || []).forEach(function (a) { if (a && a.estado === 'otro' && /^Estado 8/.test(a.result || '')) { a.estado = 'ciclando'; a.result = 'Ciclando'; } });
     }
     // deja activo un tambo: carga su libreta y sus ajustes
     function abrirTambo(id) {
@@ -898,7 +906,7 @@
     function cargarSigea() {
       if (root.Sigea) return Promise.resolve(root.Sigea);
       return new Promise(function (ok, mal) {
-        var s = document.createElement('script'); s.src = 'sigea.js?v=4';
+        var s = document.createElement('script'); s.src = 'sigea.js?v=5';
         s.onload = function () { root.Sigea ? ok(root.Sigea) : mal(new Error('no se pudo cargar el lector de SIGEA')); };
         s.onerror = function () { mal(new Error('no se pudo descargar el lector de SIGEA (hace falta internet la primera vez)')); };
         document.head.appendChild(s);
@@ -908,12 +916,12 @@
     function cargarDhm() {
       if (root.Dhm && root.MDBReader) return Promise.resolve(root.Dhm);
       var uno = function (src) { return new Promise(function (ok, mal) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { mal(new Error('no se pudo descargar el lector de DHM (hace falta internet la primera vez)')); }; document.head.appendChild(s); }); };
-      return (root.MDBReader ? Promise.resolve() : uno('mdb-reader.js?v=1')).then(function () { return root.Dhm ? null : uno('dhm.js?v=12'); }).then(function () { if (!root.Dhm || !root.MDBReader) throw new Error('no se pudo cargar el lector de DHM'); return root.Dhm; });
+      return (root.MDBReader ? Promise.resolve() : uno('mdb-reader.js?v=1')).then(function () { return root.Dhm ? null : uno('dhm.js?v=13'); }).then(function () { if (!root.Dhm || !root.MDBReader) throw new Error('no se pudo cargar el lector de DHM'); return root.Dhm; });
     }
     // DelPro (DeLaval): .zip con las tablas en CSV o respaldo automático (.zip con DelPro.bak); el lector se baja recién la primera vez
     function cargarDelpro() {
       if (root.Delpro) return Promise.resolve(root.Delpro);
-      return new Promise(function (ok, mal) { var s = document.createElement('script'); s.src = 'delpro.js?v=8'; s.onload = function () { root.Delpro ? ok(root.Delpro) : mal(new Error('no se pudo cargar el lector de DelPro')); }; s.onerror = function () { mal(new Error('no se pudo descargar el lector de DelPro (hace falta internet la primera vez)')); }; document.head.appendChild(s); });
+      return new Promise(function (ok, mal) { var s = document.createElement('script'); s.src = 'delpro.js?v=9'; s.onload = function () { root.Delpro ? ok(root.Delpro) : mal(new Error('no se pudo cargar el lector de DelPro')); }; s.onerror = function () { mal(new Error('no se pudo descargar el lector de DelPro (hace falta internet la primera vez)')); }; document.head.appendChild(s); });
     }
     // ¿es un .zip con las tablas de DelPro? (se busca el nombre de sus tablas en el índice del .zip, al final del archivo)
     function esDelpro(buf) {
@@ -1265,14 +1273,19 @@
     function postTacto(a) {
       if (a.estado !== 'prenada' || !a.tFecha || !DB.hist) return null;
       var h = DB.hist[a.rp], L = h && h.ev ? h.ev.filter(function (e) { return e[0] > a.tFecha && (e[1] === 'S' || e[1] === 'C'); }) : [];
-      return L.length ? L[L.length - 1] : (a.celo ? [null, 'C'] : null);
+      // celo y servicio el mismo día: es el mismo evento, manda el servicio (1/12/2026)
+      if (L.length) { var u = L[L.length - 1]; if (u[1] === 'C') { var uS = L.filter(function (e) { return e[1] === 'S' && e[0] === u[0]; }); if (uS.length) u = uS[uS.length - 1]; } return u; }
+      // sin historia: lo que dijo el respaldo
+      return !h && a.celo ? [null, 'C'] : null;
     }
+    // preñada con celo después del tacto preñada (con la historia; sin historia, lo que dijo el respaldo)
+    function celoDe(a) { if (!DB.hist || !DB.hist[a.rp]) return !!a.celo; var pt = postTacto(a); return !!(pt && pt[1] === 'C'); }
     var ALR_SVG = '<svg class="alr-ic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3.5 2.5 20h19z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M12 10v4.5M12 17.2v.3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
     function labelOf(a) {
       var pt = postTacto(a); if (pt) return pt[1] === 'S' ? 'Preñada + servicio' : 'Preñada + celo';
       if (a.cat === 'ternera' && a.estado === 'sin') return 'Ternera';
       if (a.cat === 'vaquillona' && a.estado === 'sin') return 'Sin servicio';
-      return a.celo ? 'Preñada + celo' : a.estado === 'otro' ? (a.result || 'Otro') : LABEL[a.estado];
+      return celoDe(a) ? 'Preñada + celo' : a.estado === 'otro' ? (a.result || 'Otro') : LABEL[a.estado];
     }
     function chip(a) { return '<span class="chip ' + a.estado + '">' + esc(labelOf(a)) + (postTacto(a) ? ALR_SVG : '') + '</span>'; }
     function subDefault(a) {
@@ -1344,7 +1357,7 @@
       if (g == null) { try { localStorage.removeItem('libreta:vta:' + TAMBOS.activo); } catch (e) {} } else setP('vta', g);
       $('#vtaN').innerHTML = '<b>' + n + '</b> ' + (n === 1 ? 'vaca' : 'vacas') + ' para venta con este criterio';
     }
-    function matchFiltro(a, f) { if (f === 'ptvac') { var PD = panelOK() ? panelDatos() : null; return !!(PD && PD.pr && PD.pr.vac[a.rp]); } if (f === 'itop' || f === 'ipeor') { var V = idxDe(a); return !!V && V.tier === (f === 'itop' ? 'top' : 'peor'); } return f === 'todas' || (f === 'descarte' ? !!a.rech : f === 'venta' ? paraVenta(a) : f === 'pcelo' ? !!a.celo : a.estado === f); }
+    function matchFiltro(a, f) { if (f === 'ptvac') { var PD = panelOK() ? panelDatos() : null; return !!(PD && PD.pr && PD.pr.vac[a.rp]); } if (f === 'itop' || f === 'ipeor') { var V = idxDe(a); return !!V && V.tier === (f === 'itop' ? 'top' : 'peor'); } return f === 'todas' || (f === 'descarte' ? !!a.rech : f === 'venta' ? paraVenta(a) : f === 'pcelo' ? celoDe(a) : a.estado === f); }
     function numRp(a, b) { return a.rp.localeCompare(b.rp, 'es', { numeric: true }); }
     /* ----- categorías (vacas, vaquillonas, terneras) ----- */
     var CATL = { vaca: 'Vaca', seca: 'Vaca seca', vaquillona: 'Vaquillona', ternera: 'Ternera' };
@@ -1404,7 +1417,7 @@
       var L = lista(), c = A.conteo(L), nDesc = L.filter(function (a) { return a.rech; }).length;
       var fl = [['todas', 'Todas', L.length]];
       ORDEN.forEach(function (k) { if (c[k]) fl.push([k, k === 'prenada' ? 'Preñadas' : k === 'servida' ? 'Servidas' : k === 'vacia' ? 'Vacías' : (k === 'sin' && state.cat === 'vaquillona') ? 'Sin servicio' : (k === 'sin' && state.cat === 'ternera') ? 'Sin servicio' : LABEL[k], c[k]]); });
-      var nCelo = L.filter(function (a) { return a.celo; }).length;
+      var nCelo = L.filter(celoDe).length;
       if (nCelo) fl.push(['pcelo', 'Preñada + celo', nCelo]);
       if (nDesc) fl.push(['descarte', 'Descarte', nDesc]);
       var nVta = esOperario() ? 0 : L.filter(paraVenta).length;
@@ -3640,7 +3653,7 @@
       var leg = ORDEN.filter(function (k) { return c[k]; }).map(function (k) {
         return '<button class="lg" data-go="' + k + '"><i class="dot ' + k + '"></i><span class="ln">' + (k === 'prenada' ? 'Preñadas' : k === 'servida' ? 'Servidas' : k === 'vacia' ? 'Vacías' : k === 'otro' ? 'Otros' : (k === 'sin' && (state.cat === 'vaquillona' || state.cat === 'ternera')) ? 'Sin servicio' : LABEL[k]) + '</span><b>' + c[k] + '</b><span class="pc">' + pct(c[k], r.total) + '</span></button>';
       }).join('');
-      var nPc = L.filter(function (a) { return a.celo; }).length;
+      var nPc = L.filter(celoDe).length;
       if (nPc) leg += '<button class="lg" data-go="pcelo"><i class="dot prenada"></i><span class="ln">Preñada + celo</span><b>' + nPc + '</b><span class="pc">' + pct(nPc, r.total) + '</span></button>';
       if (r.descarte) leg += '<button class="lg" data-go="descarte"><i class="dot descarte"></i><span class="ln">Descarte programado</span><b>' + r.descarte + '</b><span class="pc">' + pct(r.descarte, r.total) + '</span></button>';
       var rod = r.rodeos.length > 1 ? '<section class="card"><h2>Por rodeo</h2><table class="tbl"><thead><tr><th>Rodeo</th><th>' + GL[state.cat] + '</th><th>Preñadas</th></tr></thead><tbody>' + r.rodeos.map(function (x) {
@@ -7678,7 +7691,7 @@
       var serv = a.sFecha && !/^celo/i.test(a.toro || '');
       if (f.sdx > 0 && a.estado !== 'prenada' && serv && (!a.tFecha || a.tFecha < a.sFecha)) { var d = A.diffDays(hoy, a.sFecha); if (d >= f.sdx) m.push('Servida hace ' + d + ' días sin diagnóstico'); }
       if (f.psv > 0 && a.pFecha && a.estado !== 'prenada' && (!a.sFecha || a.sFecha <= a.pFecha)) { var p = A.diffDays(hoy, a.pFecha); if (p >= f.psv) m.push('Parida hace ' + p + ' días sin servicio'); }
-      if (f.celo && a.celo) m.push('Preñada con celo posterior');
+      if (f.celo && celoDe(a)) m.push('Preñada con celo posterior');
       if (f.secar && secar[a.rp]) m.push('Para secar: ' + secar[a.rp].dp + ' días al parto');
       return m;
     }

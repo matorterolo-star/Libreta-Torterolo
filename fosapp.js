@@ -7,7 +7,7 @@
   // CELULAS (13) = análisis de leche: GRASA, PROTEINA y RCS, con su propia fecha (no siempre el mismo día del control)
   // SANIDAD (20): otro evento sanitario; lo usan las bases armadas desde otros programas (p. ej. DairyPlan), con SANTIPO (P patas, U otra de ubre, E otro), DIAGNOSTICO y TRATAMIENTO
   // ESTADOVACA del control reproductivo: 1 preñada, 3 vacía (comprobado con los partos siguientes); el resto se muestra con su número
-  var ESTADOS = { 1: ['Preñada', 'Preñada', '2'], 2: ['Dudosa', 'Dudosa', ''], 3: ['Vacía', 'Vacía', '1'], 9: ['Abortada', 'Abortada', '1'] };
+  var ESTADOS = { 1: ['Preñada', 'Preñada', '2'], 2: ['Dudosa', 'Dudosa', ''], 3: ['Vacía', 'Vacía', '1'], 8: ['Ciclando', 'Ciclando', '1'], 9: ['Abortada', 'Abortada', '1'] }; // 8 ciclando (lo confirmó el Dr. Torterolo, 1/12/2026): no preñada
   // MOTIVODESCARTE: lista propia de FOSAPP (no es la tabla CausaBaja): 1 mastitis, 2 reproductivo (comprobado con las bajas posteriores)
   var MOTDESC = { 1: 'Mastitis', 2: 'Reproductivo' };
   var pad = function (n) { return (n < 10 ? '0' : '') + n; };
@@ -207,13 +207,15 @@
       else cat = g.ev.some(function (e) { return e[1] === 'S'; }) || (a.fn && diffDays(ref, a.fn) >= 365) ? 'vaquillona' : 'ternera';
       var evs = g.ev.filter(function (e) { return e[0] > lpf; }), servs = evs.filter(function (e) { return e[1] === 'S'; });
       var le = evs.length ? evs[evs.length - 1] : null;
+      // celo y servicio el mismo día: manda el servicio (1/12/2026)
+      if (le && le[1] === 'C') { var leS = evs.filter(function (e) { return e[1] === 'S' && e[0] === le[0]; }); if (leS.length) le = leS[leS.length - 1]; }
       var tas = g.ta.filter(function (t) { return t[0] >= lpf; }), lt = tas.length ? tas[tas.length - 1] : null;
       var cd = lt ? codes[lt[1]] : null, res = cd ? cd[0] : null, preg = !!(cd && cd[2] === '2'), conc = null;
       if (preg) { var sv = servs.filter(function (e) { return e[0] <= lt[0]; }); conc = sv.length ? sv[sv.length - 1][0] : null; }
       // aborto después del último tacto (o del último servicio): vacía, con resultado "Aborto" en la fecha del aborto
       var abL = g.ab.filter(function (f) { return f > lpf; }).pop(), abV = false;
       if (abL && (!lt || abL >= lt[0])) { preg = false; conc = null; res = 'Aborto'; lt = [abL, null]; abV = true; }
-      var estado = preg ? 'prenada' : abV || (cd && cd[2] === '1') || (res && /^vac/i.test(res)) ? 'vacia' : res ? 'otro' : 'sin';
+      var estado = preg ? 'prenada' : abV ? 'vacia' : res && /^cic/i.test(res) ? 'ciclando' : (cd && cd[2] === '1') || (res && /^vac/i.test(res)) ? 'vacia' : res ? 'otro' : 'sin';
       if (estado !== 'prenada' && le && le[1] === 'S' && (!lt || le[0] > lt[0])) estado = 'servida';
       var curLac = null; g.la.forEach(function (l) { if (lp && l[0] === lp[1]) curLac = l; });
       var mejs = g.la.map(function (l) { return l[2] || l[1]; }).filter(Boolean);
@@ -225,7 +227,7 @@
         pFecha: lp ? lp[0] : null, pN: lp ? lp[1] : null, r1: lp ? (lp[2].split('/')[0] || null) : null, r2: lp ? (lp[2].split('/')[1] || null) : null,
         sFecha: le ? le[0] : null, sN: le ? servs.length : null, toro: le ? (le[1] === 'C' ? 'Celo' : (le[2] || null)) : null,
         tFecha: lt ? lt[0] : null, result: res, partoProb: conc ? addDays(conc, GEST) : null, estado: estado,
-        u: 0, dFecha: desc ? desc[0] : null, rech: desc ? (MOTDESC[desc[1]] || 'Descarte') : null, rechDet: desc ? (MOTDESC[desc[1]] || null) : null, pr: pr, celo: estado === 'prenada' && !!le && le[1] === 'C',
+        u: 0, dFecha: desc ? desc[0] : null, rech: desc ? (MOTDESC[desc[1]] || 'Descarte') : null, rechDet: desc ? (MOTDESC[desc[1]] || null) : null, pr: pr, celo: estado === 'prenada' && !!le && le[1] === 'C' && (!lt || le[0] > lt[0]),
         dLac: lp && (cat === 'vaca' || cat === 'seca') ? diffDays(ref, lp[0]) : null,
         prodLts: curLac ? curLac[1] : null, mej: mejs.length ? Math.max.apply(null, mejs) : null
       });
