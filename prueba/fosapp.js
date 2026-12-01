@@ -83,7 +83,7 @@
       if (r[3] === 'M') toro[r[0]] = tx(r[5]) || tx(r[8]) || (r[1] ? String(r[1]) : '');
       else {
         var idE = String(r[9] == null ? '' : r[9]).replace(/\D/g, ''), trp = String(r[8] == null ? '' : r[8]).replace(/\D/g, '');
-        if (idE.length < 8) idE = /^858\d{12}$/.test(trp) ? trp : '';
+        if (idE.length < 8) idE = /^858\d{12}$/.test(trp) || (/^\d{8,9}$/.test(trp) && trp !== String(r[1] == null ? '' : r[1]).trim()) ? trp : ''; // trazabilidad como la carga FOSAPP (8 o 9 cifras) o completa (858…)
         H.push({ g: r[0], rp: r[1] != null && String(r[1]).trim() !== '' ? String(r[1]).trim() : tx(r[8]), fn: fch(r[2]), est: r[4], ub: tx(r[6]).toUpperCase(), vl: r[7] || 0, idE: idE || null });
       }
     });
@@ -180,6 +180,9 @@
       var M = porG[P.mg]; if (!M || !M.rp) return;
       P.v.forEach(function (v) { (porG[v] ? [porG[v]] : porId[v] || []).forEach(function (c) { if (c.g !== P.mg && c.fn && Math.abs(diffDays(c.fn, P.f)) <= 7 && !maOf[c.g]) maOf[c.g] = M.rp; }); });
     });
+    // padre de cada hembra: el toro del parto de su madre que coincide con su nacimiento (±7 días), como lo muestra FOSAPP
+    var pdOf = {}, gDe = {}; H.forEach(function (a) { if (a.rp && !gDe[a.rp]) gDe[a.rp] = a.g; });
+    H.forEach(function (a) { var m = maOf[a.g], mg = m && gDe[m]; if (!mg || !a.fn) return; var b = null, bd = 8; G[mg].pa.forEach(function (p) { var d = Math.abs(diffDays(p[0], a.fn)); if (d < bd && p[3]) { bd = d; b = p; } }); if (b) pdOf[a.g] = b[3]; });
     var pa2 = function (P) { return P.filter(function (p) { return !/^A/.test(p[2] || ''); }).map(function (p) { return [p[0], p[5] || null]; }); }, VL = [];
     H.forEach(function (a) {
       var g = G[a.g], rp = a.rp; if (!rp) return;
@@ -193,8 +196,8 @@
         if (!bF || bF >= desdeHist) {
           var paB = g.pa.filter(function (p) { return p[0] >= desdeHist; }); if (!paB.length && g.pa.length) paB = [g.pa[g.pa.length - 1]];
           var dB = paB.length ? paB[0][0] : '0000', dE = function (e) { return e[0] >= dB; }, nros = paB.map(function (p) { return p[1]; });
-          hist[key] = { mv: null, pa: paB, ev: g.ev.filter(dE), ta: g.ta.filter(dE), la: g.la.filter(function (l) { return nros.indexOf(l[0]) >= 0; }), ct: g.ct.filter(dE), sa: g.sa.filter(dE), ult: true, fn: a.fn, ma: maOf[a.g] || null, pd: null, vit: null };
-        } else hist[key] = { pa: [], ev: [], ta: [], la: [], ct: [], fn: a.fn, ma: maOf[a.g] || null, pd: null, vit: null, corto: true };
+          hist[key] = { mv: null, pa: paB, ev: g.ev.filter(dE), ta: g.ta.filter(dE), la: g.la.filter(function (l) { return nros.indexOf(l[0]) >= 0; }), ct: g.ct.filter(dE), sa: g.sa.filter(dE), ult: true, fn: a.fn, ma: maOf[a.g] || null, pd: pdOf[a.g] || null, vit: null };
+        } else hist[key] = { pa: [], ev: [], ta: [], la: [], ct: [], fn: a.fn, ma: maOf[a.g] || null, pd: pdOf[a.g] || null, vit: null, corto: true };
         return;
       }
       var lp = g.pa.length ? g.pa[g.pa.length - 1] : null, lpf = lp ? lp[0] : '0000';
@@ -225,7 +228,7 @@
         dLac: lp && (cat === 'vaca' || cat === 'seca') ? diffDays(ref, lp[0]) : null,
         prodLts: curLac ? curLac[1] : null, mej: mejs.length ? Math.max.apply(null, mejs) : null
       });
-      hist[rp] = { mv: null, ec: g.ec, pa: g.pa, ev: g.ev, ta: g.ta, la: g.la, ct: g.ct, sa: g.sa.length ? g.sa.sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; }) : null, ab: g.ab, fn: a.fn, ma: maOf[a.g] || null, pd: null, vit: null };
+      hist[rp] = { mv: null, ec: g.ec, pa: g.pa, ev: g.ev, ta: g.ta, la: g.la, ct: g.ct, sa: g.sa.length ? g.sa.sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; }) : null, ab: g.ab, fn: a.fn, ma: maOf[a.g] || null, pd: pdOf[a.g] || null, vit: null };
     });
     animales.sort(function (x, y) { return x.rp.localeCompare(y.rp, 'es', { numeric: true }); });
     bajas.sort(function (x, y) { return (y.bFecha || '') < (x.bFecha || '') ? -1 : 1; });
