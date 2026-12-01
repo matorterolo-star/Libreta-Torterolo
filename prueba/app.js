@@ -6967,6 +6967,29 @@
         '<svg class="mchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Partos por mes: últimos 12 meses y confirmados para los próximos 12">' + sv + '</svg>' +
         '<p class="cap">En cada mes, a la izquierda lo que parió en los últimos 12 meses y a la derecha (en verde) las preñeces confirmadas por tacto con parto probable en los próximos 12. Debajo de cada barra, el año. Promedio de los ' + nP + ' tambos, cada uno en % de su vaca masa promedio (cada tambo pesa igual). Solo lo confirmado: lo servido sin tacto no está, así que los meses más lejanos se completan a medida que se tacta.</p></section>';
     }
+    // curva de partos del informe anual (1/12/2026): solo lo que parió, de enero a diciembre del año, barras apiladas
+    // (vacas abajo, vaquillonas arriba), los mismos colores de lo parido en Monitoreo; tambo promedio en % de su vaca masa
+    function pobCurvaAnual(F, y) {
+      var pv = [], pq = [], nP = 0; for (var i = 0; i < 12; i++) { pv.push(0); pq.push(0); }
+      pobStats(F, pobInd('p12T')).L.forEach(function (z) { var f = z.f; if (!f.mk || !f.pv || !f.pq || !f.vm) return; nP++; f.mk.forEach(function (k, j) { var m = +k.slice(5, 7) - 1; pv[m] += f.pv[j] / f.vm * 100; pq[m] += f.pq[j] / f.vm * 100; }); });
+      if (!nP) return '';
+      var P = function (x) { return x / nP; }, MS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'dic'];
+      var mx = 0; for (var m = 0; m < 12; m++) mx = Math.max(mx, P(pv[m] + pq[m])); var paso = mx > 15 ? 5 : 2; mx = Math.ceil((mx || 1) / paso) * paso;
+      var W = 680, H = 230, ml = 30, mb = 28, mt = 18, gw = (W - ml - 10) / 12, bw = gw * 0.56, Yf = function (v) { return H - mb - v / mx * (H - mt - mb); }, sv = '', tv = 0, tq = 0;
+      for (var g = 0; g <= mx; g += paso) sv += '<line class="lgrid" x1="' + ml + '" x2="' + (W - 10) + '" y1="' + Yf(g).toFixed(1) + '" y2="' + Yf(g).toFixed(1) + '"/><text class="mlbl" x="' + (ml - 5) + '" y="' + (Yf(g) + 4).toFixed(1) + '" text-anchor="end">' + g + '</text>';
+      for (m = 0; m < 12; m++) {
+        var x0 = ml + m * gw + (gw - bw) / 2, a = P(pv[m]), b = P(pq[m]); tv += pv[m]; tq += pq[m];
+        sv += '<rect x="' + x0.toFixed(1) + '" y="' + Yf(a).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + (Yf(0) - Yf(a)).toFixed(1) + '" fill="#5F5E5A"/><rect x="' + x0.toFixed(1) + '" y="' + Yf(a + b).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + (Yf(a) - Yf(a + b)).toFixed(1) + '" fill="#B4B2A9"/>' +
+          (a + b >= 0.5 ? '<text class="mlbl" font-size="10" x="' + (x0 + bw / 2).toFixed(1) + '" y="' + (Yf(a + b) - 4).toFixed(1) + '" text-anchor="middle">' + nf(a + b, 0) + '</text>' : '') +
+          '<text class="mlbl" x="' + (x0 + bw / 2).toFixed(1) + '" y="' + (H - mb + 16) + '" text-anchor="middle">' + MS[m] + '</text>';
+      }
+      var pc = function (x) { return nf(P(x), 0) + '%'; };
+      return '<section class="card ppcur"><h2>Curva de partos · ' + y + '</h2>' +
+        '<div class="kpis kpis2" style="margin-bottom:8px"><div><b>' + pc(tv) + '</b><span>Partos de vacas</span></div><div><b>' + pc(tq) + '</b><span>Partos de vaquillonas</span></div></div>' +
+        '<div class="mleg"><span><i style="background:#5F5E5A"></i>Vacas</span><span><i style="background:#B4B2A9"></i>Vaquillonas</span></div>' +
+        '<svg class="mchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Partos por mes del año ' + y + ', vacas y vaquillonas">' + sv + '</svg>' +
+        '<p class="cap">Lo que parió cada mes de enero a diciembre de ' + y + ': vacas abajo y vaquillonas arriba, sin abortos. Promedio de los ' + nP + ' tambos, cada uno en % de su vaca masa promedio del año (cada tambo pesa igual): los mismos partos de la tabla de abajo.</p></section>';
+    }
     // estructura del rodeo en ordeñe por tercios de lactancia, mes a mes (toda la población, sumando los tambos)
     function pobTercios(F, m0p) {
       var MS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'dic'], G = [], nT = 0;
@@ -7398,8 +7421,10 @@
         (R.fuera.length || err.length ? '<details class="nota"><summary>Quedaron afuera (' + (R.fuera.length + err.length) + ')</summary><ul class="ejfuera">' + R.fuera.concat(err.map(function (f) { return { nombre: f.nombre, motivo: f.error ? 'error al calcular' : 'sin datos' }; })).map(function (q) { return '<li><b>' + esc(q.nombre) + '</b>: ' + esc(q.motivo) + '</li>'; }).join('') + '</ul></details>' : '') + '</section>';
       if (!F.length) return tit + ctrl + head;
       var cuerpo = SECS.filter(function (s) { return s.bl === 'A'; }).map(function (s) {
-        var extra = s.t === 'De la preñez al parto' ? ejCascHTML(F) : s.t === 'Rodeo y leche' ? pobTercios(F, R.tipo === 'jj' ? 6 : R.encurso ? +(pobModa(F, function (f) { return f.ref; }) || today()).slice(5, 7) % 12 : 0) : '';
+        // Partos (1/12/2026): la curva del año debajo de la etiqueta, la tabla y la estructura del rodeo en ordeñe; después Rodeo y leche
         var t = pobTabla(s, F);
+        if (s.t === 'Partos') { var cu = pobCurvaAnual(F, R.y), te = pobTercios(F, 0); return t || cu || te ? pobSecH(s, S, s.d) + cu + t + te : ''; }
+        var extra = s.t === 'De la preñez al parto' ? ejCascHTML(F) : '';
         return t || extra ? pobSecH(s, S, s.d) + t + extra : '';
       }).join('');
       return tit + ctrl + head + cuerpo + ejCompHTML(R, pobFiltro(S.todos), SECS);
