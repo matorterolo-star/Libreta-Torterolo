@@ -6722,7 +6722,7 @@
       var ctrl = '<section class="card noprint"><h2>Ranking por indicador</h2>' + pobRkChips('rank') + '<label class="secfecha">Mostrar <select id="pobSel"><option value="anon"' + (modo === 'anon' ? ' selected' : '') + '>Sin nombres (anónimo)</option><option value="nombres"' + (modo === 'nombres' ? ' selected' : '') + '>Con todos los nombres</option>' +
         Object.keys(tambos).sort(function (a, b) { return tambos[a].localeCompare(tambos[b], 'es'); }).map(function (id) { return '<option value="' + esc(id) + '"' + (sel === id ? ' selected' : '') + '>Solo ' + esc(tambos[id]) + '</option>'; }).join('') + '</select></label>' +
         '<label class="secfecha">Sección <select id="pobGr"><option value="">Todas</option>' + SECS.map(function (s) { return '<option' + (gr === s.t ? ' selected' : '') + '>' + esc(s.t) + '</option>'; }).join('') + '</select></label>' +
-        '<p class="cap">Con "Solo …" se ve únicamente el nombre de ese tambo (y sus unidades); el resto queda como barras sin nombre. El 1° es el mejor en cada indicador. Las rayas marcan el 25% superior, el promedio y el 25% inferior.' + (sel ? '</p><p><button class="btn" data-a="pobvertb" data-id="' + esc(sel) + '">Ver ' + esc(tambos[sel]) + ' contra la población</button>' : '') + '</p>' + pobToroHTML(S.todos) + '</section>';
+        '<p class="cap">Con "Solo …" se ve únicamente el nombre de ese tambo (y sus unidades); el resto queda como barras sin nombre. Cada indicador es una escalera con todos los tambos ordenados, del 1° (el mejor) al último; el tambo elegido va en naranja. Debajo de cada uno, "Ver la lista" con los puestos.' + (sel ? '</p><p><button class="btn" data-a="pobvertb" data-id="' + esc(sel) + '">Ver ' + esc(tambos[sel]) + ' contra la población</button>' : '') + '</p>' + pobToroHTML(S.todos) + '</section>';
       var nom = function (f) { return modo === 'nombres' || (sel && String(f.id) === String(sel)) ? esc(f.nombre) : ''; };
       var card = function (ind, F, s) {
         var St = pobStats(F, ind); if (!St.n) return '';
@@ -6754,10 +6754,40 @@
         return '<section class="card rkcard"><h3>' + esc(pobNomS(ind, s)) + '</h3><p class="cap"><b>' + esc(s.bl === 'A' && S.R ? S.R.lbl : pobPer(ind, F)) + '.</b> ' + esc(ind.nota) + (ind.neutro ? '' : ' ' + (ind.alto ? 'Más alto es mejor.' : 'Más bajo es mejor.')) + '</p><div class="rk">' + h + '</div>' + no +
           '<p class="cap rkpie"><span class="rkleg"></span> Promedio de la población: <b>' + pobFmt(St.prom, ind) + '</b> · mediana ' + pobFmt(St.med, ind) + ' · ' + St.n + ' tambos o unidades en la estadística</p></section>';
       };
+      // Ranking (1/12/2026, opción D, para presentar la población): por indicador, una escalera con todos los tambos ordenados del
+      // mejor al peor, una barra fina por tambo: 25% superior en turquesa, el medio en gris claro, 25% inferior en gris oscuro, la
+      // mediana punteada; el tambo elegido en "Mostrar" en naranja con su nombre y su puesto. La lista con nombres queda debajo, plegada.
+      var escalera = function (ind, F, s) {
+        var St = pobStats(F, ind); if (!St.n) return '';
+        var L = St.L, n = L.length, xs = L.map(function (z) { return z.x; }), lo = Math.min(0, Math.min.apply(null, xs)), hi = Math.max.apply(null, xs.concat([St.med]));
+        var paso = (function () { var r = (hi - lo) / 4, e = Math.pow(10, Math.floor(Math.log10(r || 1))); return [1, 2, 2.5, 5, 10].map(function (k) { return k * e; }).filter(function (k) { return k >= r; })[0] || r; })();
+        hi = Math.ceil(hi / paso) * paso; if (lo < 0) lo = Math.floor(lo / paso) * paso;
+        var W = 680, H = 230, ml = 40, mr = 8, mt = 26, mb = 22, bw = (W - ml - mr) / n, Yv = function (x) { return H - mb - (x - lo) / (hi - lo) * (H - mt - mb); }, sv = '';
+        for (var g = lo; g <= hi + 1e-9; g += paso) sv += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + Yv(g).toFixed(1) + '" y2="' + Yv(g).toFixed(1) + '" stroke="currentColor" stroke-opacity=".12"/><text x="' + (ml - 5) + '" y="' + (Yv(g) + 4).toFixed(1) + '" font-size="11" text-anchor="end" fill="currentColor" fill-opacity=".6">' + nf(g, paso < 1 ? 1 : 0) + '</text>';
+        var neu = ind.neutro || ind.alto == null, mio = null, pu = 0;
+        L.forEach(function (z, j) {
+          var es = sel && String(z.f.id) === String(sel); if (es && !mio) { mio = z; pu = j + 1; }
+          var c = es ? '#E4632A' : neu ? '#B4B2A9' : pobCuarto(z.x, ind, St) === 'ok' ? '#1FB5A8' : pobCuarto(z.x, ind, St) === 'mal' ? '#4A5560' : '#D3D1C7';
+          var x = ml + j * bw, y0 = Yv(Math.max(0, lo)), y1 = Yv(z.x), w = es ? Math.max(bw * 1.6, 3) : Math.max(bw * 0.78, 1);
+          sv += '<rect x="' + (es ? x - (w - bw) / 2 : x).toFixed(2) + '" y="' + Math.min(y0, y1).toFixed(1) + '" width="' + w.toFixed(2) + '" height="' + Math.max(0.8, Math.abs(y0 - y1)).toFixed(1) + '" fill="' + c + '"/>';
+        });
+        var ym = Yv(St.med);
+        sv += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + ym.toFixed(1) + '" y2="' + ym.toFixed(1) + '" stroke="currentColor" stroke-dasharray="4 4" stroke-width="1.2"/><text x="' + (W - mr) + '" y="' + (ym - 5).toFixed(1) + '" font-size="11" text-anchor="end" fill="currentColor">mediana ' + esc(pobFmt(St.med, ind)) + '</text>';
+        if (mio) { var xm = ml + (pu - 1) * bw + bw / 2, der = xm > W * 0.7; sv += '<line x1="' + xm.toFixed(1) + '" x2="' + xm.toFixed(1) + '" y1="' + (Yv(mio.x) - 4).toFixed(1) + '" y2="16" stroke="#E4632A"/><text x="' + (der ? xm - 5 : xm + 5).toFixed(1) + '" y="16" font-size="12" font-weight="700" text-anchor="' + (der ? 'end' : 'start') + '" fill="#E4632A">' + esc(nom(mio.f) || tambos[sel] || '') + ' · ' + pu + '°</text>'; }
+        sv += '<text x="' + ml + '" y="' + (H - 5) + '" font-size="11" fill="currentColor" fill-opacity=".6">1° (mejor)</text><text x="' + (W - mr) + '" y="' + (H - 5) + '" font-size="11" text-anchor="end" fill="currentColor" fill-opacity=".6">' + n + '°</text>';
+        var X = St.fuera.concat(St.ex);
+        var sub = mio ? '<b style="color:#E4632A">' + esc(nom(mio.f) || tambos[sel] || '') + ': ' + esc(pobFmt(mio.x, ind)) + ', puesto ' + pu + ' de ' + n + '</b>' : 'Promedio ' + esc(pobFmt(St.prom, ind)) + ' · mediana ' + esc(pobFmt(St.med, ind)) + ' · ' + n + ' tambos';
+        var leg = neu ? '' : '<div class="mleg" style="margin:6px 0 0"><span><i style="background:#1FB5A8"></i>25% superior</span><span><i style="background:#D3D1C7"></i>en el medio</span><span><i style="background:#4A5560"></i>25% inferior</span>' + (mio ? '<span><i style="background:#E4632A"></i>' + esc(nom(mio.f) || tambos[sel] || '') + '</span>' : '') + '</div>';
+        return '<section class="card rkesc"><h3>' + esc(pobNomS(ind, s)) + '</h3><p class="cap" style="margin:-2px 0 4px">' + sub + (mio ? ' · mediana ' + esc(pobFmt(St.med, ind)) : '') + '. ' + (neu ? 'Ni mejor ni peor: ordenado de mayor a menor.' : ind.alto ? 'Más alto es mejor.' : 'Más bajo es mejor.') + '</p>' + leg +
+          '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="' + esc(ind.t) + ': ' + n + ' tambos ordenados del mejor al peor">' + sv + '</svg>' +
+          '<p class="cap" style="margin:2px 0 0">' + esc(s.bl === 'A' && S.R ? S.R.lbl : pobPer(ind, F)) + '. Una barra por tambo.' + (X.length ? ' No entran ' + X.length + ' (con toro, en cero o atípicos).' : '') + '</p>' +
+          '<details class="noprint" style="margin-top:6px"><summary class="cap" style="cursor:pointer">Ver la lista</summary>' + card(ind, F, s) + '</details></section>';
+      };
       var cards = SECS.filter(function (s) { return !gr || s.t === gr; }).map(function (s) {
-        var F = pobFde(s, S), h = s.k.map(function (k) { return card(pobInd(k), F, s); }).join('');
+        var F = pobFde(s, S), h = s.k.map(function (k) { return escalera(pobInd(k), F, s); }).join('');
         return h ? pobSecH(s, S) + h : '';
       }).join('');
+      if (!document.getElementById('rkeCss')) { var stE = document.createElement('style'); stE.id = 'rkeCss'; stE.textContent = '.rkesc svg{display:block;margin-top:4px}.rkesc details .rkcard{box-shadow:none;border:0;padding:0;margin:6px 0 0}@media print{.rkesc{break-inside:avoid}}'; document.head.appendChild(stE); }
       return ctrl + '<section class="card rkhead"><h2>Población de tambos · ranking por indicador</h2><p class="cap">' + (gr ? esc(gr) + ' · ' : '') + S.L.length + ' tambos o unidades · ' + (sel ? 'se muestra solo ' + esc(tambos[sel]) : modo === 'nombres' ? 'con nombres' : 'anónimo') + ' · ' + A.fmt(today()) + '</p></section>' + cards + '<p class="ifirma">Dr. Mauro Torterolo</p>';
     }
     // tabla de indicadores: cada indicador con promedio y rangos de la población, sin nombres; al final, el anexo
