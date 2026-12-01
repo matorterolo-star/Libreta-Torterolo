@@ -6385,7 +6385,7 @@
       { t: 'Rodeo y leche', bl: 'A', c: ['#1D9E75', '#0F6E56', '#5DCAA5'], k: ['po', 'delP', 'l3', 'secaOk', 'lv12', 'picoP', 'picoM', 'pers'], p: ['po', 'secaOk', 'lv12'], d: 'Cómo quedó el rodeo en ordeñe y cuánto produjo.' },
       { t: 'Recría y reposición', bl: 'A', c: ['#7F77DD', '#534AB7', '#AFA9EC'], k: ['e1s', 'e1p', 'p24', 'vC1', 'vPren', 'repo'], p: ['e1p', 'repo'], d: 'Las vaquillonas que entran y las vacas que hay que reponer.' },
       { t: 'Bajas y salud', bl: 'A', c: ['#D85A30', '#993C1D', '#F0997B'], k: ['salT', 'muV', 'mTer', 'czRep', 'czMas', 'czPat', 'salLac', 'mInc', 'mPv', 'mRep'], p: ['salT', 'muV', 'mTer', 'mInc'], d: 'Por qué y cuándo salen las vacas, y la mastitis.' },
-      { t: 'Temporada en curso', bl: 'B', c: ['#378ADD', '#185FA5', '#85B7EB'], k: ['servE', 'serv3', 'servC', 'concE', 'concC', 'prenE', 'prenC', 'zDif', 'vac150'], p: ['servE', 'serv3', 'servC', 'concE', 'concC', 'prenE', 'prenC', 'vac150'], d: 'Cómo viene la reproducción hoy, a la fecha de cada respaldo.' },
+      { t: 'Temporada en curso', bl: 'B', c: ['#378ADD', '#185FA5', '#85B7EB'], k: ['servE', 'serv3', 'servC', 'concE', 'concC', 'prenE', 'prenC', 'vac150'], p: ['servE', 'serv3', 'servC', 'concE', 'concC', 'prenE', 'prenC', 'vac150'], d: 'Cómo viene la reproducción hoy, a la fecha de cada respaldo.' },
       { t: 'Lo que viene', bl: 'C', c: ['#1D9E75', '#0F6E56', '#5DCAA5'], k: ['oto'], p: ['oto'], d: 'Los partos confirmados por tacto.' }
     ];
     function pobInd(k) { for (var i = 0; i < POB_IND.length; i++) if (POB_IND[i].k === k) return POB_IND[i]; return null; }
