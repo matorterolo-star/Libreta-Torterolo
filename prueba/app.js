@@ -5890,7 +5890,7 @@
     /* ----- informe anual (solo modo veterinario), con el formato de los informes del Dr. Torterolo; se guarda como PDF desde Imprimir ----- */
     function infMeses(modo) {
       var ref = DB.fecha || today(), y = +ref.slice(0, 4), m = +ref.slice(5, 7);
-      if (modo === 'ej') { if (m < 7) y--; m = 6; } // ejercicio julio–junio cerrado
+      if (modo === 'ej') { y--; m = 12; } // el último año cerrado (enero a diciembre); el julio–junio no va más (1/12/2026)
       var out = [];
       for (var i = 11; i >= 0; i--) { var mm = m - i, yy = y; while (mm < 1) { mm += 12; yy--; } out.push({ key: yy + '-' + pad2(mm), label: A.MESES[mm - 1], anio: yy, mid: yy + '-' + pad2(mm) + '-15' }); }
       return out;
@@ -6098,7 +6098,7 @@
           filasP.map(function (f) { return '<tr><td><b>' + esc(f.n) + '</b></td>' + f.v.map(function (v) { return '<td>' + (v || '') + '</td>'; }).join('') + '<td></td></tr>'; }).join('') +
           '<tr class="itot"><td><b>Total</b></td>' + tot.map(function (v) { return '<td><b>' + v + '</b></td>'; }).join('') + '<td><b>' + tot.reduce(function (s, x) { return s + x; }, 0) + '</b></td></tr></table><p class="inote">Solo preñeces confirmadas por tacto.</p>' : '<p class="inote">Sin partos confirmados.</p>') +
         '<p class="ifirma">Dr. Mauro Torterolo</p></div>';
-      var bar = '<div class="infbar"><button class="btn" data-a="infcerrar">Volver</button><div class="filters">' + [['12', 'Últimos 12 meses'], ['ej', 'Ejercicio jul–jun']].map(function (c) { return '<button class="fchip" data-im="' + c[0] + '" aria-pressed="' + (modo === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div><button class="btn primary" data-a="infpdf">Guardar PDF</button></div>';
+      var bar = '<div class="infbar"><button class="btn" data-a="infcerrar">Volver</button><div class="filters">' + [['12', 'Últimos 12 meses'], ['ej', 'Año ' + (+(DB.fecha || today()).slice(0, 4) - 1)]].map(function (c) { return '<button class="fchip" data-im="' + c[0] + '" aria-pressed="' + (modo === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div><button class="btn primary" data-a="infpdf">Guardar PDF</button></div>';
       return '<div class="inf">' + bar + p1 + p2 + '</div>';
     }
     function abrirInforme() {
@@ -6399,8 +6399,8 @@
       // de la preñez al parto: preñeces confirmadas por tacto con parto esperado (concepción + 283 días) en el último ejercicio
       // cerrado (julio a junio, el mismo de "Partos de multíparas"), y qué pasó con cada una
       try {
-        var yP = +ref.slice(0, 4) - (ref.slice(5) < '06-30' ? 1 : 0), e0 = (yP - 1) + '-07-01', e1x = yP + '-06-30';
-        var PP = { n: 0, par: 0, parQ: 0, ab: 0, perd: 0, ven: 0, mue: 0, sin: 0, nQ: 0, lbl: String(yP - 1).slice(2) + '/' + String(yP).slice(2) }, vis = {};
+        var yP = +ref.slice(0, 4) - (ref.slice(5) < '12-31' ? 1 : 0), e0 = yP + '-01-01', e1x = yP + '-12-31';
+        var PP = { n: 0, par: 0, parQ: 0, ab: 0, perd: 0, ven: 0, mue: 0, sin: 0, nQ: 0, lbl: 'Año ' + yP }, vis = {};
         if (POBCORTE && POBCORTE.anual) { e0 = ref.slice(0, 4) + '-01-01'; e1x = ref.slice(0, 4) + '-12-31'; PP.lbl = 'Año ' + ref.slice(0, 4); }
         infLista().forEach(function (x) {
           var h = x.h, a = x.a, pa = (h.pa || []).filter(function (p) { return p[0]; }), sv = (h.ev || []).filter(function (e) { return e[1] === 'S'; }), ta = h.ta || [];
@@ -6516,7 +6516,7 @@
       { k: 'p12V', g: 'De la preñez al parto', t: 'Partos de vacas, últimos 12 meses', u: '%', alto: true, d: 0, sub: function (f) { return f.pv ? f.pv.reduce(function (a, b) { return a + b; }, 0) + ' partos · vaca masa ' + Math.round(f.vm) : ''; }, val: function (f) { return f.pv && f.vm >= 20 ? f.pv.reduce(function (a, b) { return a + b; }, 0) / f.vm * 100 : null; }, nota: 'Partos de vacas (2ª lactancia o más, sin abortos) de los últimos 12 meses en % de la vaca masa promedio (ordeñe + secas) de esos meses: la misma cuenta que la tarjeta Partos de cada tambo. En los tambos estacionales es la cosecha de la zafra pasada.' },
       { k: 'p12Q', g: 'De la preñez al parto', t: 'Partos de vaquillonas, últimos 12 meses', u: '%', alto: null, neutro: true, d: 0, sub: function (f) { return f.pq ? f.pq.reduce(function (a, b) { return a + b; }, 0) + ' partos' : ''; }, val: function (f) { return f.pq && f.vm >= 20 ? f.pq.reduce(function (a, b) { return a + b; }, 0) / f.vm * 100 : null; }, nota: 'Partos de vaquillonas (primer parto) de los últimos 12 meses en % de la vaca masa promedio: la reposición que entró.' },
       { k: 'p12T', g: 'De la preñez al parto', t: 'Partos totales, últimos 12 meses', u: '%', alto: true, d: 0, val: function (f) { return f.pv && f.pq && f.vm >= 20 ? (f.pv.reduce(function (a, b) { return a + b; }, 0) + f.pq.reduce(function (a, b) { return a + b; }, 0)) / f.vm * 100 : null; }, nota: 'Vacas más vaquillonas paridas en los últimos 12 meses en % de la vaca masa promedio.' },
-      { k: 'ppPar', todos: true, perPropio: true, cero: true, g: 'De la preñez al parto', t: 'Preñeces que terminaron en parto', u: '%', alto: true, d: 0, sub: function (f) { return f.pp ? f.pp.par + ' partos de ' + f.pp.n + ' preñeces confirmadas' : ''; }, val: function (f) { return f.pp ? f.pp.par / f.pp.n * 100 : null; }, nota: 'Preñeces confirmadas por tacto (vacas y vaquillonas) con parto esperado (concepción + 283 días) en el último ejercicio cerrado, el mismo de los partos de multíparas: cuántas parieron (parto entre 240 y 320 días de la concepción).' },
+      { k: 'ppPar', todos: true, perPropio: true, cero: true, g: 'De la preñez al parto', t: 'Preñeces que terminaron en parto', u: '%', alto: true, d: 0, sub: function (f) { return f.pp ? f.pp.par + ' partos de ' + f.pp.n + ' preñeces confirmadas' : ''; }, val: function (f) { return f.pp ? f.pp.par / f.pp.n * 100 : null; }, nota: 'Preñeces confirmadas por tacto (vacas y vaquillonas) con parto esperado (concepción + 283 días) en el año (enero a diciembre): cuántas parieron (parto entre 240 y 320 días de la concepción).' },
       { k: 'ppPer', todos: true, perPropio: true, cero: true, g: 'De la preñez al parto', t: 'Preñeces perdidas', u: '%', alto: false, d: 1, val: function (f) { return f.pp ? (f.pp.ab + f.pp.perd) / f.pp.n * 100 : null; }, nota: 'De esas preñeces: abortos anotados más las que quedaron vacías después del tacto (tacto vacía o un servicio nuevo antes del parto).' },
       { k: 'ppAb', todos: true, perPropio: true, cero: true, g: 'De la preñez al parto', t: 'Abortos anotados', u: '%', alto: false, d: 1, val: function (f) { return f.pp ? f.pp.ab / f.pp.n * 100 : null; }, nota: 'De esas preñeces, las que tienen un aborto anotado.' },
       { k: 'ppBaj', todos: true, perPropio: true, cero: true, g: 'De la preñez al parto', t: 'Vendidas o muertas preñadas', u: '%', alto: false, d: 1, sub: function (f) { return f.pp ? f.pp.ven + ' vendidas · ' + f.pp.mue + ' muertas' : ''; }, val: function (f) { return f.pp ? (f.pp.ven + f.pp.mue) / f.pp.n * 100 : null; }, nota: 'De esas preñeces, las vacas o vaquillonas que salieron del tambo preñadas, antes de parir.' },
@@ -6615,7 +6615,7 @@
       });
       return L;
     }
-    function pobTipoEj() { return POBE && POBE.R ? POBE.R.tipo : state.ejTipo || 'an'; }
+    function pobTipoEj() { return POBE && POBE.R ? POBE.R.tipo : 'an'; }
     // registro reproductivo confiable (criterios de la Radiografía de la población, 29/11/2026): 4 visitas de tacto o más en
     // 12 meses cada 60 días o menos, el 90% o más de las preñeces con su parto cargado y concepción entre 20 y 75%
     function pobConf(f) {
@@ -6659,7 +6659,7 @@
       return '<div class="filters noprint" style="margin:0 0 10px">' + [['todos', 'Todos los tambos'], ['conf', 'Registro confiable (' + nC + ')'], ['est', 'Servicio estacional'], ['ta', 'Servicio todo el año'], ['ms', 'Vacas paren solo de marzo a setiembre (' + nMS + ')']].map(function (c) { return '<button class="fchip" data-a="pobtipo" data-pt="' + c[0] + '" aria-pressed="' + (tp === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div>' +
         // qué quiere decir cada grupo, escrito en la libreta (1/12/2026), plegado como todos los textos largos
         '<details class="nota noprint" style="margin:-4px 0 10px"><summary>Qué quiere decir cada grupo</summary>' +
-        '<p><b>Registro confiable:</b> el tambo cumple las tres condiciones a la vez, en los 12 meses antes de su respaldo. 1) Tacta seguido: 4 visitas de tacto o más en el año y no más de 60 días entre visitas (mediana); una visita es un día con 5 vacas tactadas o más, y dos días seguidos cuentan como una. 2) Carga los partos: de las preñeces confirmadas que tenían que parir en el ejercicio (20 o más), al menos el 90% tiene el parto anotado. 3) Concepción creíble: entre 20 y 75%, con 20 servicios o más con resultado (más de 75% casi siempre es un toro sin anotar; menos de 20%, preñeces que no se registran). Así los indicadores de reproducción de ese tambo se pueden comparar con confianza.</p>' +
+        '<p><b>Registro confiable:</b> el tambo cumple las tres condiciones a la vez, en los 12 meses antes de su respaldo. 1) Tacta seguido: 4 visitas de tacto o más en el año y no más de 60 días entre visitas (mediana); una visita es un día con 5 vacas tactadas o más, y dos días seguidos cuentan como una. 2) Carga los partos: de las preñeces confirmadas que tenían que parir en el año (20 o más), al menos el 90% tiene el parto anotado. 3) Concepción creíble: entre 20 y 75%, con 20 servicios o más con resultado (más de 75% casi siempre es un toro sin anotar; menos de 20%, preñeces que no se registran). Así los indicadores de reproducción de ese tambo se pueden comparar con confianza.</p>' +
         '<p><b>Servicio estacional:</b> el tambo tiene 2 meses seguidos o más sin servicios en el año; la reproducción se mide en su temporada (zafra). <b>Servicio todo el año:</b> no tiene 2 meses seguidos sin servicios; la reproducción se mide en los últimos 12 meses (o de enero a diciembre en el informe anual).</p>' +
         '<p><b>Vacas paren solo de marzo a setiembre:</b> el 95% o más de los partos de vacas de los últimos 12 meses cayó de marzo a setiembre (con 20 partos o más).</p></details>';
     }
@@ -6926,7 +6926,7 @@
         e1s: 'Vaquillonas paridas en los últimos 2 años', e1p: 'Vaquillonas paridas en los últimos 2 años', p24: 'Vaquillonas paridas en los últimos 2 años', vC1: 'Última zafra de vaquillonas completa (may a abr)', vPren: 'Última zafra de vaquillonas completa (may a abr)',
         ejM: ejl(0), ejP: ejl(0), ejMA: ejl(1), ejMD: ejl(0).split(' (')[0] + ' contra el anterior',
         salT: 'Partos de 12 meses, con 60 días de seguimiento',
-        ppPar: ppTx || 'Preñeces con parto esperado en el ' + ejl(0).replace('Ejercicio', 'ejercicio'), ppPer: ppTx || 'Preñeces con parto esperado en el ' + ejl(0).replace('Ejercicio', 'ejercicio'), ppAb: ppTx || 'Preñeces con parto esperado en el ' + ejl(0).replace('Ejercicio', 'ejercicio'), ppBaj: ppTx || 'Preñeces con parto esperado en el ' + ejl(0).replace('Ejercicio', 'ejercicio'), ppSin: ppTx || 'Preñeces con parto esperado en el ' + ejl(0).replace('Ejercicio', 'ejercicio'), mTer: 'Nacidas hace 15 a 3 meses',
+        ppPar: ppTx || 'Preñeces con parto esperado en el último año cerrado', ppPer: ppTx || 'Preñeces con parto esperado en el último año cerrado', ppAb: ppTx || 'Preñeces con parto esperado en el último año cerrado', ppBaj: ppTx || 'Preñeces con parto esperado en el último año cerrado', ppSin: ppTx || 'Preñeces con parto esperado en el último año cerrado', mTer: 'Nacidas hace 15 a 3 meses',
         zDif: (zc || 'Zafra en curso') + ', misma semana que la anterior' };
       if (/^z/.test(ind.k) && !P[ind.k]) return zaf;
       return P[ind.k] || u12;
@@ -7039,7 +7039,7 @@
       var LPP = pobStats(F, ind('ppPar')).L.map(function (z) { return z.f; }), PT = { par: 0, ab: 0, perd: 0, bj: 0, sin: 0 }, nPP = 0, lbl = '';
       LPP.forEach(function (f) { var n = f.pp.n; nPP += n; lbl = f.pp.lbl; PT.par += f.pp.par / n * 100; PT.ab += f.pp.ab / n * 100; PT.perd += f.pp.perd / n * 100; PT.bj += (f.pp.ven + f.pp.mue) / n * 100; PT.sin += f.pp.sin / n * 100; });
       if (LPP.length >= 4 && nPP >= 100) { var c100 = function (x) { return nf(x / LPP.length, 0); };
-        out.push(cardB('Lo que se pierde en el camino', '#993C1D', nf(100 - PT.par / LPP.length, 0), 'de cada 100', 'preñeces confirmadas por tacto no llegan a parir', c100(PT.ab) + ' abortos · ' + c100(PT.perd) + ' vacías después del tacto · ' + c100(PT.bj) + ' vendidas o muertas preñadas · ' + c100(PT.sin) + ' sin registro del parto', 'Preñeces con parto esperado en el ' + (/^Año/.test(lbl) ? lbl.toLowerCase() : 'ejercicio ' + lbl) + ', promedio de ' + LPP.length + ' tambos')); }
+        out.push(cardB('Lo que se pierde en el camino', '#993C1D', nf(100 - PT.par / LPP.length, 0), 'de cada 100', 'preñeces confirmadas por tacto no llegan a parir', c100(PT.ab) + ' abortos · ' + c100(PT.perd) + ' vacías después del tacto · ' + c100(PT.bj) + ' vendidas o muertas preñadas · ' + c100(PT.sin) + ' sin registro del parto', 'Preñeces con parto esperado en el ' + lbl.toLowerCase() + ', promedio de ' + LPP.length + ' tambos')); }
       // 4) recría
       var r1 = F.filter(function (f) { var x = val('e1p', f); return x != null && x <= 24.5; }), r2 = F.filter(function (f) { var x = val('e1p', f); return x != null && x > 30; });
       var be = barras('e1p', r1, 'Primer parto a los 24 meses o menos', r2, 'Primer parto con más de 30 meses');
@@ -7210,8 +7210,7 @@
     // la zafra en curso se sigue en Monitoreo.
     function ejPeriodo(tipo, y) {
       if (tipo === 'an') return { tipo: 'an', y: y, y0: y, d0: y + '-01-01', dh: y + '-01-01', cierre: y + '-12-31', lim: (y + 1) + '-03-15', refRep: (y + 1) + '-04-30', lbl: 'Año ' + y, corto: String(y) };
-      return tipo === 'cal' ? { tipo: 'cal', y: y, y0: y, d0: y + '-01-01', cierre: y + '-12-31', lbl: 'Año ' + y, corto: String(y) }
-        : { tipo: 'jj', y: y, y0: y, d0: y + '-07-01', cierre: (y + 1) + '-06-30', lbl: 'Ejercicio ' + String(y).slice(2) + '/' + String(y + 1).slice(2), corto: String(y).slice(2) + '/' + String(y + 1).slice(2) };
+      return ejPeriodo('an', y); // el julio–junio y el año suelto no van más (1/12/2026): siempre el informe anual
     }
     // ejercicios ya cerrados, del más nuevo al más viejo
     function ejOpciones(tipo) {
@@ -7220,7 +7219,7 @@
       return L;
     }
     function ejSel() {
-      var tipo = state.ejTipo || 'an', ops = ejOpciones(tipo), y = state.ejY && ops.some(function (p) { return p.y === state.ejY; }) ? state.ejY : (ops[0] && ops[0].y);
+      var tipo = 'an', ops = ejOpciones(tipo), y = state.ejY && ops.some(function (p) { return p.y === state.ejY; }) ? state.ejY : (ops[0] && ops[0].y);
       return ops.filter(function (p) { return p.y === y; })[0] || null;
     }
     function ejClave(P) { return 'pobej:' + P.tipo + ':' + P.y; }
@@ -7378,7 +7377,7 @@
     // bloque 1 del panel: el último ejercicio cerrado (julio–junio o año calendario), móvil o una foto
     function pobBloqueA(S, SECS) {
       ejCss();
-      var tipo = state.ejTipo || 'an', ops = ejOpciones(tipo), P = ejSel(), R = S.R && P && S.R.tipo === P.tipo && S.R.y === P.y ? S.R : null;
+      var tipo = 'an', ops = ejOpciones(tipo), P = ejSel(), R = S.R && P && S.R.tipo === P.tipo && S.R.y === P.y ? S.R : null;
       var ctrl = '<div class="noprint"><div class="filters" style="margin:6px 0">' + [].map(function (c) { return '<button class="fchip" data-a="ejtipo" data-et="' + c[0] + '" aria-pressed="' + (tipo === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div>' +
         '<div class="filters" style="margin:0 0 6px">' + ops.map(function (p) { return '<button class="fchip" data-a="ejy" data-ey="' + p.y + '" aria-pressed="' + (P && p.y === P.y) + '">' + esc(p.corto) + (ejFotos(p).length ? ' · foto' : '') + '</button>'; }).join('') + '</div></div>';
       var tit = pobBlk(1, P ? P.lbl : 'El último año cerrado', P ? (P.tipo === 'an' ? 'Partos, bajas, leche y rodeo de enero a diciembre de ' + P.y + ' · reproducción de la zafra ' + String(P.y).slice(2) + ', la de los servicios de ' + P.y : 'Del ' + A.fmt(P.d0) + ' al ' + A.fmt(P.cierre) + ' · cada tambo cortado al cierre, con las mismas cuentas') : 'No hay períodos cerrados');
