@@ -2069,8 +2069,28 @@
     // espera voluntaria: la que eligió el veterinario para este tambo (queda guardada), si no la de la base, si no 45
     function pevActual() { return state.pev || +getP('pev') || (DB.config && DB.config.pev) || 45; }
     // por defecto: el primer servicio a una vaca (con al menos un parto) desde el 1 de mayo de la zafra; el productor lo puede cambiar
+    // servicio todo el año (parición continua): no tiene 2 meses seguidos sin servicios en los últimos 12 meses
+    // (la misma regla de Población). Dentro de Población no se usa, para no cambiar sus cuentas.
+    var SCONT = { db: null, v: null }, POBCALC = false;
+    function servTodoAnio() {
+      if (SCONT.db === DB && SCONT.sel === String(DB.sel) && SCONT.f === DB.fecha) return SCONT.v;
+      var ref = DB.fecha || today(), d12 = A.addDays(ref, -365), sm = {}, ts = 0, v = null;
+      try { infLista().forEach(function (x) { (x.h.ev || []).forEach(function (e) { if (e[1] === 'S' && e[0] > d12 && e[0] <= ref && enSel(unidadEn(x, e[0]))) { var mm = +e[0].slice(5, 7); sm[mm] = (sm[mm] || 0) + 1; ts++; } }); }); } catch (e) { ts = 0; }
+      if (ts >= 30) {
+        var lim = Math.max(2, ts * 0.02), sin = [], run = 0;
+        for (var mi = 1; mi <= 12; mi++) sin[mi] = (sm[mi] || 0) < lim;
+        for (var m0 = 1; m0 <= 12; m0++) { if (!sin[m0] || sin[(m0 + 10) % 12 + 1]) continue; var kk = 0; while (kk < 12 && sin[(m0 - 1 + kk) % 12 + 1]) kk++; if (kk > run) run = kk; }
+        v = run < 2;
+      }
+      SCONT = { db: DB, sel: String(DB.sel), f: DB.fecha, v: v };
+      return v;
+    }
+    function esCont() { return !POBCALC && !POBCORTE && servTodoAnio() === true; }
     function iniZafra() {
-      if (state.ini21def !== undefined && state.ini21def.db === DB) return state.ini21def.f;
+      if (state.ini21def !== undefined && state.ini21def.db === DB && state.ini21def.pob === POBCALC) return state.ini21def.f;
+      // parición continua (1/12/2026): la zafra va del 1 de enero al 31 de diciembre; en las primeras 3 semanas del año
+      // todavía no cerró ningún ciclo, así que se muestra el año anterior
+      if (esCont()) { var hc = DB.fecha || today(), yc = +hc.slice(0, 4); if (hc.slice(5) < '01-22') yc--; state.ini21def = { db: DB, f: yc + '-01-01', pob: POBCALC }; return state.ini21def.f; }
       var ref = DB.fecha || today(), y = +ref.slice(0, 4); if (ref.slice(5) < '05-01') y--;
       var prim = function (d0) {
         var best = null; if (!DB.hist) return null;
@@ -2082,7 +2102,7 @@
       };
       // si todavía no hay servicios en esta zafra, la anterior
       var f = prim(y + '-05-01') || prim((y - 1) + '-05-01');
-      state.ini21def = { db: DB, f: f };
+      state.ini21def = { db: DB, f: f, pob: POBCALC };
       return f;
     }
     function inicio21() {
@@ -2499,7 +2519,7 @@
       var pevTxt = DB.config && DB.config.pev ? SRC() + ': ' + DB.config.pev : 'sin dato en ' + SRC();
       return '<section class="card rep"><h2>Ciclos de 21 días</h2>' +
         '<label class="secfecha">Inicio de servicios <input type="date" id="ini21" value="' + ini + '" max="' + ref + '"></label>' +
-        (function () { var d = iniZafra(); if (!d) return ''; return d === ini ? '<p class="cap inidef">Primer servicio a una vaca de la zafra (desde el 1 de mayo).</p>' : '<p class="cap inidef">Primer servicio de la zafra: ' + A.fmt(d) + ' · <button class="lnk" data-a="ini21def">usar esa fecha</button></p>'; })() +
+        (function () { var d = iniZafra(); if (!d) return ''; if (esCont()) return d === ini ? '<p class="cap inidef">Servicio todo el año: la zafra va del 1 de enero al 31 de diciembre.</p>' : '<p class="cap inidef">Servicio todo el año: la zafra va del 1 de enero al 31 de diciembre · <button class="lnk" data-a="ini21def">usar esa fecha</button></p>'; return d === ini ? '<p class="cap inidef">Primer servicio a una vaca de la zafra (desde el 1 de mayo).</p>' : '<p class="cap inidef">Primer servicio de la zafra: ' + A.fmt(d) + ' · <button class="lnk" data-a="ini21def">usar esa fecha</button></p>'; })() +
         '<div class="secsel"><span>Espera voluntaria</span>' + PEVS.map(function (n) { return '<button class="fchip plain" data-pev="' + n + '" aria-pressed="' + (pev === n) + '">' + n + '</button>'; }).join('') + '<span>días <small>(' + pevTxt + ')</small></span></div>' +
         (C.length ? '<div class="kpis"><div><b>' + p(T.serv, T.aptas) + '</b><span>Tasa de servicio</span></div><div><b>' + p(T.sOk, T.sOk + T.sMal) + '</b><span>Tasa de concepción</span></div><div class="tp"><b>' + p(T.pren, T.aptas) + '</b><span>Tasa de preñez</span></div></div>' +
           '<p class="cap">Promedio de los ' + nCerr + ' ciclos cerrados.</p>' +
@@ -2581,7 +2601,7 @@
     function prenOK() { return DB.fuente === 'syscaw' && !!DB.hist && !esOperario() && esVet(); }
     // último servicio que cuenta en la zafra: por defecto el 15 de febrero, el productor lo puede cambiar (se guarda día y mes)
     function finMD() { if (POBCORTE && POBCORTE.finMD) return POBCORTE.finMD; var v = getP('finzaf'); return /^\d{2}-\d{2}$/.test(v || '') ? v : '02-15'; }
-    function finZaf(ini) { var y = +ini.slice(0, 4), md = finMD(); return (md > ini.slice(5) ? y : y + 1) + '-' + md; }
+    function finZaf(ini) { if (esCont()) return A.addDays((+ini.slice(0, 4) + 1) + ini.slice(4), -1); var y = +ini.slice(0, 4), md = finMD(); return (md > ini.slice(5) ? y : y + 1) + '-' + md; }
     function zafLbl(ini) { return 'Zafra ' + ini.slice(2, 4); }
     function primServ(d0, hasta) {
       var best = null;
@@ -2632,7 +2652,7 @@
       // zafra actual y hasta dos anteriores (con historial completo; si no, la foto guardada al cerrarla)
       var guard = {}; try { guard = JSON.parse(getP('zafras') || '{}') || {}; } catch (e) { guard = {}; }
       for (var j = 0; j < 3; j++) {
-        var y0 = +ini.slice(0, 4) - j, i0 = j ? (primServ(y0 + '-05-01', (y0 + 1) + '-' + finMD()) || y0 + ini.slice(4)) : ini, f0 = finZaf(i0);
+        var y0 = +ini.slice(0, 4) - j, i0 = j ? (esCont() ? y0 + ini.slice(4) : primServ(y0 + '-05-01', (y0 + 1) + '-' + finMD()) || y0 + ini.slice(4)) : ini, f0 = finZaf(i0);
         if (i0 > ref) continue;
         if (j && i0 < desde) { if (guard[i0]) Zs.push({ ini: i0, fin: guard[i0].fin, lbl: zafLbl(i0), R: guard[i0].R, foto: true, estado: 'Cerrada' }); continue; }
         var Z = A.zafraPren(an, esPren, esVacia, i0, f0, pev, ref), corte = f0 < ref ? f0 : ref;
@@ -5918,7 +5938,7 @@
       if (!o || o.fuente !== 'syscaw' || !o.hist) { r.sin = true; return r; }
       var selAntes = o.sel, fechaAntes = o.fecha;
       try {
-        TAMBOS.activo = t.id; DB = o; DB.sel = u ? [u.id] : null; aplicarUnidad(); state.ini21 = null; state.pev = null;
+        POBCALC = true; TAMBOS.activo = t.id; DB = o; DB.sel = u ? [u.id] : null; aplicarUnidad(); state.ini21 = null; state.pev = null;
         // informe de ejercicio: el tambo se calcula como si el respaldo fuera del día del cierre
         if (POBCORTE) { POBCORTE.resp = fechaAntes; DB.fecha = POBCORTE.ref; A.setTactoHasta(POBCORTE.tacto); state.ini21 = iniCorte(POBCORTE.y0); }
         var ini = inicio21(), pev = pevActual(), ref = DB.fecha || today();
@@ -5974,7 +5994,7 @@
         }
         pobExtra(r);
       } catch (e) { r.error = String(e && e.message || e); }
-      finally { o.sel = selAntes; o.fecha = fechaAntes; A.setTactoHasta(null); DB = g.DB; TAMBOS.activo = g.act; state.ini21 = g.ini21; state.pev = g.pev; }
+      finally { POBCALC = false; o.sel = selAntes; o.fecha = fechaAntes; A.setTactoHasta(null); DB = g.DB; TAMBOS.activo = g.act; state.ini21 = g.ini21; state.pev = g.pev; }
       if (POBCORTE) { r.ref = POBCORTE.ref; r.resp = fechaAntes; delete r.zw; delete r.zDif; delete r.oto; delete r.proy; delete r.est0; }
       return r;
     }
