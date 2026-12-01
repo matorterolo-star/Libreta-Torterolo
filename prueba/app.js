@@ -6294,6 +6294,13 @@
     // cada indicador: valor de una fila (tambo o unidad), si más alto es mejor, unidad y decimales.
     // mín: lo que hace falta para que la fila entre (evita porcentajes con pocos datos)
     var POB_IND = [
+      // tasas de 21 días separadas por tipo de tambo (1/12/2026): los estacionales con su temporada, los de parición continua con los últimos 12 meses
+      { k: 'servE', sinToro: true, g: 'Reproducción', t: 'Tasa de servicio · estacionales', u: '%', alto: true, d: 0, val: function (f) { return f.sTodo === false && f.T && f.T.aptas >= 30 ? f.T.serv / f.T.aptas * 100 : null; }, nota: 'Solo tambos con servicio estacional: aptas servidas / aptas, ciclos de 21 días cerrados de la temporada.' },
+      { k: 'servC', sinToro: true, g: 'Reproducción', t: 'Tasa de servicio · parición continua', u: '%', alto: true, d: 0, val: function (f) { return f.sTodo === true && f.T12 && f.T12.aptas >= 30 ? f.T12.serv / f.T12.aptas * 100 : null; }, nota: 'Solo tambos que sirven todo el año: aptas servidas / aptas, ciclos de 21 días cerrados de los últimos 12 meses.' },
+      { k: 'concE', sinToro: true, g: 'Reproducción', t: 'Concepción · estacionales', u: '%', alto: true, d: 0, val: function (f) { var T = f.sTodo === false ? f.T : null; return T && T.sOk + T.sMal >= 20 ? T.sOk / (T.sOk + T.sMal) * 100 : null; }, nota: 'Solo tambos con servicio estacional, temporada.' },
+      { k: 'concC', sinToro: true, g: 'Reproducción', t: 'Concepción · parición continua', u: '%', alto: true, d: 0, val: function (f) { var T = f.sTodo === true ? f.T12 : null; return T && T.sOk + T.sMal >= 20 ? T.sOk / (T.sOk + T.sMal) * 100 : null; }, nota: 'Solo tambos que sirven todo el año, últimos 12 meses.' },
+      { k: 'prenE', sinToro: true, g: 'Reproducción', t: 'Tasa de preñez (21 días) · estacionales', u: '%', alto: true, d: 0, val: function (f) { return f.sTodo === false && f.T && f.T.aptas >= 30 ? f.T.pren / f.T.aptas * 100 : null; }, nota: 'Solo tambos con servicio estacional, temporada.' },
+      { k: 'prenC', sinToro: true, g: 'Reproducción', t: 'Tasa de preñez (21 días) · parición continua', u: '%', alto: true, d: 0, val: function (f) { return f.sTodo === true && f.T12 && f.T12.aptas >= 30 ? f.T12.pren / f.T12.aptas * 100 : null; }, nota: 'Solo tambos que sirven todo el año, últimos 12 meses.' },
       { k: 'serv', sinToro: true, g: 'Reproducción', t: 'Tasa de servicio', u: '%', alto: true, d: 0, val: function (f) { var T = pobT(f); return T && T.aptas >= 30 ? T.serv / T.aptas * 100 : null; }, nota: 'Aptas servidas / aptas, ciclos de 21 días cerrados. Servicio estacional: la temporada actual (desde el inicio de servicios); servicio todo el año: los últimos 12 meses.' },
       { k: 'serv3', sinToro: true, g: 'Reproducción', t: 'Tasa de servicio, primeros 3 ciclos', u: '%', alto: true, d: 0, val: function (f) { return !f.sTodo && f.T3 && f.T3.aptas >= 30 ? f.T3.serv / f.T3.aptas * 100 : null; }, nota: 'Solo servicio estacional: aptas servidas / aptas en los 3 primeros ciclos de 21 días de la temporada, los que concentran los partos de otoño.' },
       { k: 'conc', sinToro: true, g: 'Reproducción', t: 'Tasa de concepción', u: '%', alto: true, d: 0, val: function (f) { var T = pobT(f); return T && T.sOk + T.sMal >= 20 ? T.sOk / (T.sOk + T.sMal) * 100 : null; }, nota: 'Servicios que preñaron / servicios con resultado, ciclos cerrados (temporada o últimos 12 meses, según el tipo de servicio).' },
@@ -6378,7 +6385,7 @@
       { t: 'Rodeo y leche', bl: 'A', c: ['#1D9E75', '#0F6E56', '#5DCAA5'], k: ['po', 'delP', 'l3', 'secaOk', 'lv12', 'picoP', 'picoM', 'pers'], p: ['po', 'secaOk', 'lv12'], d: 'Cómo quedó el rodeo en ordeñe y cuánto produjo.' },
       { t: 'Recría y reposición', bl: 'A', c: ['#7F77DD', '#534AB7', '#AFA9EC'], k: ['e1s', 'e1p', 'p24', 'vC1', 'vPren', 'repo'], p: ['e1p', 'repo'], d: 'Las vaquillonas que entran y las vacas que hay que reponer.' },
       { t: 'Bajas y salud', bl: 'A', c: ['#D85A30', '#993C1D', '#F0997B'], k: ['salT', 'muV', 'mTer', 'czRep', 'czMas', 'czPat', 'salLac', 'mInc', 'mPv', 'mRep'], p: ['salT', 'muV', 'mTer', 'mInc'], d: 'Por qué y cuándo salen las vacas, y la mastitis.' },
-      { t: 'Temporada en curso', bl: 'B', c: ['#378ADD', '#185FA5', '#85B7EB'], k: ['serv', 'conc', 'pren', 'serv3', 'zDif', 'vac150'], p: ['serv', 'conc', 'pren', 'vac150'], d: 'Cómo viene la reproducción hoy, a la fecha de cada respaldo.' },
+      { t: 'Temporada en curso', bl: 'B', c: ['#378ADD', '#185FA5', '#85B7EB'], k: ['servE', 'serv3', 'servC', 'concE', 'concC', 'prenE', 'prenC', 'zDif', 'vac150'], p: ['servE', 'serv3', 'servC', 'concE', 'concC', 'prenE', 'prenC', 'vac150'], d: 'Cómo viene la reproducción hoy, a la fecha de cada respaldo.' },
       { t: 'Lo que viene', bl: 'C', c: ['#1D9E75', '#0F6E56', '#5DCAA5'], k: ['oto'], p: ['oto'], d: 'Los partos confirmados por tacto.' }
     ];
     function pobInd(k) { for (var i = 0; i < POB_IND.length; i++) if (POB_IND[i].k === k) return POB_IND[i]; return null; }
@@ -6695,7 +6702,7 @@
       var iniM = pobModa(F, function (f) { return f.ini; }), ty = iniM ? +iniM.slice(0, 4) : (m >= 5 ? y : y - 1), corte = F.some(function (f) { return f.resp; }), hoyL = corte ? 'Al cierre (' + A.fmt(ref) + ')' : 'Hoy (fecha de cada respaldo)';
       var u12 = 'Últimos 12 meses (' + MS[m - 1] + ' ' + String(y - 1).slice(2) + ' a ' + MS[m - 1] + ' ' + String(y).slice(2) + ')';
       var tempo = 'Temporada ' + String(ty).slice(2) + ' (estacionales) o últimos 12 meses';
-      var P = { serv: tempo, conc: tempo, pren: tempo, serv3: 'Primeros 3 ciclos de la temporada ' + String(ty).slice(2), prenA: 'Temporada o 12 meses del año anterior', prenP: 'Temporada anterior, ciclos ya paridos',
+      var P = { servE: 'Temporada ' + String(ty).slice(2), concE: 'Temporada ' + String(ty).slice(2), prenE: 'Temporada ' + String(ty).slice(2), servC: u12, concC: u12, prenC: u12, serv: tempo, conc: tempo, pren: tempo, serv3: 'Primeros 3 ciclos de la temporada ' + String(ty).slice(2), prenA: 'Temporada o 12 meses del año anterior', prenP: 'Temporada anterior, ciclos ya paridos',
         vac150: hoyL, l3: hoyL, l1: hoyL, vacas: hoyL, lv: 'Último control',
         oto: 'Otoño ' + String(m > 5 ? y + 1 : y).slice(2) + ' (feb a may) contra otoño ' + String(m > 5 ? y : y - 1).slice(2),
         pg: 'Temporada ' + String(ty).slice(2), ips: 'Temporada ' + String(ty).slice(2), ipp: 'Temporada ' + String(ty).slice(2), spp: 'Temporada ' + String(ty).slice(2),
@@ -6838,7 +6845,7 @@
     function pobCss() {
       if (document.getElementById('ppCss')) return;
       var st = document.createElement('style'); st.id = 'ppCss';
-      st.textContent = ('.ppg{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin:0 0 6px}.ppk{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--sc,var(--line));border-radius:0 0 14px 14px;padding:10px 12px;text-align:left;cursor:pointer;font:inherit;color:inherit}.ppk:hover{border-color:var(--muted)}' +
+      st.textContent = ('.ppg{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin:0 0 6px}.ppk{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--sc,var(--line));border-radius:0 0 14px 14px;padding:10px 12px;text-align:left;cursor:pointer;font:inherit;color:inherit}.ppk:hover{border-color:var(--muted)}.ppk.on{border-color:var(--sc);box-shadow:0 0 0 1px var(--sc)}.ppq{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:8px 0 2px;text-align:center}.ppq span{background:var(--bg,rgba(0,0,0,.04));border-radius:7px;padding:4px 1px;font-size:10px;color:var(--muted);line-height:1.2}.ppq b{display:block;font-size:15px;font-weight:800;color:var(--ink)}.ppdist{margin:8px 0 12px}.ppdist .ppq{max-width:420px}.ppdh{display:flex;justify-content:space-between;align-items:center;gap:8px}.ppdh h3{margin:0;font-size:15px}.ppdist .mchart{max-width:720px;display:block;margin:6px auto 0}@media print{.ppdist rect{-webkit-print-color-adjust:exact;print-color-adjust:exact}}' +
           '.ppk span{display:block;font-size:12.5px;color:var(--muted);font-weight:600;line-height:1.25;min-height:2.5em}.ppk b{display:block;font-size:26px;font-weight:800;margin:2px 0 6px;line-height:1.1}.ppk small{display:block;font-size:11.5px;color:var(--muted);margin-top:5px}.ppk small.ppper{margin-top:2px;font-size:11px;font-style:italic}' +
           '.ppb{position:relative;height:10px}.ppb i{position:absolute;top:4px;left:0;right:0;height:2px;background:var(--line)}.ppb em{position:absolute;top:0;height:10px;border-radius:5px;background:var(--sc,#9FB0CC);opacity:.5}.ppb u{position:absolute;top:-2px;width:2.5px;height:14px;background:#12274A;border-radius:1px}' +
           '.ppk b em{font-style:normal;font-size:15px;font-weight:700;margin-left:3px;color:var(--muted)}.ppch .kpis small{display:block;font-size:11.5px;color:var(--muted);margin-top:3px;font-weight:500;line-height:1.3}.ppch .ppz{grid-column:1/-1}.ppz .ppzw{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:16px;align-items:center}@media (max-width:760px){.ppz .ppzw{grid-template-columns:1fr}}' +
@@ -6856,15 +6863,39 @@
       document.head.appendChild(st);
     }
     // cuadro del panel: promedio grande; franja del 25% al 75% dentro del rango (mín–máx), raya en la mediana
+    // cuadro del panel (1/12/2026, cuadro 1): promedio grande y en fila 25% · mediana · 75% · promedio; al tocarlo, la distribución
     function pobTile(k, s, F) {
       var ind = pobInd(k); if (!ind || !F) return '';
       var S = pobStats(F, ind); if (!S.n) return '';
-      var a = S.min, b = S.max, w = function (x) { return b > a ? ((x - a) / (b - a) * 100).toFixed(1) : '50'; };
-      return '<button class="ppk" style="--sc:' + s.c[0] + '" data-a="pobir" data-g="' + esc(s.t) + '"><span>' + esc(pobNomS(ind, s)) + '</span><b>' + pobFmt(S.prom, ind).replace(/ (días|meses|años|L|puntos)$/, '<em>$1</em>') + '</b>' +
-        '<div class="ppb"><i></i><em style="left:' + w(S.p25) + '%;width:' + Math.max(1, w(S.p75) - w(S.p25)).toFixed(1) + '%"></em><u style="left:' + w(S.med) + '%"></u></div>' +
-        '<small>Promedio · rango ' + pobNum(a, ind) + ' a ' + pobNum(b, ind) + (ind.u && ind.u !== '%' ? ' ' + ind.u : ind.u) + ' · ' + S.n + ' tambos</small>' + (s.bl === 'A' && !ind.perPropio ? '' : '<small class="ppper">' + esc(pobPer(ind, F)) + '</small>') + '</button>';
+      var on = state.pobDist && state.pobDist.k === k && state.pobDist.g === s.t;
+      var q = function (v, t) { return '<span><b>' + pobNum(v, ind) + '</b>' + t + '</span>'; };
+      return '<button class="ppk' + (on ? ' on' : '') + '" style="--sc:' + s.c[0] + '" data-a="pobdist" data-dk="' + esc(k) + '" data-g="' + esc(s.t) + '"><span>' + esc(pobNomS(ind, s)) + '</span><b>' + pobFmt(S.prom, ind).replace(/ (días|meses|años|L|puntos)$/, '<em>$1</em>') + '</b>' +
+        '<small>Promedio · ' + S.n + ' tambos</small><div class="ppq">' + q(S.p25, '25%') + q(S.med, 'med.') + q(S.p75, '75%') + q(S.prom, 'prom.') + '</div>' +
+        (s.bl === 'A' && !ind.perPropio ? '' : '<small class="ppper">' + esc(pobPer(ind, F)) + '</small>') + '</button>';
     }
-    function pobTiles(s, F) { var h = s.p.map(function (k) { return pobTile(k, s, F); }).join(''); return h ? '<div class="ppg">' + h + '</div>' : ''; }
+    // distribución de los tambos en un indicador (distribución A): barras por tramo, en fuerte el 50% del medio
+    function pobDistHTML(k, s, F) {
+      var ind = pobInd(k), S = pobStats(F, ind); if (!S.n) return '';
+      var v = S.L.map(function (z) { return z.x; });
+      var a = S.min, b = S.max, span = b - a || 1, raw = span / 10, p10 = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), st = [1, 2, 2.5, 5, 10].map(function (m) { return m * p10; }).filter(function (m) { return m >= raw; })[0] || raw;
+      var a0 = Math.floor(a / st) * st, nb = Math.max(1, Math.ceil((b - a0) / st + 1e-9)), C = []; for (var i = 0; i < nb; i++) C.push(0);
+      v.forEach(function (x) { var i = Math.min(nb - 1, Math.floor((x - a0) / st)); C[i]++; });
+      var mx = Math.max.apply(null, C), W = 640, H = 200, ml = 8, mb = 34, bw = (W - ml * 2) / nb, sv = '';
+      C.forEach(function (c, i) {
+        var lo = a0 + i * st, hi = lo + st, mid = (lo + hi) / 2, h = mx ? c / mx * (H - mb - 22) : 0, x = ml + i * bw, y = H - mb - h, fuerte = hi > S.p25 && lo < S.p75;
+        sv += '<rect x="' + (x + 2).toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + (bw - 4).toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2" fill="' + (fuerte ? s.c[1] : s.c[2]) + '"/>';
+        if (c) sv += '<text class="mlbl" x="' + (x + bw / 2).toFixed(1) + '" y="' + (y - 5).toFixed(1) + '" text-anchor="middle" font-weight="700">' + c + '</text>';
+        sv += '<text class="mlbl" font-size="10" x="' + (x + bw / 2).toFixed(1) + '" y="' + (H - mb + 14) + '" text-anchor="middle">' + pobNum(lo, ind) + '–' + pobNum(hi, ind) + '</text>';
+      });
+      var mk = function (val, t, y) { var x = ml + (val - a0) / st * bw; return '<line x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="14" y2="' + (H - mb) + '" stroke="currentColor" stroke-width="1.5" stroke-dasharray="' + (t === 'mediana' ? '0' : '4 3') + '" opacity=".7"/><text class="mlbl" font-size="10" x="' + x.toFixed(1) + '" y="' + (t === 'mediana' ? H - mb + 28 : 10) + '" text-anchor="middle">' + t + '</text>'; };
+      sv += mk(S.med, 'mediana') + mk(S.prom, 'promedio');
+      return '<section class="card ppdist"><div class="ppdh"><h3>' + esc(pobTit(ind)) + ' · cómo se reparten los ' + S.n + ' tambos</h3><button class="btn" data-a="pobdist" data-dk="' + esc(k) + '" data-g="' + esc(s.t) + '">Cerrar</button></div>' +
+        '<div class="ppq">' + ['25%:' + pobNum(S.p25, ind), 'mediana:' + pobNum(S.med, ind), '75%:' + pobNum(S.p75, ind), 'promedio:' + pobNum(S.prom, ind)].map(function (z) { var p = z.split(':'); return '<span><b>' + p[1] + '</b>' + p[0] + '</span>'; }).join('') + '</div>' +
+        '<svg class="mchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Distribución de los tambos">' + sv + '</svg>' +
+        '<p class="cap">Cada barra: cuántos tambos caen en ese tramo' + (ind.u ? ' (' + ind.u + ')' : '') + '. En color fuerte, los tramos del 50% del medio (entre el 25% y el 75%). Rango ' + pobNum(a, ind) + ' a ' + pobNum(b, ind) + '.' + (S.fuera && S.fuera.length ? ' Sin los tambos con toro.' : '') + '</p>' +
+        '<button class="btn" data-a="pobir" data-g="' + esc(s.t) + '">Ver el ranking</button></section>';
+    }
+    function pobTiles(s, F) { var h = s.p.map(function (k) { return pobTile(k, s, F); }).join(''); if (!h) return ''; var d = state.pobDist && state.pobDist.g === s.t && s.p.indexOf(state.pobDist.k) >= 0 ? pobDistHTML(state.pobDist.k, s, F) : ''; return '<div class="ppg">' + h + '</div>' + d; }
     function pobBlk(n, t, sub) { return '<h2 class="ppblk"><span>' + n + '</span><div>' + esc(t) + '<small>' + sub + '</small></div></h2>'; }
     // ===== Panel de la población: 1) el último ejercicio cerrado, 2) la temporada en curso, 3) lo que viene =====
     // parte: 'anual' (lo que pasó: el informe anual) o 'mon' (monitoreo: la temporada en curso y lo que viene)
@@ -8337,6 +8368,7 @@
       else if (a === 'pobcerrar') { state.pobl = false; if (state.pobIni) { state.pobIni = false; state.inicio = true; } render(); window.scrollTo(0, 0); }
       else if (a === 'pobcalc') pobCalc(ejAuto);
       else if (a === 'pobtipo') { state.pobTipo = b.dataset.pt; render(); }
+      else if (a === 'pobdist') { var dk = b.dataset.dk, dg = b.dataset.g || ''; state.pobDist = state.pobDist && state.pobDist.k === dk && state.pobDist.g === dg ? null : { k: dk, g: dg }; render(); }
       else if (a === 'pobir') { state.pobVista = 'rank'; state.pobGr = b.dataset.g || ''; render(); window.scrollTo(0, 0); }
       else if (a === 'base') exportarBase();
       else if (a === 'vetclave') copiarClaveVet();
