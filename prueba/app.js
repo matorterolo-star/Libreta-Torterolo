@@ -6845,7 +6845,7 @@
     function pobCss() {
       if (document.getElementById('ppCss')) return;
       var st = document.createElement('style'); st.id = 'ppCss';
-      st.textContent = ('.ppg{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin:0 0 6px}.ppk{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--sc,var(--line));border-radius:0 0 14px 14px;padding:10px 12px;text-align:left;cursor:pointer;font:inherit;color:inherit}.ppk:hover{border-color:var(--muted)}.ppk.on{border-color:var(--sc);box-shadow:0 0 0 1px var(--sc)}.ppq{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:8px 0 2px;text-align:center}.ppq span{background:var(--bg,rgba(0,0,0,.04));border-radius:7px;padding:4px 1px;font-size:10px;color:var(--muted);line-height:1.2}.ppq b{display:block;font-size:15px;font-weight:800;color:var(--ink)}.ppdist{margin:8px 0 12px}.ppdist .ppq{max-width:420px}.ppdh{display:flex;justify-content:space-between;align-items:center;gap:8px}.ppdh h3{margin:0;font-size:15px}.ppdist .mchart{max-width:720px;display:block;margin:6px auto 0}@media print{.ppdist rect{-webkit-print-color-adjust:exact;print-color-adjust:exact}}' +
+      st.textContent = ('.ppg{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin:0 0 6px}.ppk{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--sc,var(--line));border-radius:0 0 14px 14px;padding:10px 12px;text-align:left;cursor:pointer;font:inherit;color:inherit}.ppk:hover{border-color:var(--muted)}.ppk.on{border-color:var(--sc);box-shadow:0 0 0 1px var(--sc)}.ppq{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:8px 0 2px;text-align:center}.ppq span{background:var(--bg,rgba(0,0,0,.04));border-radius:7px;padding:4px 1px;font-size:10px;color:var(--muted);line-height:1.2}.ppq b{display:block;font-size:15px;font-weight:800;color:var(--ink)}.ppdist{margin:8px 0 12px}.pptb{border-top:4px solid var(--sc);border-radius:0 0 14px 14px;padding:8px 10px}.pptb table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13.5px}.pptb th{font-size:11.5px;color:var(--muted);font-weight:600;text-align:right;padding:4px 3px;border-bottom:1.5px solid var(--line)}.pptb th:first-child{text-align:left}.pptb td{padding:7px 3px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}.pptb td:first-child{text-align:left}.pptb td.m{font-weight:800;font-size:14.5px}.pptb td small{display:block;font-size:11px;color:var(--muted)}.pptr{cursor:pointer}.pptr:hover td,.pptr.on td{background:rgba(127,127,127,.08)}@media print{.pptb{break-inside:avoid}.pptb .cap{display:none}}.ppdist .ppq{max-width:420px}.ppdh{display:flex;justify-content:space-between;align-items:center;gap:8px}.ppdh h3{margin:0;font-size:15px}.ppdist .mchart{max-width:720px;display:block;margin:6px auto 0}@media print{.ppdist rect{-webkit-print-color-adjust:exact;print-color-adjust:exact}}' +
           '.ppk span{display:block;font-size:12.5px;color:var(--muted);font-weight:600;line-height:1.25;min-height:2.5em}.ppk b{display:block;font-size:26px;font-weight:800;margin:2px 0 6px;line-height:1.1}.ppk small{display:block;font-size:11.5px;color:var(--muted);margin-top:5px}.ppk small.ppper{margin-top:2px;font-size:11px;font-style:italic}' +
           '.ppb{position:relative;height:10px}.ppb i{position:absolute;top:4px;left:0;right:0;height:2px;background:var(--line)}.ppb em{position:absolute;top:0;height:10px;border-radius:5px;background:var(--sc,#9FB0CC);opacity:.5}.ppb u{position:absolute;top:-2px;width:2.5px;height:14px;background:#12274A;border-radius:1px}' +
           '.ppk b em{font-style:normal;font-size:15px;font-weight:700;margin-left:3px;color:var(--muted)}.ppch .kpis small{display:block;font-size:11.5px;color:var(--muted);margin-top:3px;font-weight:500;line-height:1.3}.ppch .ppz{grid-column:1/-1}.ppz .ppzw{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:16px;align-items:center}@media (max-width:760px){.ppz .ppzw{grid-template-columns:1fr}}' +
@@ -6894,6 +6894,19 @@
         '<svg class="mchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Distribución de los tambos">' + sv + '</svg>' +
         '<p class="cap">Cada barra: cuántos tambos caen en ese tramo' + (ind.u ? ' (' + ind.u + ')' : '') + '. En color fuerte, los tramos del 50% del medio (entre el 25% y el 75%). Rango ' + pobNum(a, ind) + ' a ' + pobNum(b, ind) + '.' + (S.fuera && S.fuera.length ? ' Sin los tambos con toro.' : '') + '</p>' +
         '<button class="btn" data-a="pobir" data-g="' + esc(s.t) + '">Ver el ranking</button></section>';
+    }
+    // informe anual en tablas (1/12/2026): un indicador por fila, 25% · mediana · 75% · promedio · tambos; al tocar la fila, la distribución
+    function pobTabla(s, F) {
+      var filas = s.k.map(function (k) {
+        var ind = pobInd(k); if (!ind) return '';
+        var S = pobStats(F, ind); if (S.n < 4) return '';
+        var on = state.pobDist && state.pobDist.k === k && state.pobDist.g === s.t, u = ind.u && ind.u !== '%' ? ind.u : '';
+        return '<tr class="pptr' + (on ? ' on' : '') + '" data-a="pobdist" data-dk="' + esc(k) + '" data-g="' + esc(s.t) + '"><td>' + esc(pobNomS(ind, s)) + (u ? '<small>' + esc(u) + '</small>' : '') + '</td><td>' + pobNum(S.p25, ind) + '</td><td class="m">' + pobNum(S.med, ind) + '</td><td>' + pobNum(S.p75, ind) + '</td><td>' + pobNum(S.prom, ind) + '</td><td>' + S.n + '</td></tr>';
+      }).join('');
+      if (!filas) return '';
+      var d = state.pobDist && state.pobDist.g === s.t && s.k.indexOf(state.pobDist.k) >= 0 ? pobDistHTML(state.pobDist.k, s, F) : '';
+      return '<section class="card pptb" style="--sc:' + s.c[0] + '"><table><colgroup><col style="width:40%"><col style="width:12%"><col style="width:14%"><col style="width:12%"><col style="width:12%"><col style="width:10%"></colgroup>' +
+        '<thead><tr><th></th><th>25%</th><th>Mediana</th><th>75%</th><th>Prom.</th><th>Tambos</th></tr></thead><tbody>' + filas + '</tbody></table><p class="cap" style="margin:6px 0 0">Tocá una fila para ver cómo se reparten los tambos.</p></section>' + d;
     }
     function pobTiles(s, F) { var h = s.p.map(function (k) { return pobTile(k, s, F); }).join(''); if (!h) return ''; var d = state.pobDist && state.pobDist.g === s.t && s.p.indexOf(state.pobDist.k) >= 0 ? pobDistHTML(state.pobDist.k, s, F) : ''; return '<div class="ppg">' + h + '</div>' + d; }
     function pobBlk(n, t, sub) { return '<h2 class="ppblk"><span>' + n + '</span><div>' + esc(t) + '<small>' + sub + '</small></div></h2>'; }
@@ -7143,7 +7156,7 @@
       if (!F.length) return tit + ctrl + head;
       var cuerpo = SECS.filter(function (s) { return s.bl === 'A'; }).map(function (s) {
         var extra = s.t === 'De la preñez al parto' ? ejCascHTML(F) : s.t === 'Rodeo y leche' ? pobTercios(F, R.tipo === 'jj' ? 6 : R.encurso ? +(pobModa(F, function (f) { return f.ref; }) || today()).slice(5, 7) % 12 : 0) : '';
-        var t = pobTiles(s, F);
+        var t = pobTabla(s, F);
         return t || extra ? pobSecH(s, S, s.d) + t + extra : '';
       }).join('');
       return tit + ctrl + head + cuerpo + ejCompHTML(R, pobFiltro(S.todos), SECS);
