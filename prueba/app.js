@@ -6754,32 +6754,10 @@
         return '<section class="card rkcard"><h3>' + esc(pobNomS(ind, s)) + '</h3><p class="cap"><b>' + esc(s.bl === 'A' && S.R ? S.R.lbl : pobPer(ind, F)) + '.</b> ' + esc(ind.nota) + (ind.neutro ? '' : ' ' + (ind.alto ? 'Más alto es mejor.' : 'Más bajo es mejor.')) + '</p><div class="rk">' + h + '</div>' + no +
           '<p class="cap rkpie"><span class="rkleg"></span> Promedio de la población: <b>' + pobFmt(St.prom, ind) + '</b> · mediana ' + pobFmt(St.med, ind) + ' · ' + St.n + ' tambos o unidades en la estadística</p></section>';
       };
-      // Ranking (1/12/2026, opción A): una línea por indicador con todos los tambos como puntos, la franja del 25% inferior al
-      // 25% superior y la mediana; con un tambo elegido, su punto resaltado y su puesto. Al tocar la línea se abre el ranking completo.
-      var linea = function (ind, F, s) {
-        var St = pobStats(F, ind); if (!St.n) return '';
-        var xs = St.L.map(function (z) { return z.x; }), lo = Math.min.apply(null, xs), hi = Math.max.apply(null, xs); if (hi === lo) hi = lo + 1;
-        var W = 340, ml = 6, mr = 6, px = function (x) { return ml + (x - lo) / (hi - lo) * (W - ml - mr); };
-        var a = px(Math.min(St.p25, St.p75)), b = px(Math.max(St.p25, St.p75)), sv = '<rect x="' + a.toFixed(1) + '" y="7" width="' + Math.max(2, b - a).toFixed(1) + '" height="20" rx="4" fill="#1FB5A8" fill-opacity=".18"/>';
-        var mio = null, pu = null;
-        St.L.forEach(function (z, j) {
-          var y = 10 + ((j * 37) % 15);
-          if (sel && String(z.f.id) === String(sel)) { if (!mio) { mio = z; pu = j + 1; } return; }
-          sv += '<circle cx="' + px(z.x).toFixed(1) + '" cy="' + y + '" r="2.3" fill="#888780" fill-opacity=".55"/>';
-        });
-        sv += '<line x1="' + px(St.med).toFixed(1) + '" x2="' + px(St.med).toFixed(1) + '" y1="4" y2="30" stroke="currentColor" stroke-width="1.6"/>';
-        if (mio) sv += '<circle cx="' + px(mio.x).toFixed(1) + '" cy="17" r="6" fill="#4A5560" stroke="#1FB5A8" stroke-width="2.5"/>';
-        var izq = ind.alto === false ? 'mejor' : ind.neutro || ind.alto == null ? '' : 'peor', der = ind.alto === false ? 'peor' : ind.neutro || ind.alto == null ? '' : 'mejor';
-        var key = s.t + '|' + ind.k, abierto = state.rkAbre === key;
-        return '<div class="rkl' + (abierto ? ' on' : '') + '" data-a="rkabre" data-rk="' + esc(key) + '" role="button" tabindex="0"><div class="rklt"><b>' + esc(pobNomS(ind, s)) + '</b><span>' + (mio ? (pu <= Math.ceil(St.n / 4) && !ind.neutro ? '<em class="ok">' : pu > St.n - Math.ceil(St.n / 4) && !ind.neutro ? '<em class="mal">' : '<em>') + pobFmt(mio.x, ind) + ' · puesto ' + pu + ' de ' + St.n + '</em>' : 'mediana ' + pobFmt(St.med, ind)) + '</span></div>' +
-          '<svg viewBox="0 0 ' + W + ' 34" width="100%" role="img" aria-label="' + esc(ind.t) + ': ' + St.n + ' tambos">' + sv + '</svg>' +
-          '<div class="rklx"><span>' + pobFmt(lo, ind) + (izq ? ' · ' + izq : '') + '</span><span>' + (der ? der + ' · ' : '') + pobFmt(hi, ind) + '</span></div></div>' + (abierto ? card(ind, F, s) : '');
-      };
       var cards = SECS.filter(function (s) { return !gr || s.t === gr; }).map(function (s) {
-        var F = pobFde(s, S), h = s.k.map(function (k) { return linea(pobInd(k), F, s); }).join('');
-        return h ? pobSecH(s, S) + '<section class="card rkls">' + h + '</section>' : '';
-      }).join('') + '<p class="cap">Cada punto es un tambo. Franja turquesa: del 25% inferior al 25% superior; raya: la mediana. ' + (sel ? 'El punto grande es ' + esc(tambos[sel]) + ', con su puesto (1° = el mejor).' : 'Elegí un tambo en "Mostrar" para ver dónde cae y su puesto.') + ' Tocá un indicador para ver el ranking completo.</p>';
-      if (!document.getElementById('rklCss')) { var stR = document.createElement('style'); stR.id = 'rklCss'; stR.textContent = '.rkls{padding:6px 12px}.rkl{padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer}.rkl:last-child{border-bottom:0}.rkl.on{background:color-mix(in srgb,#1FB5A8 7%,transparent)}.rklt{display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-size:13.5px}.rklt span{font-size:12px;color:var(--muted);text-align:right}.rklt em{font-style:normal;font-weight:700;color:var(--ink,inherit)}.rklt em.ok{color:#16794A}.rklt em.mal{color:#B3261E}.rklx{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:-2px}@media print{.rkl{break-inside:avoid}}'; document.head.appendChild(stR); }
+        var F = pobFde(s, S), h = s.k.map(function (k) { return card(pobInd(k), F, s); }).join('');
+        return h ? pobSecH(s, S) + h : '';
+      }).join('');
       return ctrl + '<section class="card rkhead"><h2>Población de tambos · ranking por indicador</h2><p class="cap">' + (gr ? esc(gr) + ' · ' : '') + S.L.length + ' tambos o unidades · ' + (sel ? 'se muestra solo ' + esc(tambos[sel]) : modo === 'nombres' ? 'con nombres' : 'anónimo') + ' · ' + A.fmt(today()) + '</p></section>' + cards + '<p class="ifirma">Dr. Mauro Torterolo</p>';
     }
     // tabla de indicadores: cada indicador con promedio y rangos de la población, sin nombres; al final, el anexo
@@ -8673,7 +8651,6 @@
       else if (a === 'pobcerrar') { state.pobl = false; if (state.pobIni) { state.pobIni = false; state.inicio = true; } render(); window.scrollTo(0, 0); }
       else if (a === 'pobcalc') pobCalc(ejAuto);
       else if (a === 'pobtipo') { state.pobTipo = b.dataset.pt; render(); }
-      else if (a === 'rkabre') { state.rkAbre = state.rkAbre === b.dataset.rk ? null : b.dataset.rk; render(); }
       else if (a === 'pobdist') { var dk = b.dataset.dk, dg = b.dataset.g || ''; state.pobDist = state.pobDist && state.pobDist.k === dk && state.pobDist.g === dg ? null : { k: dk, g: dg }; render(); }
       else if (a === 'pobir') { state.pobVista = 'rank'; state.pobGr = b.dataset.g || ''; render(); window.scrollTo(0, 0); }
       else if (a === 'base') exportarBase();
