@@ -4698,23 +4698,36 @@
     /* ----- pestaña Leche: último control lechero ----- */
     function solidos(c) { return c[2] >= 2 && c[2] <= 7 && c[3] >= 2 && c[3] <= 5.5 ? c[1] * (c[2] + c[3]) / 100 : null; }
     function controlLechero() {
-      var H = DB.hist || {}, L = null;
-      DB.animales.forEach(function (a) { var h = H[a.rp]; if (h && h.ct.length) { var f = h.ct[h.ct.length - 1][0]; if (!L || f > L) L = f; } });
+      /* qué control mostrar (2/12/2026): se cuentan las vacas de cada fecha de control y las fechas separadas por hasta 7 días
+         forman una ronda (en "todo el tambo" cada unidad puede controlar otro día). Una ronda vale si tiene al menos la mitad de
+         las vacas de la ronda más grande del último año: así un control suelto o unas pocas vacas (p.ej. caravanas repetidas en
+         otra unidad) no pasan a ser "el último control". Se usa la última ronda válida y se compara con la anterior válida. */
+      var H = DB.hist || {}, cnt = {};
+      DB.animales.forEach(function (a) { var h = H[a.rp]; if (h) h.ct.forEach(function (x) { if (x[1] > 0) cnt[x[0]] = (cnt[x[0]] || 0) + 1; }); });
+      var fs = Object.keys(cnt).sort().reverse(), R = [], cur = null;
+      // una fecha con muy pocas vacas al lado de un control grande (menos del 10%) no cuenta: son vacas sueltas
+      fs = fs.filter(function (f) { var m = 0; fs.forEach(function (g) { if (Math.abs(A.diffDays(f, g)) <= 7 && cnt[g] > m) m = cnt[g]; }); return cnt[f] >= m * 0.1; });
+      fs.forEach(function (f) {
+        if (!cur || A.diffDays(cur.fin, f) > 7) { cur = { fin: f, ini: f, n: 0 }; R.push(cur); }
+        cur.ini = f; cur.n += cnt[f];
+      });
       var V = [];
-      if (L) {
-        var P = null;
-        DB.animales.forEach(function (a) { var h = H[a.rp]; if (h) h.ct.forEach(function (c) { if (A.diffDays(L, c[0]) > 10 && (!P || c[0] > P)) P = c[0]; }); });
+      if (R.length) {
+        var tope = 0; R.forEach(function (r) { if (A.diffDays(R[0].fin, r.fin) <= 365 && r.n > tope) tope = r.n; });
+        var val = R.filter(function (r) { return r.n >= tope * 0.5; });
+        var RL = val[0], RP = val[1] || null;
+        var enR = function (x, r) { return r && x[0] >= r.ini && x[0] <= r.fin; };
         DB.animales.forEach(function (a) {
           var h = H[a.rp]; if (!h) return;
           var c = null, cp = null;
-          h.ct.forEach(function (x) { if (Math.abs(A.diffDays(x[0], L)) <= 3) c = x; if (P && Math.abs(A.diffDays(x[0], P)) <= 3) cp = x; });
+          h.ct.forEach(function (x) { if (enR(x, RL)) c = x; if (enR(x, RP)) cp = x; });
           if (!c || !(c[1] > 0)) return;
           var parto = null; h.pa.forEach(function (p) { if (p[0] <= c[0]) parto = p; });
           if (!parto) return;
           if (cp && cp[0] < parto[0]) cp = null; // el control anterior era de otra lactancia
           V.push({ a: a, del: A.diffDays(c[0], parto[0]), n: parto[1], lt: c[1], g: c[2], p: c[3], cs: c[4], sol: solidos(c), prev: cp });
         });
-        return { fecha: L, ant: P, V: V };
+        return { fecha: RL.fin, ini: RL.ini, ant: RP ? RP.fin : null, antIni: RP ? RP.ini : null, V: V };
       }
       // libreta en Excel: último control de cada vaca, sin fechas
       DB.animales.forEach(function (a) { if ((a.cat === 'vaca' || !a.cat) && a.dLac != null && typeof (a.pr || [])[0] === 'number' && a.pr[0] > 0) V.push({ a: a, del: a.dLac, n: a.pN || 2, lt: a.pr[0], g: null, p: null, cs: null, sol: null, prev: null }); });
@@ -5004,8 +5017,8 @@
       var conPrev = V.filter(function (v) { return v.prev && v.prev[1] > 0; });
       var dif = conPrev.length ? prom(conPrev, function (v) { return v.lt - v.prev[1]; }) : null;
       var cuadro = function (n, l, x) { return '<div><b>' + n + '</b><span>' + l + '</span>' + (x ? '<small>' + x + '</small>' : '') + '</div>'; };
-      var res = '<section class="card fijo ctl"><h2>' + (C.fecha ? 'Control del ' + A.fmt(C.fecha) : 'Último control') + '</h2>' +
-        (C.ant ? '<p class="ctlsub">Comparado con el del ' + A.fmt(C.ant).slice(0, 5) + '</p>' : '') + '<div class="ctlg">' +
+      var res = '<section class="card fijo ctl"><h2>' + (C.fecha ? (C.ini && C.ini !== C.fecha ? 'Controles del ' + A.fmt(C.ini).slice(0, 5) + ' al ' + A.fmt(C.fecha) : 'Control del ' + A.fmt(C.fecha)) : 'Último control') + '</h2>' +
+        (C.ant ? '<p class="ctlsub">' + (C.antIni && C.antIni !== C.ant ? 'Comparado con los del ' + A.fmt(C.antIni).slice(0, 5) + ' al ' : 'Comparado con el del ') + A.fmt(C.ant).slice(0, 5) + '</p>' : '') + '<div class="ctlg">' +
         cuadro(nf(lt, 1) + ' L', 'litros por vaca', dif != null ? '<em class="' + (dif >= 0 ? 'up' : 'dn') + '">' + (dif >= 0 ? '+' : '−') + nf(Math.abs(dif), 1) + ' L</em>' : '') +
         (sol != null ? cuadro(nf(sol, 2) + ' kg', 'sólidos por vaca', nf(prom(V, function (v) { return v.sol != null ? v.g : null; }), 2) + '% G · ' + nf(prom(V, function (v) { return v.sol != null ? v.p : null; }), 2) + '% P') : '') +
         cuadro(nf(prom(V, function (v) { return v.del; })), 'días en leche, prom.') + cuadro(nf(V.length), 'vacas controladas') + '</div></section>';
