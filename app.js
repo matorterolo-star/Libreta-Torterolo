@@ -1674,6 +1674,203 @@
         else guardar();
       }, 'image/png');
     }
+    /* ----- Listado de eventos (2/12/2026): servicios, celos, partos, secados, tactos, tratamientos y bajas entre dos fechas,
+       con un resumen arriba y la lista de animales debajo (para todos los modos) ----- */
+    var EV_T = [['serv', 'Servicios'], ['celo', 'Celos'], ['parto', 'Partos'], ['secado', 'Secados'], ['tacto', 'Tactos'], ['trat', 'Tratamientos'], ['baja', 'Bajas']];
+    function evFechas() {
+      var ref = DB.fecha || today();
+      if (!state.evD1) state.evD1 = getP('evd1') || ref;
+      if (!state.evD0) state.evD0 = getP('evd0') || A.addDays(state.evD1, -30);
+      return [state.evD0, state.evD1];
+    }
+    function evNomToro(t) { var s = String(t || '').trim(); if (!s || s === '???..') return ''; var r = s.replace(/^\d+\s+/, ''); return r || s; }
+    function evCalc(tipo, d0, d1) {
+      var R = [], dentro = function (f) { return f && f >= d0 && f <= d1; };
+      infLista().forEach(function (x) {
+        var h = x.h, a = x.a, baja = !x.a.estado && !!x.a.bFecha && !!x.a.key, pa = (h.pa || []).filter(function (p) { return p[0]; });
+        var ok = function (f) { return enSel(unidadEn(x, f)); };
+        var pAntes = function (f) { var r = null; pa.forEach(function (p) { if (p[0] <= f) r = p; }); return r; };
+        var base = function (f) { var p = pAntes(f); return { rp: a.rp, baja: baja, f: f, lac: p ? p[1] || null : null, vq: !p, dpp: p ? A.diffDays(f, p[0]) : null }; };
+        if (tipo === 'serv' || tipo === 'celo') {
+          var ev = h.ev || [];
+          ev.forEach(function (e) {
+            if (!dentro(e[0]) || !ok(e[0])) return;
+            if (tipo === 'celo') { if (e[1] !== 'C' || ev.some(function (s) { return s[1] === 'S' && s[0] === e[0]; })) return; R.push(base(e[0])); return; }
+            if (e[1] !== 'S') return;
+            var p = pAntes(e[0]), lpf = p ? p[0] : '0000', n = ev.filter(function (s) { return s[1] === 'S' && s[0] > lpf && s[0] <= e[0]; }).length;
+            var o = base(e[0]), tr = evNomToro(e[2]); o.n = n; o.toro = /^(toro|monta|natural)\b/i.test(tr) ? 'Toro' : tr; o.ins = String(e[3] || '').trim(); R.push(o);
+          });
+        } else if (tipo === 'parto') {
+          pa.forEach(function (p, i) {
+            if (!dentro(p[0]) || !ok(p[0])) return;
+            var cr = String(p[2] || ''), o = { rp: a.rp, baja: baja, f: p[0], lac: p[1] || (i + 1), vq: (p[1] || (i + 1)) === 1 };
+            o.ab = cr === 'A'; o.cr = o.ab ? [] : cr.split('/').filter(function (c) { return c === 'H' || c === 'M'; });
+            o.hij = o.ab ? [] : criasDe(a.rp).filter(function (c) { return Math.abs(A.diffDays(c.fn, p[0])) <= 7; }).map(function (c) { return c.rp; }); o.toro = evNomToro(p[3]); o.iep = i > 0 ? A.diffDays(p[0], pa[i - 1][0]) : null; R.push(o);
+          });
+        } else if (tipo === 'secado') {
+          var vistos = {}, sa = h.sa || [];
+          var poner = function (f, p, sig) {
+            if (!dentro(f) || vistos[f] || !ok(f)) return; vistos[f] = 1;
+            var o = { rp: a.rp, baja: baja, f: f, lac: p ? p[1] || null : null, del: p ? A.diffDays(f, p[0]) : null };
+            if (sig) o.dps = A.diffDays(sig[0], f); else if (a.partoProb && a.partoProb > f) o.dpsp = A.diffDays(a.partoProb, f);
+            var t = sa.filter(function (e) { return e[1] === 'S' && Math.abs(A.diffDays(e[0], f)) <= 3; })[0]; o.dr = t ? String(t[3] || t[2] || '').trim() : '';
+            R.push(o);
+          };
+          pa.forEach(function (p, i) { if (p[5]) poner(p[5], p, pa[i + 1] || null); });
+          sa.forEach(function (e) { if (e[1] === 'S') poner(e[0], pAntes(e[0]), pa.filter(function (p) { return p[0] > e[0]; })[0] || null); });
+        } else if (tipo === 'tacto') {
+          (h.ta || []).forEach(function (t) {
+            if (!dentro(t[0]) || !ok(t[0])) return;
+            var o = base(t[0]), nm = codeName(t[1]); o.pren = esPren(t[1]); o.res = o.pren ? 'Preñada' : /^vac/i.test(nm) ? 'Vacía' : nm; o.dr = t[2] ? String(t[2]).trim() : ''; R.push(o);
+          });
+        } else if (tipo === 'trat') {
+          (h.sa || []).forEach(function (e) {
+            if (e[1] === 'S' || !dentro(e[0]) || !ok(e[0])) return;
+            var o = base(e[0]); o.tp = e[1] === 'M' ? 'Mastitis' : e[1] === 'P' ? 'Patas' : (String(e[2] || '').trim() || 'Otros');
+            o.det = e[1] === 'M' ? String(e[2] || '').trim() : ''; o.dr = String(e[3] || '').trim(); R.push(o);
+          });
+          (h.ta || []).forEach(function (t) { if (!t[2] || !dentro(t[0]) || !ok(t[0])) return; var o = base(t[0]); o.tp = 'En el tacto'; o.det = codeName(t[1]); o.dr = String(t[2]).trim(); R.push(o); });
+        }
+      });
+      if (tipo === 'baja') (DB.bajasT || DB.bajas || []).forEach(function (b) {
+        if (!dentro(b.bFecha)) return; var h = (DB.hist || {})[b.key];
+        if (h && !enSel(unidadEn({ a: b, h: h }, b.bFecha))) return; if (!h && !enSel(b.u)) return;
+        R.push({ rp: b.rp, baja: true, f: b.bFecha, tb: b.bTipo === 'muerte' ? 'Muerte' : b.bTipo === 'venta' ? 'Venta' : 'Baja', causa: b.bCausa || '', cat: b.cat });
+      });
+      R.sort(function (p, q) { return p.f < q.f ? -1 : p.f > q.f ? 1 : String(p.rp).localeCompare(String(q.rp), 'es', { numeric: true }); });
+      return R;
+    }
+    // cuenta por una clave y devuelve [nombre, cantidad] de mayor a menor
+    function evCuenta(L, fn) { var c = {}; L.forEach(function (o) { var k = fn(o); if (k) c[k] = (c[k] || 0) + 1; }); return Object.keys(c).map(function (k) { return [k, c[k]]; }).sort(function (p, q) { return q[1] - p[1] || p[0].localeCompare(q[0], 'es', { numeric: true }); }); }
+    function evProm(L) { L = L.filter(function (v) { return v != null; }); return L.length ? Math.round(L.reduce(function (s, v) { return s + v; }, 0) / L.length) : null; }
+    function evAnimales(L) { var c = {}; L.forEach(function (o) { c[o.rp] = 1; }); return Object.keys(c).length; }
+    // resumen: números grandes arriba (k) y tablas de reparto (t: [título, filas, total])
+    function evResumen(tipo, L) {
+      var n = L.length, k = [], t = [], top = function (tt, F) { if (F.length === 1 && F[0][0] === 'Sin dato') return; if (F.length > 1 || (F.length === 1 && tt)) t.push([tt, F.slice(0, 12), n, F.length > 12 ? F.length - 12 : 0]); };
+      if (tipo === 'serv') {
+        var vq = L.filter(function (o) { return o.vq; }).length;
+        k = [['Servicios', n], ['Vacas', n - vq], ['Vaquillonas', vq], ['Animales', evAnimales(L)]];
+        top('Por toro', evCuenta(L, function (o) { return o.toro || 'Sin dato'; }));
+        var I = evCuenta(L, function (o) { return o.toro === 'Toro' ? null : o.ins || 'Sin dato'; }); if (I.length > 1 || (I.length === 1 && I[0][0] !== 'Sin dato')) top('Por inseminador', I);
+      } else if (tipo === 'celo') {
+        var vq2 = L.filter(function (o) { return o.vq; }).length;
+        k = [['Celos', n], ['Vacas', n - vq2], ['Vaquillonas', vq2], ['Animales', evAnimales(L)]];
+      } else if (tipo === 'parto') {
+        var ab = L.filter(function (o) { return o.ab; }).length, P = L.filter(function (o) { return !o.ab; }), vqp = P.filter(function (o) { return o.vq; }).length;
+        var H = 0, M = 0, mel = 0; P.forEach(function (o) { o.cr.forEach(function (c) { if (c === 'H') H++; else M++; }); if (o.cr.length > 1) mel++; });
+        k = [['Partos', P.length], ['Vacas', P.length - vqp], ['Vaquillonas', vqp], ['Hembras', H]];
+        var f = [['Hembras', H], ['Machos', M]]; if (mel) f.push(['Partos mellizos', mel]); if (ab) f.push(['Abortos', ab]);
+        if (H + M || ab) t.push(['Crías', f, null, 0]);
+        var iep = evProm(P.map(function (o) { return o.iep; })); if (iep) t.push(['', [['Intervalo entre partos promedio', iep + ' días']], null, 0]);
+      } else if (tipo === 'secado') {
+        var dr = L.filter(function (o) { return o.dr; }).length, del = evProm(L.map(function (o) { return o.del; })), dps = evProm(L.map(function (o) { return o.dps != null ? o.dps : o.dpsp; }));
+        k = [['Secados', n], ['Días de lactancia', del != null ? del : '–'], ['Días al parto', dps != null ? dps : '–'], ['Con tratamiento', dr]];
+        var S = L.filter(function (o) { return o.dps != null || o.dpsp != null; });
+        if (S.length) { var sd = function (o) { return o.dps != null ? o.dps : o.dpsp; }; t.push(['Días de seca (al parto)', [['Menos de 40', S.filter(function (o) { return sd(o) < 40; }).length], ['40 a 50', S.filter(function (o) { return sd(o) >= 40 && sd(o) < 50; }).length], ['50 a 60 (óptimo)', S.filter(function (o) { return sd(o) >= 50 && sd(o) <= 60; }).length], ['60 a 70', S.filter(function (o) { return sd(o) > 60 && sd(o) <= 70; }).length], ['Más de 70', S.filter(function (o) { return sd(o) > 70; }).length]], S.length, 0]); }
+        if (dr) top('Tratamiento de secado', evCuenta(L, function (o) { return o.dr || null; }));
+      } else if (tipo === 'tacto') {
+        var pr = L.filter(function (o) { return o.pren; }).length, va = L.filter(function (o) { return o.res === 'Vacía'; }).length, vqt = L.filter(function (o) { return o.vq; }).length;
+        k = [['Tactos', n], ['Preñadas', pr], ['Vacías', va], ['Vaquillonas', vqt]];
+        top('Por resultado', evCuenta(L, function (o) { return o.res; }));
+        var tr = evCuenta(L, function (o) { return o.dr || null; }); if (tr.length) top('Tratamientos en el tacto', tr);
+        var fs = evCuenta(L, function (o) { return A.fmt(o.f); }); if (fs.length > 1) t.push(['Por día de tacto', fs.sort(function (p, q) { return p[0].split('/').reverse().join() < q[0].split('/').reverse().join() ? -1 : 1; }), n, 0]);
+      } else if (tipo === 'trat') {
+        var ma = L.filter(function (o) { return o.tp === 'Mastitis'; }).length;
+        k = [['Tratamientos', n], ['Animales', evAnimales(L)], ['Mastitis', ma], ['Otros', n - ma]];
+        top('Por motivo', evCuenta(L, function (o) { return o.tp; }));
+        top('Por droga', evCuenta(L, function (o) { return o.dr || 'Sin dato'; }));
+      } else if (tipo === 'baja') {
+        var mu = L.filter(function (o) { return o.tb === 'Muerte'; }).length, ve = L.filter(function (o) { return o.tb === 'Venta'; }).length;
+        k = [['Bajas', n], ['Ventas', ve], ['Muertes', mu], ['Recría', L.filter(function (o) { return o.cat === 'vaquillona' || o.cat === 'ternera'; }).length]];
+        top('Por motivo', evCuenta(L, function (o) { return o.tb + (o.causa ? ': ' + o.causa : ''); }));
+      }
+      return { k: k, t: t };
+    }
+    // columnas de la lista (pantalla y Excel): [título, valor]
+    function evCols(tipo, xls) {
+      var lac = function (o) { return o.vq ? 'Vaq.' : o.lac ? o.lac + 'ª' : ''; };
+      if (tipo === 'serv') return [['Nº', function (o) { return o.n; }], ['Toro', function (o) { return o.toro; }], ['Inseminador', function (o) { return o.ins; }], ['Lact.', lac]];
+      if (tipo === 'celo') return [['Lact.', lac], ['Días parida', function (o) { return o.dpp; }]];
+      if (tipo === 'parto') return [['Lact.', function (o) { return o.lac ? o.lac + 'ª' : ''; }], ['Cría', function (o) { if (o.ab) return 'Aborto'; if (xls || !(o.hij || []).length) return criaTxt(o.cr.join('/')); var mac = o.cr.filter(function (c) { return c === 'M'; }).length; return 'Hembra ' + o.hij.join(' y ') + (mac ? ' y ' + (mac === 1 ? 'Macho' : mac + ' machos') : ''); }]].concat(xls ? [['Caravana hembra', function (o) { return (o.hij || []).join(' y '); }]] : []).concat([['Toro', function (o) { return o.toro; }]]);
+      if (tipo === 'secado') return [['Lact.', function (o) { return o.lac ? o.lac + 'ª' : ''; }], ['Días lact.', function (o) { return o.del; }], ['Días al parto', function (o) { return o.dps != null ? o.dps : o.dpsp != null ? o.dpsp + '*' : ''; }], ['Tratamiento', function (o) { return o.dr; }]];
+      if (tipo === 'tacto') return [['Resultado', function (o) { return o.res; }], ['Tratamiento', function (o) { return o.dr; }], ['Lact.', lac]];
+      if (tipo === 'trat') return [['Motivo', function (o) { return o.tp + (o.det ? ' · ' + o.det : ''); }], ['Droga', function (o) { return o.dr; }], ['Días parida', function (o) { return o.dpp; }]];
+      return [['Tipo', function (o) { return o.tb; }], ['Motivo', function (o) { return o.causa; }]];
+    }
+    function evCSS() { if (document.getElementById('evCss')) return; var st = document.createElement('style'); st.id = 'evCss'; st.textContent =
+      '.evtipos{flex-wrap:wrap}.evrap{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 0}.evrap .fchip{min-height:36px;padding:5px 12px;font-size:13.5px}' +
+      '.evk{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:var(--navy);color:#fff;border-radius:14px;padding:12px 8px;margin:6px 0 10px;text-align:center}' +
+      '.evk b{display:block;font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}.evk small{display:block;font-size:11.5px;letter-spacing:.03em;color:var(--gold);font-weight:700;margin-top:3px}' +
+      '.evk div:first-child b{font-size:28px}.evtb{margin:4px 0 12px}.evtb td:first-child,.evtb th:first-child{text-align:left}.evtb td small{color:var(--muted);font-weight:600}' +
+      '.evbar{display:inline-block;height:6px;border-radius:3px;background:var(--gold);vertical-align:middle;margin-right:6px;opacity:.85}' +
+      '.evdet td{text-align:left;font-size:14px;padding:8px 4px}.evdet th{text-align:left;font-size:12.5px;color:var(--muted)}.evdet td:first-child b{font-size:15px}.evdet tr[data-rp]{cursor:pointer}.evdet td small{color:var(--muted)}' +
+      '.evvac{margin:10px 0 4px;color:var(--muted);font-size:14.5px}' +
+      '.evseg{display:grid;grid-template-columns:repeat(4,1fr);margin-top:10px;border:1px solid var(--line);border-radius:12px;overflow:hidden}.evseg button{min-height:40px;border:0;border-left:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:13.5px;font-weight:600}.evseg button:first-child{border-left:0}.evseg button[aria-pressed=true]{background:var(--navy);color:#fff}' +
+      '.evgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:2px 0 14px}.evcel{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:66px;padding:6px 2px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit}.evcel b{font-size:21px;line-height:1.1;font-variant-numeric:tabular-nums}.evcel small{font-size:11px;font-weight:600;color:var(--muted)}.evcel[aria-pressed=true]{background:var(--navy);border-color:var(--navy);color:#fff}.evcel[aria-pressed=true] small{color:var(--gold)}' +
+      '.evcab{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 6px}.evcab h3{margin:0;font-size:19px}.evcab small{color:var(--muted);font-size:13px}.evxls{flex:0 0 auto;width:48px;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;padding:0}' +
+      '.evbloq{margin:12px 0 0}.evbloq h4{margin:0 0 2px;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}.evbloq .evtb{margin:0}' +
+      '.insper label.evfb{position:relative;flex-direction:column;align-items:flex-start;gap:2px;color:var(--ink)}.insper .evfb input{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;opacity:0;cursor:pointer}';
+      document.head.appendChild(st); }
+    var EV_XLS = '<svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true"><rect x="9" y="4" width="20" height="24" rx="2.5" fill="#fff" stroke="#1D6F42" stroke-width="1.6"/><path d="M19 9h7M19 13.5h7M19 18h7M19 22.5h7" stroke="#1D6F42" stroke-width="1.5"/><rect x="3" y="8" width="15" height="16" rx="2.2" fill="#1D6F42"/><path d="M6.6 11.6l7.8 8.8M14.4 11.6l-7.8 8.8" stroke="#fff" stroke-width="2.3" stroke-linecap="round"/></svg>';
+    function evHTML() {
+      insCSS(); evCSS();
+      var key = 'eventos', desp = !!(state.desp && state.desp[key]);
+      var h = '<section class="sec' + (desp ? ' open' : '') + '"><button class="sechead" data-desp="' + key + '" aria-expanded="' + desp + '"><span class="pttl"><h2>Listado de eventos</h2><small class="pdesc">Servicios, partos, secados, tactos, tratamientos y bajas entre dos fechas</small></span>' +
+        '<svg class="chev" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+      if (!desp) return h + '</section>';
+      if (!DB.hist) return h + '<p class="hint">Para listar los eventos hace falta cargar el respaldo con el historial del tambo.</p></section>';
+      var F = evFechas(), tipo = state.evTipo || getP('evtipo') || 'serv';
+      if (!EV_T.some(function (x) { return x[0] === tipo; })) tipo = 'serv';
+      var ref = DB.fecha || today(), rap = [[7, '7 días'], [30, '30 días'], [90, '3 meses'], [365, '12 meses']];
+      var per = '<div class="insper evper"><label class="insfb evfb"><small>Desde</small><b>' + A.fmt(F[0]) + '</b><input type="date" id="evd0" value="' + F[0] + '" max="' + F[1] + '" aria-label="Desde"></label><label class="insfb evfb"><small>Hasta</small><b>' + A.fmt(F[1]) + '</b><input type="date" id="evd1" value="' + F[1] + '" min="' + F[0] + '" aria-label="Hasta"></label></div>' +
+        '<div class="evseg" role="group" aria-label="Período rápido">' + rap.map(function (r) { var on = F[1] === ref && F[0] === A.addDays(ref, -r[0]); return '<button data-evr="' + r[0] + '" aria-pressed="' + on + '">' + r[1] + '</button>'; }).join('') + '</div>';
+      var L = evCalc(tipo, F[0], F[1]); state.evL = { tipo: tipo, d0: F[0], d1: F[1], L: L };
+      var nomT = EV_T.filter(function (x) { return x[0] === tipo; })[0][1];
+      // período arriba y un cuadro por evento con su cantidad; el elegido se abre debajo (opción B, 2/12/2026)
+      var cuenta = function (t, LL) { return t === 'parto' ? LL.filter(function (o) { return !o.ab; }).length : LL.length; };
+      h += '<div class="inscard"><h4>Período</h4>' + per + '</div><div class="evgrid">' + EV_T.map(function (x) {
+        var n = cuenta(x[0], x[0] === tipo ? L : evCalc(x[0], F[0], F[1]));
+        return '<button class="evcel" data-evt="' + x[0] + '" aria-pressed="' + (tipo === x[0]) + '"><b>' + nf(n) + '</b><small>' + x[1] + '</small></button>';
+      }).join('') + '</div>';
+      var cab = '<div class="evcab"><div><h3>' + nomT + '</h3><small>Del ' + A.fmt(F[0]) + ' al ' + A.fmt(F[1]) + '</small></div>' + (L.length ? '<button class="evxls" data-a="evxls" aria-label="Bajar Excel con el listado" title="Excel con el listado">' + EV_XLS + '</button>' : '') + '</div>';
+      if (!L.length) return h + cab + '<p class="evvac">No hay ' + nomT.toLowerCase() + ' registrados en este período' + (tipo === 'trat' || tipo === 'secado' ? '. Si el tambo no anota estos eventos en el programa, no aparecen.' : '.') + '</p></section>';
+      var R = evResumen(tipo, L);
+      h += cab + '<div class="evk">' + R.k.map(function (q) { return '<div><b>' + (typeof q[1] === 'number' ? nf(q[1]) : esc(String(q[1]))) + '</b><small>' + q[0] + '</small></div>'; }).join('') + '</div>';
+      R.t.forEach(function (tb) {
+        var mx = Math.max.apply(null, tb[1].map(function (f) { return typeof f[1] === 'number' ? f[1] : 0; }).concat([1]));
+        h += '<div class="evbloq">' + (tb[0] ? '<h4>' + esc(tb[0]) + '</h4>' : '') + '<table class="tbl evtb"><tbody>' + tb[1].map(function (f) {
+          var num = typeof f[1] === 'number';
+          return '<tr><td>' + esc(f[0]) + '</td><td>' + (num ? '<span class="evbar" style="width:' + Math.round(f[1] / mx * 60) + 'px"></span>' + nf(f[1]) + (tb[2] ? ' <small>' + pct(f[1], tb[2]) + '</small>' : '') : esc(String(f[1]))) + '</td></tr>';
+        }).join('') + (tb[3] ? '<tr><td colspan="2"><small>y ' + tb[3] + ' más (en el Excel)</small></td></tr>' : '') + '</tbody></table></div>';
+      });
+      if (tipo === 'secado' && L.some(function (o) { return o.dps == null && o.dpsp != null; })) h += '<p class="cap">* Días al parto probable (vacas que todavía no parieron).</p>';
+      var ab = !!state.evVer, C = evCols(tipo);
+      h += '<button class="despbtn" data-a="evver" aria-expanded="' + ab + '"><span>Ver ' + (L.length === 1 ? 'el evento' : 'los ' + nf(L.length) + ' eventos') + '</span><span class="chev">' + (ab ? 'ocultar' : 'ver') + '</span></button>';
+      if (ab) h += '<table class="tbl evdet"><thead><tr><th>Caravana</th><th>Fecha</th>' + C.map(function (c) { return '<th>' + c[0] + '</th>'; }).join('') + '</tr></thead><tbody>' + L.map(function (o) {
+        return '<tr' + (o.baja ? '' : ' data-rp="' + esc(o.rp) + '"') + '><td><b>' + esc(o.rp) + '</b>' + (o.baja && tipo !== 'baja' ? ' <small>baja</small>' : '') + '</td><td>' + A.fmt(o.f).slice(0, 5) + '<br><small>' + o.f.slice(0, 4) + '</small></td>' +
+          C.map(function (c) { var v = c[1](o); return '<td>' + (v == null ? '' : esc(String(v))) + '</td>'; }).join('') + '</tr>';
+      }).join('') + '</tbody></table>';
+      return h + '</section>';
+    }
+    function evExcel() {
+      var E = state.evL; if (!E || !E.L.length) return;
+      var C = evCols(E.tipo, true), head = ['Caravana', 'Fecha'].concat(C.map(function (c) { return c[0]; }));
+      var fila = function (o) { return [/^\d+$/.test(o.rp) ? +o.rp : o.rp, A.fmt(o.f)].concat(C.map(function (c) { var v = c[1](o); return v == null ? '' : v; })); };
+      var nomT = EV_T.filter(function (x) { return x[0] === E.tipo; })[0][1];
+      var anchos = [10, 11].concat(C.map(function (c) { return /Toro|Motivo|Tratamiento|Droga|Inseminador|Resultado|Caravana hembra/.test(c[0]) ? 20 : 9; }));
+      var enc = { hoja: nomT, titulo: nomT, crit: 'Del ' + A.fmt(E.d0) + ' al ' + A.fmt(E.d1), anchos: anchos, tambo: PERFIL.nombre || 'Tambo', fecha: A.fmt(today()), n: E.L.length, head: head, filas: E.L.map(fila) };
+      var nombre = (nomT + ' ' + (PERFIL.nombre || '') + ' ' + E.d0 + ' a ' + E.d1).replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim() + '.xlsx', buf = xlsxConEncabezado(enc);
+      var file = null; try { file = new File([buf], nombre, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }); } catch (e) {}
+      var csv = '﻿' + [head].concat(E.L.map(fila)).map(function (r) { return r.map(function (v) { v = v == null ? '' : String(v); return /[,;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); }).join('\r\n');
+      var fcsv = null; try { fcsv = new File([csv], nombre.replace(/\.xlsx$/, '.csv'), { type: 'text/csv' }); } catch (e) {}
+      state.xout = { wb: null, blob: new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), file: file, csv: fcsv, nombre: nombre };
+      var puedeComp = !!(navigator.share && (file || fcsv));
+      $('#sheetXTitle').textContent = nomT + ' · ' + E.L.length + (E.L.length === 1 ? ' evento' : ' eventos');
+      $('#xopts').innerHTML = '<p class="cap">Del ' + A.fmt(E.d0) + ' al ' + A.fmt(E.d1) + '</p><p class="cap">Archivo: ' + esc(nombre) + '</p>';
+      $('#xbtns').innerHTML = (puedeComp ? '<button class="btn primary big" data-a="xshare">Compartir Excel (WhatsApp, mail…)</button><button class="btn" data-a="xsharecsv">Compartir como CSV (se abre con Excel)</button>' : '') +
+        '<button class="btn' + (puedeComp ? '' : ' primary big') + '" data-a="xsave">Guardar Excel en el teléfono</button><button class="btn" data-a="xcancel">Cerrar</button>';
+      $('#sheetX').hidden = false;
+    }
     function tareasHTML() {
       var t = A.tareas(DB.animales.filter(function (a) { return a.cat !== 'ternera'; }), today(), state.ventana), vtxt = (VENT.filter(function (v) { return v[0] === state.ventana; })[0] || [0, ''])[1];
       var fs = fechaSecado(), sLts = secLts(), sec = listaSecar(fs, sLts);
@@ -1712,7 +1909,7 @@
             return rowHTML(x.a, { right: '<span class="when late">' + x.d + ' días</span>', sub: 'Parto probable ' + A.fmt(x.pp) + (x.a.tFecha ? ' · tacto ' + A.fmt(x.a.tFecha) : '') });
           }, 'No hay partos atrasados.');
         })() : '')) +
-        grp('Listas para llevar', lrow('exptodos', 'Listado de animales', 'Todos, por categoría: estado, servicio, leche y descarte') + lrow('exptactar', 'Lista para revisación', 'Tacto, secado y venta, con todos los datos') + lrow('expparches', 'Listado de parches', 'Servidas entre X e Y días, paridas y vacías') + (esVet() ? lrow('expplanilla', 'Planilla de tacto ' + VTAG, 'Vacas en ordeñe por caravana, para anotar en el corral') : '')) +
+        grp('Listas para llevar', evHTML() + lrow('exptodos', 'Listado de animales', 'Todos, por categoría: estado, servicio, leche y descarte') + lrow('exptactar', 'Lista para revisación', 'Tacto, secado y venta, con todos los datos') + lrow('expparches', 'Listado de parches', 'Servidas entre X e Y días, paridas y vacías') + (esVet() ? lrow('expplanilla', 'Planilla de tacto ' + VTAG, 'Vacas en ordeñe por caravana, para anotar en el corral') : '')) +
         grp('Gestión', secTareas('venta', 'Para venta', '<p class="secnote">Criterio: ' + esc(vtaTxt()) + '. <button class="lnk" data-a="vtacfg">Cambiar criterio</button></p>', DB.animales.filter(paraVenta).sort(function (x, y) { return x.pr[0] - y.pr[0]; }), function (a) {
           return rowHTML(a, { right: '<span class="vta">VENTA</span>', sub: nf(a.pr[0], 1) + ' lts · ' + nf(delDe(a)) + ' días en leche' + (a.rech ? ' · ' + esc(a.rechDet || a.rech) : '') });
         }, 'Ninguna vaca cumple el criterio de venta.') + insHTML()) +
@@ -5622,7 +5819,19 @@
     }
     // registro de los links con datos que se mandaron desde este teléfono (solo veterinario)
     function linksMandados(cambiar) { var L = []; try { L = JSON.parse(localStorage.getItem('libreta:links')) || []; } catch (e) {} if (cambiar) { cambiar(L); try { localStorage.setItem('libreta:links', JSON.stringify(L.slice(0, 300))); } catch (e) {} } return L; }
+    // si a la misma persona se le mandó más de un link del mismo tambo, queda solo el último (por fecha y hora)
+    function linksSinRepetidos(L) {
+      var orden = L.map(function (x, i) { return { x: x, i: i }; }).sort(function (a, b) { var ka = (a.x.f || '') + ' ' + (a.x.h || ''), kb = (b.x.f || '') + ' ' + (b.x.h || ''); return ka < kb ? 1 : ka > kb ? -1 : a.i - b.i; });
+      var vistos = {}, out = [];
+      orden.forEach(function (o) {
+        var p = String(o.x.para || '').trim().toLowerCase().replace(/\s+/g, ' ');
+        if (p) { var c = p + '|' + String(o.x.n || '').trim().toLowerCase(); if (vistos[c]) return; vistos[c] = 1; }
+        out.push(o.x);
+      });
+      L.length = 0; Array.prototype.push.apply(L, out);
+    }
     function linksLista() {
+      linksMandados(linksSinRepetidos);
       var L = linksMandados(), bl = state.bloqLinks || BLOQL;
       $('#sheetXTitle').textContent = 'Links mandados';
       $('#xopts').innerHTML = '<p class="cap" style="margin:0 0 10px">Bloquear un link corta a quien lo abrió con él: deja de ver la libreta y de recibir datos nuevos. El productor y los demás links del tambo siguen andando. Se puede desbloquear después.</p>' +
@@ -8595,6 +8804,9 @@
       if ((el = e.target.closest('[data-icf]'))) { var kf = el.dataset.icf; state.insCal = state.insCal === kf ? null : kf; var Fq = insFechas(); state.insCalM = (kf === 'd0' ? Fq[0] : Fq[1]).slice(0, 7); render(); return; }
       if ((el = e.target.closest('[data-icm]'))) { var mm = (state.insCalM || insFechas()[1].slice(0, 7)).split('-').map(Number), dt = new Date(mm[0], mm[1] - 1 + (+el.dataset.icm), 1, 12); state.insCalM = A.ymd(dt).slice(0, 7); render(); return; }
       if ((el = e.target.closest('[data-icd]'))) { var kd = state.insCal === 'd0' ? 'insD0' : 'insD1'; state[kd] = el.dataset.icd; setP(kd.toLowerCase(), el.dataset.icd); if (state.insCal === 'd0') { state.insCal = 'd1'; state.insCalM = insFechas()[1].slice(0, 7); } else state.insCal = null; render(); return; }
+      if ((e.target.id === 'evd0' || e.target.id === 'evd1') && e.target.showPicker) { try { e.target.showPicker(); } catch (x) {} return; }
+      if ((el = e.target.closest('[data-evt]'))) { state.evTipo = el.dataset.evt; setP('evtipo', state.evTipo); state.evVer = false; render(); return; }
+      if ((el = e.target.closest('[data-evr]'))) { var er = DB.fecha || today(); state.evD1 = er; state.evD0 = A.addDays(er, -(+el.dataset.evr)); setP('evd0', state.evD0); setP('evd1', state.evD1); render(); return; }
       if ((el = e.target.closest('[data-insel]'))) { state.insSel = el.dataset.insel; render(); return; }
       if ((el = e.target.closest('[data-gcr]'))) { state.gCr = +el.dataset.gcr; setP('gcr', el.dataset.gcr); render(); return; }
       if ((el = e.target.closest('[data-gtoro]'))) { var gT = gToros(), gt = el.dataset.gt, gn = el.dataset.gtoro; if (gt === (gAutoTipo(gn) || 'n')) delete gT[gn]; else gT[gn] = gt; setP('gtoros', JSON.stringify(gT)); render(); return; }
@@ -8743,6 +8955,8 @@
       else if (a === 'fichaimg1') fichaImagen(false);
       else if (a === 'fichaimg2') fichaImagen(true);
       else if (a === 'panelimg') compartirPanel();
+      else if (a === 'evver') { state.evVer = !state.evVer; render(); }
+      else if (a === 'evxls') evExcel();
       else if (a === 'inscalc') { var F = insFechas(); if (F[0] > F[1]) { toast('La fecha "del" tiene que ser anterior a la fecha "al".'); return; } state.insR = insCalc(F[0], F[1]); state.insR.d0 = F[0]; state.insR.d1 = F[1]; render(); }
       else if (a === 'inswa') insComprobanteWA();
       else if (a === 'instk') insTicket();
@@ -8768,6 +8982,7 @@
       if (e.target.id === 'seclr') { var ln = Math.round(e.target.value); if (SECLTS.indexOf(ln) >= 0) { state.secLts = ln; try { localStorage.setItem('libreta:seclts', String(ln)); } catch (x) {} render(); } return; }
       if (e.target.id === 'rindr') { var rv = document.getElementById('rindv'); if (rv) rv.textContent = Math.round(e.target.value) + '%'; return; }
       if (e.target.id === 'secr') { var sn = Math.round(e.target.value); if (SECS.indexOf(sn) >= 0) { A.setSecado(sn); try { localStorage.setItem('libreta:secado', String(sn)); } catch (x) {} render(); } return; }
+      if ((e.target.id === 'evd0' || e.target.id === 'evd1') && e.target.value) { var ek = e.target.id === 'evd0' ? 'evD0' : 'evD1'; state[ek] = e.target.value; setP(e.target.id, e.target.value); if (state.evD0 > state.evD1) { if (ek === 'evD0') state.evD1 = state.evD0; else state.evD0 = state.evD1; setP('evd0', state.evD0); setP('evd1', state.evD1); } render(); return; }
       if (e.target.id === 'fsec' && e.target.value) { state.fsec = e.target.value; setP('fsec', state.fsec); render(); }
     });
     document.addEventListener('input', function (e) {
