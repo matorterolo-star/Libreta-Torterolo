@@ -1746,12 +1746,10 @@
     function evAnimales(L) { var c = {}; L.forEach(function (o) { c[o.rp] = 1; }); return Object.keys(c).length; }
     // resumen: números grandes arriba (k) y tablas de reparto (t: [título, filas, total])
     function evResumen(tipo, L) {
-      var n = L.length, k = [], t = [], top = function (tt, F) { if (F.length > 1 || (F.length === 1 && tt)) t.push([tt, F.slice(0, 12), n, F.length > 12 ? F.length - 12 : 0]); };
+      var n = L.length, k = [], t = [], top = function (tt, F) { if (F.length === 1 && F[0][0] === 'Sin dato') return; if (F.length > 1 || (F.length === 1 && tt)) t.push([tt, F.slice(0, 12), n, F.length > 12 ? F.length - 12 : 0]); };
       if (tipo === 'serv') {
         var vq = L.filter(function (o) { return o.vq; }).length;
         k = [['Servicios', n], ['Vacas', n - vq], ['Vaquillonas', vq], ['Animales', evAnimales(L)]];
-        var V = L.filter(function (o) { return !o.vq; });
-        if (V.length) t.push(['Vacas por número de servicio', [['1er servicio', V.filter(function (o) { return o.n === 1; }).length], ['2º servicio', V.filter(function (o) { return o.n === 2; }).length], ['3er servicio', V.filter(function (o) { return o.n === 3; }).length], ['4º o más', V.filter(function (o) { return o.n >= 4; }).length]], V.length, 0]);
         top('Por toro', evCuenta(L, function (o) { return o.toro || 'Sin dato'; }));
         var I = evCuenta(L, function (o) { return o.toro === 'Toro' ? null : o.ins || 'Sin dato'; }); if (I.length > 1 || (I.length === 1 && I[0][0] !== 'Sin dato')) top('Por inseminador', I);
       } else if (tipo === 'celo') {
@@ -1807,8 +1805,13 @@
       '.evbar{display:inline-block;height:6px;border-radius:3px;background:var(--gold);vertical-align:middle;margin-right:6px;opacity:.85}' +
       '.evdet td{text-align:left;font-size:14px;padding:8px 4px}.evdet th{text-align:left;font-size:12.5px;color:var(--muted)}.evdet td:first-child b{font-size:15px}.evdet tr[data-rp]{cursor:pointer}.evdet td small{color:var(--muted)}' +
       '.evvac{margin:10px 0 4px;color:var(--muted);font-size:14.5px}' +
+      '.evseg{display:grid;grid-template-columns:repeat(4,1fr);margin-top:10px;border:1px solid var(--line);border-radius:12px;overflow:hidden}.evseg button{min-height:40px;border:0;border-left:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:13.5px;font-weight:600}.evseg button:first-child{border-left:0}.evseg button[aria-pressed=true]{background:var(--navy);color:#fff}' +
+      '.evgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:2px 0 14px}.evcel{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:66px;padding:6px 2px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit}.evcel b{font-size:21px;line-height:1.1;font-variant-numeric:tabular-nums}.evcel small{font-size:11px;font-weight:600;color:var(--muted)}.evcel[aria-pressed=true]{background:var(--navy);border-color:var(--navy);color:#fff}.evcel[aria-pressed=true] small{color:var(--gold)}' +
+      '.evcab{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 6px}.evcab h3{margin:0;font-size:19px}.evcab small{color:var(--muted);font-size:13px}.evxls{flex:0 0 auto;width:48px;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;padding:0}' +
+      '.evbloq{margin:12px 0 0}.evbloq h4{margin:0 0 2px;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}.evbloq .evtb{margin:0}' +
       '.insper label.evfb{position:relative;flex-direction:column;align-items:flex-start;gap:2px;color:var(--ink)}.insper .evfb input{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;opacity:0;cursor:pointer}';
       document.head.appendChild(st); }
+    var EV_XLS = '<svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true"><rect x="9" y="4" width="20" height="24" rx="2.5" fill="#fff" stroke="#1D6F42" stroke-width="1.6"/><path d="M19 9h7M19 13.5h7M19 18h7M19 22.5h7" stroke="#1D6F42" stroke-width="1.5"/><rect x="3" y="8" width="15" height="16" rx="2.2" fill="#1D6F42"/><path d="M6.6 11.6l7.8 8.8M14.4 11.6l-7.8 8.8" stroke="#fff" stroke-width="2.3" stroke-linecap="round"/></svg>';
     function evHTML() {
       insCSS(); evCSS();
       var key = 'eventos', desp = !!(state.desp && state.desp[key]);
@@ -1819,23 +1822,28 @@
       var F = evFechas(), tipo = state.evTipo || getP('evtipo') || 'serv';
       if (!EV_T.some(function (x) { return x[0] === tipo; })) tipo = 'serv';
       var ref = DB.fecha || today(), rap = [[7, '7 días'], [30, '30 días'], [90, '3 meses'], [365, '12 meses']];
-      h += '<div class="inscard"><h4>Evento</h4><div class="filters evtipos" role="group" aria-label="Evento">' + EV_T.map(function (x) { return '<button class="fchip plain" data-evt="' + x[0] + '" aria-pressed="' + (tipo === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div></div>' +
-        '<div class="inscard"><h4>Período</h4><div class="insper"><label class="insfb evfb"><small>Desde</small><b>' + A.fmt(F[0]) + '</b><input type="date" id="evd0" value="' + F[0] + '" max="' + F[1] + '" aria-label="Desde"></label><label class="insfb evfb"><small>Hasta</small><b>' + A.fmt(F[1]) + '</b><input type="date" id="evd1" value="' + F[1] + '" min="' + F[0] + '" aria-label="Hasta"></label></div>' +
-        '<div class="evrap">' + rap.map(function (r) { var on = F[1] === ref && F[0] === A.addDays(ref, -r[0]); return '<button class="fchip plain" data-evr="' + r[0] + '" aria-pressed="' + on + '">' + r[1] + '</button>'; }).join('') + '</div></div>';
+      var per = '<div class="insper evper"><label class="insfb evfb"><small>Desde</small><b>' + A.fmt(F[0]) + '</b><input type="date" id="evd0" value="' + F[0] + '" max="' + F[1] + '" aria-label="Desde"></label><label class="insfb evfb"><small>Hasta</small><b>' + A.fmt(F[1]) + '</b><input type="date" id="evd1" value="' + F[1] + '" min="' + F[0] + '" aria-label="Hasta"></label></div>' +
+        '<div class="evseg" role="group" aria-label="Período rápido">' + rap.map(function (r) { var on = F[1] === ref && F[0] === A.addDays(ref, -r[0]); return '<button data-evr="' + r[0] + '" aria-pressed="' + on + '">' + r[1] + '</button>'; }).join('') + '</div>';
       var L = evCalc(tipo, F[0], F[1]); state.evL = { tipo: tipo, d0: F[0], d1: F[1], L: L };
       var nomT = EV_T.filter(function (x) { return x[0] === tipo; })[0][1];
-      if (!L.length) return h + '<p class="evvac">No hay ' + nomT.toLowerCase() + ' registrados entre el ' + A.fmt(F[0]) + ' y el ' + A.fmt(F[1]) + (tipo === 'trat' || tipo === 'secado' ? '. Si el tambo no anota estos eventos en el programa, no aparecen.' : '.') + '</p></section>';
+      // período arriba y un cuadro por evento con su cantidad; el elegido se abre debajo (opción B, 2/12/2026)
+      var cuenta = function (t, LL) { return t === 'parto' ? LL.filter(function (o) { return !o.ab; }).length : LL.length; };
+      h += '<div class="inscard"><h4>Período</h4>' + per + '</div><div class="evgrid">' + EV_T.map(function (x) {
+        var n = cuenta(x[0], x[0] === tipo ? L : evCalc(x[0], F[0], F[1]));
+        return '<button class="evcel" data-evt="' + x[0] + '" aria-pressed="' + (tipo === x[0]) + '"><b>' + nf(n) + '</b><small>' + x[1] + '</small></button>';
+      }).join('') + '</div>';
+      var cab = '<div class="evcab"><div><h3>' + nomT + '</h3><small>Del ' + A.fmt(F[0]) + ' al ' + A.fmt(F[1]) + '</small></div>' + (L.length ? '<button class="evxls" data-a="evxls" aria-label="Bajar Excel con el listado" title="Excel con el listado">' + EV_XLS + '</button>' : '') + '</div>';
+      if (!L.length) return h + cab + '<p class="evvac">No hay ' + nomT.toLowerCase() + ' registrados en este período' + (tipo === 'trat' || tipo === 'secado' ? '. Si el tambo no anota estos eventos en el programa, no aparecen.' : '.') + '</p></section>';
       var R = evResumen(tipo, L);
-      h += '<div class="evk">' + R.k.map(function (q) { return '<div><b>' + (typeof q[1] === 'number' ? nf(q[1]) : esc(String(q[1]))) + '</b><small>' + q[0] + '</small></div>'; }).join('') + '</div>';
+      h += cab + '<div class="evk">' + R.k.map(function (q) { return '<div><b>' + (typeof q[1] === 'number' ? nf(q[1]) : esc(String(q[1]))) + '</b><small>' + q[0] + '</small></div>'; }).join('') + '</div>';
       R.t.forEach(function (tb) {
         var mx = Math.max.apply(null, tb[1].map(function (f) { return typeof f[1] === 'number' ? f[1] : 0; }).concat([1]));
-        h += (tb[0] ? '<h3 class="vh3">' + esc(tb[0]) + '</h3>' : '') + '<table class="tbl evtb"><tbody>' + tb[1].map(function (f) {
+        h += '<div class="evbloq">' + (tb[0] ? '<h4>' + esc(tb[0]) + '</h4>' : '') + '<table class="tbl evtb"><tbody>' + tb[1].map(function (f) {
           var num = typeof f[1] === 'number';
           return '<tr><td>' + esc(f[0]) + '</td><td>' + (num ? '<span class="evbar" style="width:' + Math.round(f[1] / mx * 60) + 'px"></span>' + nf(f[1]) + (tb[2] ? ' <small>' + pct(f[1], tb[2]) + '</small>' : '') : esc(String(f[1]))) + '</td></tr>';
-        }).join('') + (tb[3] ? '<tr><td colspan="2"><small>y ' + tb[3] + ' más (en el Excel)</small></td></tr>' : '') + '</tbody></table>';
+        }).join('') + (tb[3] ? '<tr><td colspan="2"><small>y ' + tb[3] + ' más (en el Excel)</small></td></tr>' : '') + '</tbody></table></div>';
       });
       if (tipo === 'secado' && L.some(function (o) { return o.dps == null && o.dpsp != null; })) h += '<p class="cap">* Días al parto probable (vacas que todavía no parieron).</p>';
-      h += '<div class="insbtns"><button class="btn share" data-a="evxls">Excel con el listado</button><button class="btn share" data-a="evwa">Enviar resumen por WhatsApp</button></div>';
       var ab = !!state.evVer, C = evCols(tipo);
       h += '<button class="despbtn" data-a="evver" aria-expanded="' + ab + '"><span>Ver ' + (L.length === 1 ? 'el evento' : 'los ' + nf(L.length) + ' eventos') + '</span><span class="chev">' + (ab ? 'ocultar' : 'ver') + '</span></button>';
       if (ab) h += '<table class="tbl evdet"><thead><tr><th>Caravana</th><th>Fecha</th>' + C.map(function (c) { return '<th>' + c[0] + '</th>'; }).join('') + '</tr></thead><tbody>' + L.map(function (o) {
@@ -1843,16 +1851,6 @@
           C.map(function (c) { var v = c[1](o); return '<td>' + (v == null ? '' : esc(String(v))) + '</td>'; }).join('') + '</tr>';
       }).join('') + '</tbody></table>';
       return h + '</section>';
-    }
-    function evTitulo(E) { return EV_T.filter(function (x) { return x[0] === E.tipo; })[0][1] + ' del ' + A.fmt(E.d0) + ' al ' + A.fmt(E.d1); }
-    function evWA() {
-      var E = state.evL; if (!E || !E.L.length) return;
-      var R = evResumen(E.tipo, E.L);
-      var txt = '*' + evTitulo(E) + '*\n' + (PERFIL.nombre ? PERFIL.nombre + '\n' : '') + '\n' + R.k.map(function (q) { return q[0] + ': ' + (typeof q[1] === 'number' ? nf(q[1]) : q[1]); }).join('\n');
-      R.t.forEach(function (tb) { txt += '\n\n' + (tb[0] ? '*' + tb[0] + '*\n' : '') + tb[1].map(function (f) { return f[0] + ': ' + (typeof f[1] === 'number' ? nf(f[1]) + (tb[2] ? ' (' + pct(f[1], tb[2]) + ')' : '') : f[1]); }).join('\n'); });
-      txt += '\n\nLibreta de vacas · ' + A.fmt(today());
-      if (navigator.share) navigator.share({ text: txt }).catch(function () {});
-      else window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
     }
     function evExcel() {
       var E = state.evL; if (!E || !E.L.length) return;
@@ -8959,7 +8957,6 @@
       else if (a === 'panelimg') compartirPanel();
       else if (a === 'evver') { state.evVer = !state.evVer; render(); }
       else if (a === 'evxls') evExcel();
-      else if (a === 'evwa') evWA();
       else if (a === 'inscalc') { var F = insFechas(); if (F[0] > F[1]) { toast('La fecha "del" tiene que ser anterior a la fecha "al".'); return; } state.insR = insCalc(F[0], F[1]); state.insR.d0 = F[0]; state.insR.d1 = F[1]; render(); }
       else if (a === 'inswa') insComprobanteWA();
       else if (a === 'instk') insTicket();
