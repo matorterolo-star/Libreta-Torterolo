@@ -5609,7 +5609,19 @@
     }
     // registro de los links con datos que se mandaron desde este teléfono (solo veterinario)
     function linksMandados(cambiar) { var L = []; try { L = JSON.parse(localStorage.getItem('libreta:links')) || []; } catch (e) {} if (cambiar) { cambiar(L); try { localStorage.setItem('libreta:links', JSON.stringify(L.slice(0, 300))); } catch (e) {} } return L; }
+    // si a la misma persona se le mandó más de un link del mismo tambo, queda solo el último (por fecha y hora)
+    function linksSinRepetidos(L) {
+      var orden = L.map(function (x, i) { return { x: x, i: i }; }).sort(function (a, b) { var ka = (a.x.f || '') + ' ' + (a.x.h || ''), kb = (b.x.f || '') + ' ' + (b.x.h || ''); return ka < kb ? 1 : ka > kb ? -1 : a.i - b.i; });
+      var vistos = {}, out = [];
+      orden.forEach(function (o) {
+        var p = String(o.x.para || '').trim().toLowerCase().replace(/\s+/g, ' ');
+        if (p) { var c = p + '|' + String(o.x.n || '').trim().toLowerCase(); if (vistos[c]) return; vistos[c] = 1; }
+        out.push(o.x);
+      });
+      L.length = 0; Array.prototype.push.apply(L, out);
+    }
     function linksLista() {
+      linksMandados(linksSinRepetidos);
       var L = linksMandados(), bl = state.bloqLinks || BLOQL;
       $('#sheetXTitle').textContent = 'Links mandados';
       $('#xopts').innerHTML = '<p class="cap" style="margin:0 0 10px">Bloquear un link corta a quien lo abrió con él: deja de ver la libreta y de recibir datos nuevos. El productor y los demás links del tambo siguen andando. Se puede desbloquear después.</p>' +
