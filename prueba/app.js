@@ -1806,7 +1806,8 @@
       '.evk div:first-child b{font-size:28px}.evtb{margin:4px 0 12px}.evtb td:first-child,.evtb th:first-child{text-align:left}.evtb td small{color:var(--muted);font-weight:600}' +
       '.evbar{display:inline-block;height:6px;border-radius:3px;background:var(--gold);vertical-align:middle;margin-right:6px;opacity:.85}' +
       '.evdet td{text-align:left;font-size:14px;padding:8px 4px}.evdet th{text-align:left;font-size:12.5px;color:var(--muted)}.evdet td:first-child b{font-size:15px}.evdet tr[data-rp]{cursor:pointer}.evdet td small{color:var(--muted)}' +
-      '.evvac{margin:10px 0 4px;color:var(--muted);font-size:14.5px}';
+      '.evvac{margin:10px 0 4px;color:var(--muted);font-size:14.5px}' +
+      '.insper label.evfb{position:relative;flex-direction:column;align-items:flex-start;gap:2px;color:var(--ink)}.insper .evfb input{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;opacity:0;cursor:pointer}';
       document.head.appendChild(st); }
     function evHTML() {
       insCSS(); evCSS();
@@ -1819,7 +1820,7 @@
       if (!EV_T.some(function (x) { return x[0] === tipo; })) tipo = 'serv';
       var ref = DB.fecha || today(), rap = [[7, '7 días'], [30, '30 días'], [90, '3 meses'], [365, '12 meses']];
       h += '<div class="inscard"><h4>Evento</h4><div class="filters evtipos" role="group" aria-label="Evento">' + EV_T.map(function (x) { return '<button class="fchip plain" data-evt="' + x[0] + '" aria-pressed="' + (tipo === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div></div>' +
-        '<div class="inscard"><h4>Período</h4><div class="insper"><label>Desde<input type="date" id="evd0" value="' + F[0] + '" max="' + F[1] + '"></label><label>Hasta<input type="date" id="evd1" value="' + F[1] + '" min="' + F[0] + '"></label></div>' +
+        '<div class="inscard"><h4>Período</h4><div class="insper"><label class="insfb evfb"><small>Desde</small><b>' + A.fmt(F[0]) + '</b><input type="date" id="evd0" value="' + F[0] + '" max="' + F[1] + '" aria-label="Desde"></label><label class="insfb evfb"><small>Hasta</small><b>' + A.fmt(F[1]) + '</b><input type="date" id="evd1" value="' + F[1] + '" min="' + F[0] + '" aria-label="Hasta"></label></div>' +
         '<div class="evrap">' + rap.map(function (r) { var on = F[1] === ref && F[0] === A.addDays(ref, -r[0]); return '<button class="fchip plain" data-evr="' + r[0] + '" aria-pressed="' + on + '">' + r[1] + '</button>'; }).join('') + '</div></div>';
       var L = evCalc(tipo, F[0], F[1]); state.evL = { tipo: tipo, d0: F[0], d1: F[1], L: L };
       var nomT = EV_T.filter(function (x) { return x[0] === tipo; })[0][1];
@@ -8792,6 +8793,7 @@
       if ((el = e.target.closest('[data-icf]'))) { var kf = el.dataset.icf; state.insCal = state.insCal === kf ? null : kf; var Fq = insFechas(); state.insCalM = (kf === 'd0' ? Fq[0] : Fq[1]).slice(0, 7); render(); return; }
       if ((el = e.target.closest('[data-icm]'))) { var mm = (state.insCalM || insFechas()[1].slice(0, 7)).split('-').map(Number), dt = new Date(mm[0], mm[1] - 1 + (+el.dataset.icm), 1, 12); state.insCalM = A.ymd(dt).slice(0, 7); render(); return; }
       if ((el = e.target.closest('[data-icd]'))) { var kd = state.insCal === 'd0' ? 'insD0' : 'insD1'; state[kd] = el.dataset.icd; setP(kd.toLowerCase(), el.dataset.icd); if (state.insCal === 'd0') { state.insCal = 'd1'; state.insCalM = insFechas()[1].slice(0, 7); } else state.insCal = null; render(); return; }
+      if ((e.target.id === 'evd0' || e.target.id === 'evd1') && e.target.showPicker) { try { e.target.showPicker(); } catch (x) {} return; }
       if ((el = e.target.closest('[data-evt]'))) { state.evTipo = el.dataset.evt; setP('evtipo', state.evTipo); state.evVer = false; render(); return; }
       if ((el = e.target.closest('[data-evr]'))) { var er = DB.fecha || today(); state.evD1 = er; state.evD0 = A.addDays(er, -(+el.dataset.evr)); setP('evd0', state.evD0); setP('evd1', state.evD1); render(); return; }
       if ((el = e.target.closest('[data-insel]'))) { state.insSel = el.dataset.insel; render(); return; }
