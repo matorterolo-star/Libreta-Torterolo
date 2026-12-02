@@ -1705,7 +1705,7 @@
             if (!dentro(p[0]) || !ok(p[0])) return;
             var cr = String(p[2] || ''), o = { rp: a.rp, baja: baja, f: p[0], lac: p[1] || (i + 1), vq: (p[1] || (i + 1)) === 1 };
             o.ab = cr === 'A'; o.cr = o.ab ? [] : cr.split('/').filter(function (c) { return c === 'H' || c === 'M'; });
-            o.toro = evNomToro(p[3]); o.iep = i > 0 ? A.diffDays(p[0], pa[i - 1][0]) : null; R.push(o);
+            o.hij = o.ab ? [] : criasDe(a.rp).filter(function (c) { return Math.abs(A.diffDays(c.fn, p[0])) <= 7; }).map(function (c) { return c.rp; }); o.toro = evNomToro(p[3]); o.iep = i > 0 ? A.diffDays(p[0], pa[i - 1][0]) : null; R.push(o);
           });
         } else if (tipo === 'secado') {
           var vistos = {}, sa = h.sa || [];
@@ -1787,11 +1787,11 @@
       return { k: k, t: t };
     }
     // columnas de la lista (pantalla y Excel): [título, valor]
-    function evCols(tipo) {
+    function evCols(tipo, xls) {
       var lac = function (o) { return o.vq ? 'Vaq.' : o.lac ? o.lac + 'ª' : ''; };
       if (tipo === 'serv') return [['Nº', function (o) { return o.n; }], ['Toro', function (o) { return o.toro; }], ['Inseminador', function (o) { return o.ins; }], ['Lact.', lac]];
       if (tipo === 'celo') return [['Lact.', lac], ['Días parida', function (o) { return o.dpp; }]];
-      if (tipo === 'parto') return [['Lact.', function (o) { return o.lac ? o.lac + 'ª' : ''; }], ['Cría', function (o) { return o.ab ? 'Aborto' : criaTxt(o.cr.join('/')); }], ['Toro', function (o) { return o.toro; }]];
+      if (tipo === 'parto') return [['Lact.', function (o) { return o.lac ? o.lac + 'ª' : ''; }], ['Cría', function (o) { if (o.ab) return 'Aborto'; if (xls || !(o.hij || []).length) return criaTxt(o.cr.join('/')); var mac = o.cr.filter(function (c) { return c === 'M'; }).length; return 'Hembra ' + o.hij.join(' y ') + (mac ? ' y ' + (mac === 1 ? 'Macho' : mac + ' machos') : ''); }]].concat(xls ? [['Caravana hembra', function (o) { return (o.hij || []).join(' y '); }]] : []).concat([['Toro', function (o) { return o.toro; }]]);
       if (tipo === 'secado') return [['Lact.', function (o) { return o.lac ? o.lac + 'ª' : ''; }], ['Días lact.', function (o) { return o.del; }], ['Días al parto', function (o) { return o.dps != null ? o.dps : o.dpsp != null ? o.dpsp + '*' : ''; }], ['Tratamiento', function (o) { return o.dr; }]];
       if (tipo === 'tacto') return [['Resultado', function (o) { return o.res; }], ['Tratamiento', function (o) { return o.dr; }], ['Lact.', lac]];
       if (tipo === 'trat') return [['Motivo', function (o) { return o.tp + (o.det ? ' · ' + o.det : ''); }], ['Droga', function (o) { return o.dr; }], ['Días parida', function (o) { return o.dpp; }]];
@@ -1854,10 +1854,10 @@
     }
     function evExcel() {
       var E = state.evL; if (!E || !E.L.length) return;
-      var C = evCols(E.tipo), head = ['Caravana', 'Fecha'].concat(C.map(function (c) { return c[0]; }));
+      var C = evCols(E.tipo, true), head = ['Caravana', 'Fecha'].concat(C.map(function (c) { return c[0]; }));
       var fila = function (o) { return [/^\d+$/.test(o.rp) ? +o.rp : o.rp, A.fmt(o.f)].concat(C.map(function (c) { var v = c[1](o); return v == null ? '' : v; })); };
       var nomT = EV_T.filter(function (x) { return x[0] === E.tipo; })[0][1];
-      var anchos = [10, 11].concat(C.map(function (c) { return /Toro|Motivo|Tratamiento|Droga|Inseminador|Resultado/.test(c[0]) ? 20 : 9; }));
+      var anchos = [10, 11].concat(C.map(function (c) { return /Toro|Motivo|Tratamiento|Droga|Inseminador|Resultado|Caravana hembra/.test(c[0]) ? 20 : 9; }));
       var enc = { hoja: nomT, titulo: nomT, crit: 'Del ' + A.fmt(E.d0) + ' al ' + A.fmt(E.d1), anchos: anchos, tambo: PERFIL.nombre || 'Tambo', fecha: A.fmt(today()), n: E.L.length, head: head, filas: E.L.map(fila) };
       var nombre = (nomT + ' ' + (PERFIL.nombre || '') + ' ' + E.d0 + ' a ' + E.d1).replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim() + '.xlsx', buf = xlsxConEncabezado(enc);
       var file = null; try { file = new File([buf], nombre, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }); } catch (e) {}
