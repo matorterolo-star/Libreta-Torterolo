@@ -8189,7 +8189,8 @@
       if (C.sug) {
         var hoyM = M.ini, W = [];
         var bajas = [];
-        delMes.forEach(function (x) {
+        // también las que quedaron en rojo en una tanda de este mes aunque su día ideal sea del mes anterior: se les sugiere un día
+        delMes.concat(vacas.filter(function (x) { return delMes.indexOf(x) < 0 && x.d && x.d.slice(0, 7) === M.m && x.n < mn; })).forEach(function (x) {
           // ya tiene un día elegido que no la deja corta (aunque quede con algunos días de más, en amarillo): no se le sugiere otro
           if (x.d && x.n >= mn) return;
           if (x.baja && C.rango) { bajas.push(x); return; }
