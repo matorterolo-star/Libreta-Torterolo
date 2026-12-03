@@ -8164,6 +8164,8 @@
       var T = {}; F.forEach(function (d) { T[d] = { d: d, v: [] }; });
       vacas.forEach(function (x) {
         var t = null, im = x.ideal.slice(0, 7);
+        // -1) un día ya pasado que le dejaba los días (o hasta 15 de más; leche baja hasta 90): ese día ya se secó, queda ahí
+        if (C === AYU.secar) F.forEach(function (d) { var n = A.diffDays(x.P, d); if (d < hoy && n >= mn && n <= (x.baja ? AYU_MAXSECA : mx + 15)) t = d; });
         // 0) leche baja: el primer día desde que puede secarse que le deje entre el mínimo y 90 días
         if (x.baja) F.forEach(function (d) { var n = A.diffDays(x.P, d); if (!t && d >= x.ideal && n >= mn && n <= AYU_MAXSECA) t = d; });
         // 1) un día que le deje los días justos (en cualquier mes). Secado: el último (más leche); preparto: el primero (entra antes)
