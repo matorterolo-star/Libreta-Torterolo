@@ -8171,9 +8171,9 @@
         // 1) un día que le deje los días justos (en cualquier mes). Secado: el que la deja más cerca del medio del rango (p.ej. 55 días en 50 a 60); preparto: el primero (entra antes)
         var mid = (mn + mx) / 2;
         if (!t) F.forEach(function (d) { var n = A.diffDays(x.P, d); if (n >= mn && n <= mx && (!t || (!C.antes && Math.abs(n - mid) <= Math.abs(A.diffDays(x.P, t) - mid)))) t = d; });
-        // 2) si ningún día le deja el rango, no se la fuerza a un día corto o largo: queda sin día y se le sugiere uno.
-        //    Solo las atrasadas (ya no llegan al mínimo en ningún día por venir) van al primer día marcado desde hoy (en rojo)
-        if (!t && A.addDays(x.P, -mn) < hoy) F.forEach(function (d) { if (!t && d >= hoy) t = d; });
+        // 2) si ningún día le deja el rango: va al primer día marcado (desde hoy) que ya le queda corto, en rojo, para que se vea y
+        //    se pueda marcar un día antes que la traiga. Si todos los días marcados le quedan largos, queda sin día (con sugerido)
+        if (!t) F.forEach(function (d) { if (!t && d >= hoy && A.diffDays(x.P, d) < mn) t = d; });
         if (!t) return;
         x.d = t; x.n = A.diffDays(x.P, t); T[t].v.push(x);
       });
