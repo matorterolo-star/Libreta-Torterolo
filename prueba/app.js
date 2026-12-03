@@ -1987,7 +1987,7 @@
       return out.sort(function (x, y) { return numRp(x.a, y.a); });
     }
     // Para secar por litros: vacas preñadas en ordeñe con menos de N litros en el último control
-    var SECLTS = [8, 10, 12, 14]; // botones de litros; por defecto 14
+    var SECLTS = [8, 10, 12, 14, 15]; // botones de litros; por defecto 14
     function secMin() { return A.SECADO === 50 ? 45 : A.SECADO - 10; }
     function secLts() { if (!state.secLts) { var n = null; try { n = +localStorage.getItem('libreta:seclts'); } catch (e) {} state.secLts = SECLTS.indexOf(n) >= 0 ? n : 14; } return state.secLts; }
     function listaSecadoLts(L) {
@@ -8118,7 +8118,7 @@
     };
     var AYU_ALTA = 22, AYU_MAXSECA = 90, AYU_CTRL = 45;
     // reglas propias de Programar secados (no dependen de Para secar): seca óptima y litros para adelantar, guardadas por tambo
-    var AYU_RANGOS = { '45': [45, 50], '50': [50, 60], '60': [60, 70] }, AYU_LITROS = [8, 10, 12, 14];
+    var AYU_RANGOS = { '45': [45, 50], '50': [50, 60], '60': [60, 70] }, AYU_LITROS = [8, 10, 12, 14, 15];
     function ayuSecR() { return AYU_RANGOS[getP('ayusecr')] || AYU_RANGOS['50']; }
     function ayuBaja() { var v = parseInt(getP('ayubaja'), 10); return AYU_LITROS.indexOf(v) >= 0 ? v : 14; }
     function ayuReglasHTML() {
