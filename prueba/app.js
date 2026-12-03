@@ -8171,8 +8171,13 @@
         // 1) un día que le deje los días justos (en cualquier mes). Secado: el último (más leche); preparto: el primero (entra antes)
         if (!t) F.forEach(function (d) { var n = A.diffDays(x.P, d); if (n >= mn && n <= mx && (!t || !C.antes)) t = d; });
         // 2) si no, el último día de su mes que deje el mínimo (o de un mes anterior sin pasarse demasiado); si ninguno, el primero de su mes (en rojo)
-        if (!t) F.forEach(function (d) { var n = A.diffDays(x.P, d); if (n >= mn && (d.slice(0, 7) === im || (d.slice(0, 7) < im && n <= mx + 15))) t = d; });
-        if (!t) F.forEach(function (d) { if (!t && d.slice(0, 7) === im) t = d; });
+        // 2) si ningún día le deja los días justos: el día que más se acerca al rango (de su mes, o de otro mes si se pasa o le faltan
+        //    15 días como mucho). Si empatan, el que le deja más días (es peor quedarse corta)
+        if (!t) { var best = null; F.forEach(function (d) {
+          var n = A.diffDays(x.P, d), dv = n > mx ? n - mx : n < mn ? mn - n : 0;
+          if (d.slice(0, 7) !== im && dv > 15) return;
+          if (!best || dv < best.dv || (dv === best.dv && n > best.n)) best = { d: d, dv: dv, n: n };
+        }); if (best) t = best.d; }
         if (!t) return;
         x.d = t; x.n = A.diffDays(x.P, t); T[t].v.push(x);
       });
