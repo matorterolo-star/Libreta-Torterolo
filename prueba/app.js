@@ -8186,7 +8186,8 @@
         var hoyM = M.ini, W = [];
         var bajas = [];
         delMes.forEach(function (x) {
-          if (x.d && x.n >= mn && (x.n <= mx || (x.baja && x.n <= AYU_MAXSECA))) return;
+          // ya tiene un día elegido que no la deja corta (aunque quede con algunos días de más, en amarillo): no se le sugiere otro
+          if (x.d && x.n >= mn) return;
           if (x.baja && C.rango) { bajas.push(x); return; }
           var a0 = A.addDays(x.P, -mx), b0 = A.addDays(x.P, -mn);
           if (a0 < hoyM) a0 = hoyM; if (b0 > M.fin) b0 = M.fin;
