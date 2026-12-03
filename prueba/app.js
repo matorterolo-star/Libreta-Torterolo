@@ -8169,15 +8169,13 @@
         // 0) leche baja: el primer día desde que puede secarse que le deje entre el mínimo y 90 días
         if (x.baja) F.forEach(function (d) { var n = A.diffDays(x.P, d); if (!t && d >= x.ideal && n >= mn && n <= AYU_MAXSECA) t = d; });
         // 1) un día que le deje los días justos (en cualquier mes). Secado: el último (más leche); preparto: el primero (entra antes)
-        if (!t) F.forEach(function (d) { var n = A.diffDays(x.P, d); if (n >= mn && n <= mx && (!t || !C.antes)) t = d; });
+        //    Secado: el que la deja más cerca del medio del rango (p.ej. 55 días en 50 a 60); preparto: el primero (entra antes)
+        var mid = (mn + mx) / 2;
+        if (!t) F.forEach(function (d) { var n = A.diffDays(x.P, d); if (n >= mn && n <= mx && (!t || (!C.antes && Math.abs(n - mid) <= Math.abs(A.diffDays(x.P, t) - mid)))) t = d; });
         // 2) si no, el último día de su mes que deje el mínimo (o de un mes anterior sin pasarse demasiado); si ninguno, el primero de su mes (en rojo)
-        // 2) si ningún día le deja los días justos: el día que más se acerca al rango (de su mes, o de otro mes si se pasa o le faltan
-        //    15 días como mucho). Si empatan, el que le deja más días (es peor quedarse corta)
-        if (!t) { var best = null; F.forEach(function (d) {
-          var n = A.diffDays(x.P, d), dv = n > mx ? n - mx : n < mn ? mn - n : 0;
-          if (d.slice(0, 7) !== im && dv > 15) return;
-          if (!best || dv < best.dv || (dv === best.dv && n > best.n)) best = { d: d, dv: dv, n: n };
-        }); if (best) t = best.d; }
+        // 2) si ningún día le deja el rango, no se la fuerza a un día corto o largo: queda sin día y se le sugiere uno.
+        //    Solo las atrasadas (ya no llegan al mínimo en ningún día por venir) van al primer día marcado desde hoy (en rojo)
+        if (!t && A.addDays(x.P, -mn) < hoy) F.forEach(function (d) { if (!t && d >= hoy) t = d; });
         if (!t) return;
         x.d = t; x.n = A.diffDays(x.P, t); T[t].v.push(x);
       });
@@ -8207,6 +8205,8 @@
           if (cur && w[0] <= cur.d) { cur.n++; if (w[0] > cur.ini) cur.ini = w[0]; return; }
           cur = { d: w[1], n: 1, ini: w[0] }; sug.push(cur);
         });
+        // secado: cada día sugerido va al medio del tramo que sirve a todo su grupo (una vaca sola queda con 55 días en 50 a 60)
+        if (!C.antes) sug.forEach(function (g) { g.d = A.addDays(g.ini, Math.floor(A.diffDays(g.d, g.ini) / 2)); });
         // preparto: cada día sugerido se corre lo más temprano posible sin dejar afuera a ninguna (entran con más días)
         if (C.antes) sug.forEach(function (g) { g.d = g.ini; });
         // las de leche baja: el día más temprano (sugerido o ya elegido) que les sirva; si no hay, un día nuevo lo antes posible
