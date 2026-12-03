@@ -708,7 +708,7 @@
     }
     function loadAll() {
       try { var p = localStorage.getItem(KEYP); if (p) { var q = JSON.parse(p); if (q) PERFIL = { nombre: q.nombre || '', logo: q.logo || '' }; } } catch (e) {}
-      try { var sc = +localStorage.getItem('libreta:secado'); if (SECS.indexOf(sc) >= 0) A.setSecado(sc); } catch (e) {}
+      try { var sc = +localStorage.getItem('libreta:secado'); if (SECS.indexOf(sc) >= 0) A.setSecado(sc < 55 ? 50 : sc > 65 ? 70 : 60); } catch (e) {} // tres rangos: 45–50, 50–60, 60–70
       try { var t = JSON.parse(localStorage.getItem(KEYT)); if (t && Array.isArray(t.lista)) TAMBOS = t; } catch (e) {}
       if (TAMBOS.lista.length) {
         if (!tamboAct()) TAMBOS.activo = TAMBOS.lista[0].id;
@@ -1878,8 +1878,10 @@
       var fs = fechaSecado(), sLts = secLts(), sec = listaSecar(fs, sLts);
       state.secarLista = sec;
       var nSel = sec.filter(secSel).length;
-      var secChips = '<div class="secrng"><div class="secrv"><span>Secar a</span><b id="secv">' + A.SECADO + '</b><span>días del parto</span></div><input type="range" id="secr" min="45" max="90" step="5" value="' + A.SECADO + '" aria-label="Días de secado antes del parto"><div class="secrt2"><span>45</span><span>60</span><span>75</span><span>90</span></div></div>';
-      var ltsChips = '<div class="secrng"><div class="secrv"><span>O con menos de</span><b id="seclv">' + sLts + '</b><span>litros</span></div><input type="range" id="seclr" min="5" max="20" step="1" value="' + sLts + '" aria-label="Litros del último control"><div class="secrt2"><span>5</span><span>10</span><span>15</span><span>20</span></div></div>';
+      // seca óptima en tres rangos (como Yo te ayudo): entran todas las que llegan al máximo; las que ya bajaron del mínimo, en rojo
+      var secMn = secMin();
+      var secChips = '<div class="secreg"><p class="cap">Seca óptima</p><div class="rcut">' + [[45, 50], [50, 60], [60, 70]].map(function (x) { return '<button class="fchip" data-secrng="' + x[1] + '" aria-pressed="' + (A.SECADO === x[1]) + '">' + x[0] + ' a ' + x[1] + ' d</button>'; }).join('') + '</div>';
+      var ltsChips = '<p class="cap">O con menos de</p><div class="rcut">' + SECLTS.map(function (v) { return '<button class="fchip" data-seclts="' + v + '" aria-pressed="' + (v === sLts) + '">' + v + ' L</button>'; }).join('') + '</div></div>';
       var chips = '<div class="filters" role="group" aria-label="Ventana de tiempo">' + VENT.map(function (v) {
         return '<button class="fchip plain" data-v="' + v[0] + '" aria-pressed="' + (state.ventana === v[0]) + '">' + v[1] + '</button>';
       }).join('') + '</div>';
@@ -1894,12 +1896,12 @@
             secTareas('tactarvq', 'Para tactar · vaquillonas', nota, vq, rowT, 'No hay vaquillonas pendientes de tacto.');
         })() +
         secTareas('secar', 'Para secar', '<label class="secfecha">Fecha de secado <input type="date" id="fsec" value="' + fs + '" min="' + today() + '"></label>' + secChips + ltsChips +
-          '<p class="secnote">Vacas preñadas en ordeñe que el ' + A.fmt(fs) + ' están a ' + A.SECADO + ' días o menos del parto, o que dieron menos de ' + sLts + ' litros en el último control. Ordenadas por caravana. Con la alerta, las que tuvieron celo o servicio después del tacto preñada: confirmar la preñez antes de secar.</p>' +
+          '<p class="secnote">Vacas preñadas en ordeñe que el ' + A.fmt(fs) + ' están a ' + A.SECADO + ' días o menos del parto (en rojo, las de menos de ' + secMn + ': atrasadas), o que dieron menos de ' + sLts + ' litros en el último control. Ordenadas por caravana. Con la alerta, las que tuvieron celo o servicio después del tacto preñada: confirmar la preñez antes de secar.</p>' +
           ('<button class="btn share" id="secenv" data-a="compsecar"' + (nSel ? '' : ' disabled') + '><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 4v11M7.5 8.5L12 4l4.5 4.5M5 14v5h14v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>' + envTxt(nSel) + '</span></button><p class="secselnote">Tocá la casilla para sumarla o sacarla del mensaje.</p>'), sec, function (x) {
           var lt = x.lt != null ? nf(x.lt, 1) + ' lts' : '', pt = postTacto(x.a);
           var al = pt ? '<span class="alr"><b>' + (pt[1] === 'S' ? 'Preñada + servicio' : 'Preñada + celo') + (pt[0] ? ' ' + A.fmt(pt[0]).slice(0, 5) : '') + '</b>' + ALR_SVG + '</span><br>' : '';
           var on = secSel(x), rp = esc(x.a.rp);
-          return '<div class="selw' + (on ? '' : ' off') + '">' + rowHTML(x.a, { right: '<span class="secrt"><span class="secpill ' + (x.porF ? 'pp">Por preñez' : 'pl">Por leche') + '</span><span class="when">' + (x.porF ? x.dp + ' días al parto' : lt) + '</span></span>', sub: al + (x.P ? 'Parto ' + A.fmt(x.P).slice(0, 5) : 'Preñada') + (x.porF ? (lt ? '<br>' + lt : '') : x.dp != null ? '<br>' + x.dp + ' días al parto' : '') }) +
+          return '<div class="selw' + (on ? '' : ' off') + '">' + rowHTML(x.a, { right: '<span class="secrt"><span class="secpill ' + (x.porF ? 'pp">Por preñez' : 'pl">Por leche') + '</span><span class="when' + (x.porF && x.dp != null ? (x.dp < secMn ? ' late' : ' ok') : '') + '">' + (x.porF ? x.dp + ' días al parto' : lt) + '</span></span>', sub: al + (x.P ? 'Parto ' + A.fmt(x.P).slice(0, 5) : 'Preñada') + (x.porF ? (lt ? '<br>' + lt : '') : x.dp != null ? '<br>' + x.dp + ' días al parto' : '') }) +
             '<span class="secck" data-secck="' + rp + '" role="checkbox" aria-checked="' + on + '" aria-label="Incluir ' + rp + ' en el mensaje"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>';
         }, 'Ninguna vaca para secar el ' + A.fmt(fs) + ' ni con menos de ' + sLts + ' litros.') +
         secTareas('partos', 'Próximos partos', chips + '<p class="secnote">Partos probables en los próximos ' + vtxt + '.</p>', t.partos, function (x) {
@@ -1985,7 +1987,8 @@
       return out.sort(function (x, y) { return numRp(x.a, y.a); });
     }
     // Para secar por litros: vacas preñadas en ordeñe con menos de N litros en el último control
-    var SECLTS = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]; // perilla de 5 a 20 litros; por defecto 14
+    var SECLTS = [8, 10, 12, 14]; // botones de litros; por defecto 14
+    function secMin() { return A.SECADO === 50 ? 45 : A.SECADO - 10; }
     function secLts() { if (!state.secLts) { var n = null; try { n = +localStorage.getItem('libreta:seclts'); } catch (e) {} state.secLts = SECLTS.indexOf(n) >= 0 ? n : 14; } return state.secLts; }
     function listaSecadoLts(L) {
       var out = [], hoy = today();
@@ -8115,7 +8118,7 @@
     };
     var AYU_ALTA = 22, AYU_MAXSECA = 90, AYU_CTRL = 45;
     // reglas propias de Programar secados (no dependen de Para secar): seca óptima y litros para adelantar, guardadas por tambo
-    var AYU_RANGOS = { '45': [45, 50], '50': [50, 60], '60': [60, 70] }, AYU_LITROS = [10, 12, 14, 16, 18];
+    var AYU_RANGOS = { '45': [45, 50], '50': [50, 60], '60': [60, 70] }, AYU_LITROS = [8, 10, 12, 14];
     function ayuSecR() { return AYU_RANGOS[getP('ayusecr')] || AYU_RANGOS['50']; }
     function ayuBaja() { var v = parseInt(getP('ayubaja'), 10); return AYU_LITROS.indexOf(v) >= 0 ? v : 14; }
     function ayuReglasHTML() {
@@ -8823,6 +8826,7 @@
       if ((el = e.target.closest('[data-insel]'))) { state.insSel = el.dataset.insel; render(); return; }
       if ((el = e.target.closest('[data-gcr]'))) { state.gCr = +el.dataset.gcr; setP('gcr', el.dataset.gcr); render(); return; }
       if ((el = e.target.closest('[data-gtoro]'))) { var gT = gToros(), gt = el.dataset.gt, gn = el.dataset.gtoro; if (gt === (gAutoTipo(gn) || 'n')) delete gT[gn]; else gT[gn] = gt; setP('gtoros', JSON.stringify(gT)); render(); return; }
+      if ((el = e.target.closest('[data-secrng]'))) { var rn = +el.dataset.secrng; A.setSecado(rn); try { localStorage.setItem('libreta:secado', String(rn)); } catch (x) {} render(); return; }
       if ((el = e.target.closest('[data-seclts]'))) { state.secLts = +el.dataset.seclts; try { localStorage.setItem('libreta:seclts', el.dataset.seclts); } catch (x) {} render(); return; }
       if ((el = e.target.closest('[data-sec]'))) { A.setSecado(+el.dataset.sec); try { localStorage.setItem('libreta:secado', el.dataset.sec); } catch (x) {} render(); return; }
       if ((el = e.target.closest('[data-plg]'))) { var sec = el.parentNode, ab = !sec.classList.contains('open'); sec.classList.toggle('open', ab); el.setAttribute('aria-expanded', ab); if (ab) FICHA_AB[el.dataset.plg] = 1; else delete FICHA_AB[el.dataset.plg]; return; }
