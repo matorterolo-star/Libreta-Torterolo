@@ -8168,11 +8168,9 @@
         if (C === AYU.secar) F.forEach(function (d) { var n = A.diffDays(x.P, d); if (d < hoy && n >= mn && n <= (x.baja ? AYU_MAXSECA : mx + 15)) t = d; });
         // 0) leche baja: el primer día desde que puede secarse que le deje entre el mínimo y 90 días
         if (x.baja) F.forEach(function (d) { var n = A.diffDays(x.P, d); if (!t && d >= x.ideal && n >= mn && n <= AYU_MAXSECA) t = d; });
-        // 1) un día que le deje los días justos (en cualquier mes). Secado: el último (más leche); preparto: el primero (entra antes)
-        //    Secado: el que la deja más cerca del medio del rango (p.ej. 55 días en 50 a 60); preparto: el primero (entra antes)
+        // 1) un día que le deje los días justos (en cualquier mes). Secado: el que la deja más cerca del medio del rango (p.ej. 55 días en 50 a 60); preparto: el primero (entra antes)
         var mid = (mn + mx) / 2;
         if (!t) F.forEach(function (d) { var n = A.diffDays(x.P, d); if (n >= mn && n <= mx && (!t || (!C.antes && Math.abs(n - mid) <= Math.abs(A.diffDays(x.P, t) - mid)))) t = d; });
-        // 2) si no, el último día de su mes que deje el mínimo (o de un mes anterior sin pasarse demasiado); si ninguno, el primero de su mes (en rojo)
         // 2) si ningún día le deja el rango, no se la fuerza a un día corto o largo: queda sin día y se le sugiere uno.
         //    Solo las atrasadas (ya no llegan al mínimo en ningún día por venir) van al primer día marcado desde hoy (en rojo)
         if (!t && A.addDays(x.P, -mn) < hoy) F.forEach(function (d) { if (!t && d >= hoy) t = d; });
