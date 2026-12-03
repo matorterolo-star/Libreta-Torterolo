@@ -8108,12 +8108,21 @@
        Los días marcados quedan guardados por tambo y mes. ----- */
     var AYU_DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
     var AYU = {
-      secar: { t: 'Programar secados', s: 'Repartí los secados del mes en los días que elijas', lead: function () { return A.SECADO; }, min: function () { return A.SECADO - 10; }, max: function () { return A.SECADO; }, rango: true, sug: true, u: 'de seca', vb: 'al secado', k: 'ayusec',
+      secar: { t: 'Programar secados', s: 'Repartí los secados del mes en los días que elijas', lead: function () { return ayuSecR()[1]; }, min: function () { return ayuSecR()[0]; }, max: function () { return ayuSecR()[1]; }, rango: true, sug: true, u: 'de seca', vb: 'al secado', k: 'ayusec',
         ok: function (a) { return a.cat === 'vaca' || !a.cat; } },
       pre: { t: 'Entradas a preparto', s: 'Qué vacas y vaquillonas entran al preparto cada día', lead: function () { return A.PREPARTO; }, min: function () { return 20; }, max: function () { return A.PREPARTO; }, antes: true, sug: true, u: 'de preparto', vb: 'al preparto', k: 'ayupre',
         ok: function (a) { return a.cat === 'vaca' || a.cat === 'seca' || a.cat === 'vaquillona' || !a.cat; } }
     };
-    var AYU_BAJA = 14, AYU_ALTA = 22, AYU_MAXSECA = 90, AYU_CTRL = 45;
+    var AYU_ALTA = 22, AYU_MAXSECA = 90, AYU_CTRL = 45;
+    // reglas propias de Programar secados (no dependen de Para secar): seca óptima y litros para adelantar, guardadas por tambo
+    var AYU_RANGOS = { '45': [45, 50], '50': [50, 60], '60': [60, 70] }, AYU_LITROS = [10, 12, 14, 16, 18];
+    function ayuSecR() { return AYU_RANGOS[getP('ayusecr')] || AYU_RANGOS['50']; }
+    function ayuBaja() { var v = parseInt(getP('ayubaja'), 10); return AYU_LITROS.indexOf(v) >= 0 ? v : 14; }
+    function ayuReglasHTML() {
+      var R = ayuSecR(), B = ayuBaja();
+      return '<div class="ayreg"><p class="cap">Seca óptima</p><div class="rcut">' + ['45', '50', '60'].map(function (k) { var x = AYU_RANGOS[k]; return '<button class="fchip" data-ayur="' + k + '" aria-pressed="' + (x === R) + '">' + x[0] + ' a ' + x[1] + ' d</button>'; }).join('') + '</div>' +
+        '<p class="cap">Adelantar las de menos de</p><div class="rcut">' + AYU_LITROS.map(function (v) { return '<button class="fchip" data-ayul="' + v + '" aria-pressed="' + (v === B) + '">' + v + ' L</button>'; }).join('') + '</div></div>';
+    }
     function ayuDia(f) { var d = AYU_DIAS[new Date(f + 'T12:00:00').getDay()]; return d.charAt(0).toUpperCase() + d.slice(1) + ' ' + A.fmt(f).slice(0, 5); }
     function ayuMesN(o) { var d = new Date(today().slice(0, 7) + '-15T12:00:00'); d.setMonth(d.getMonth() + o); return d.getFullYear() + '-' + (d.getMonth() < 9 ? '0' : '') + (d.getMonth() + 1); }
     function ayuMes() {
@@ -8142,7 +8151,7 @@
           var c = ctLac(a), u = c.length ? c[c.length - 1] : null;
           if (u && A.diffDays(hoy, u[0]) <= AYU_CTRL) {
             x.lt = u[1];
-            if (u[1] < AYU_BAJA) { x.baja = true; var e = A.addDays(P, -AYU_MAXSECA); x.ideal = e < hoy ? hoy : e; if (x.ideal > ideal) x.ideal = ideal; }
+            if (u[1] < ayuBaja()) { x.baja = true; var e = A.addDays(P, -AYU_MAXSECA); x.ideal = e < hoy ? hoy : e; if (x.ideal > ideal) x.ideal = ideal; }
             else if (u[1] > AYU_ALTA) x.alta = true;
           }
         }
@@ -8230,10 +8239,10 @@
       var C = AYU[k], D = ayuDatos(C), M = D.M, L = D.L, mesN = MESL[+M.m.slice(5, 7) - 1], cnt = {};
       D.T.forEach(function (t) { cnt[t.d] = t.v.length; });
       var MN = C.min(), MX = C.max(), col = function (n) { return n < MN ? 'r' : n > MX ? 'a' : 'v'; };
-      var h = '<div class="ayu">' + volver + '<h1 class="ptitle">' + C.t + '</h1>' + ayuMesesHTML() +
+      var h = '<div class="ayu">' + volver + '<h1 class="ptitle">' + C.t + '</h1>' + ayuMesesHTML() + (k === 'secar' ? ayuReglasHTML() : '') +
         '<p class="secnote">' + D.vacas.length + (D.vacas.length === 1 ? ' preñada llega ' : ' preñadas llegan ') + C.vb + ' en ' + mesN + ' (de ' + C.min() + ' a ' + C.max() + ' días del parto). Tocá en el almanaque los días; tocá de nuevo para sacarlo.</p>' +
         ayuCalHTML(M, function (f) { if (cnt[f] != null) return { c: 'on', s: cnt[f] + ' v' }; var g = D.sug.filter(function (y) { return y.d === f; })[0]; return g ? { c: 'sug', s: g.n + ' v' } : null; });
-      if (D.sug.length) h += '<p class="cap aysugl"><i></i>Sugerido: con estos días todas quedan de ' + MN + ' a ' + MX + ' días ' + C.u + (C.rango ? '; las de menos de ' + AYU_BAJA + ' litros, lo antes posible (hasta ' + AYU_MAXSECA + ' días); las de más de ' + AYU_ALTA + ' litros, lo más tarde' : '') + '</p><button class="btn ayusug" data-a="ayusug">Usar los días sugeridos</button>';
+      if (D.sug.length) h += '<p class="cap aysugl"><i></i>Sugerido: con estos días todas quedan de ' + MN + ' a ' + MX + ' días ' + C.u + (C.rango ? '; las de menos de ' + ayuBaja() + ' litros, lo antes posible (hasta ' + AYU_MAXSECA + ' días); las de más de ' + AYU_ALTA + ' litros, lo más tarde' : '') + '</p><button class="btn ayusug" data-a="ayusug">Usar los días sugeridos</button>';
       if (D.otroMes || D.sinDia || D.difer) h += '<p class="cap ayinfo">' + [D.otroMes ? D.otroMes + ' ya ' + (D.otroMes === 1 ? 'quedó' : 'quedaron') + ' en una tanda de otro mes' : '', D.difer ? D.difer + ' de leche baja ' + (D.difer === 1 ? 'pasa' : 'pasan') + ' a la primera tanda del mes que viene' : '', D.sinDia ? '<b>' + D.sinDia + ' sin día todavía</b>' : ''].filter(Boolean).join(' · ') + '</p>';
       if (!D.T.length) h += '<p class="hint">' + (D.vacas.length ? 'Marcá en el almanaque los días y la app reparte las vacas.' : 'No hay preñadas que lleguen ' + C.vb + ' en ' + mesN + '.') + '</p>';
       D.T.forEach(function (t) {
@@ -8243,7 +8252,7 @@
             t.v.map(function (x) { var pt = k === 'secar' && postTacto(x.a), cl = x.baja && x.n >= MN && x.n <= AYU_MAXSECA ? 'lb' : col(x.n); return '<button class="aych ' + cl + (pt ? ' alr' : '') + '" data-rp="' + esc(x.a.rp) + '"><b>' + esc(x.a.rp) + '</b><small>' + (x.a.cat === 'vaquillona' ? 'vaq · ' : '') + x.n + ' d' + (x.lt != null && (x.baja || x.alta) ? ' · ' + nf(x.lt, 0) + ' L' : '') + '</small></button>'; }).join('') + '</div>'
             : '<p class="cap">Ningún animal para este día.</p>') + '</section>';
       });
-      if (D.T.length) h += '<p class="cap ayley"><i class="v"></i>' + MN + ' a ' + MX + ' días <i class="a"></i>más de ' + MX + ' <i class="r"></i>menos de ' + MN + (k === 'secar' ? ' <i class="lb"></i>menos de ' + AYU_BAJA + ' L (se adelanta) <i class="x"></i>preñada + celo o servicio' : '') + '</p>';
+      if (D.T.length) h += '<p class="cap ayley"><i class="v"></i>' + MN + ' a ' + MX + ' días <i class="a"></i>más de ' + MX + ' <i class="r"></i>menos de ' + MN + (k === 'secar' ? ' <i class="lb"></i>menos de ' + ayuBaja() + ' L (se adelanta) <i class="x"></i>preñada + celo o servicio' : '') + '</p>';
       return h + '</div>';
     }
     function ayuToggle(f) {
@@ -8772,6 +8781,8 @@
       if ((cpt = e.target.closest('[data-secck]'))) { secToggle(cpt); return; }
       if ((cpt = e.target.closest('[data-ayud]'))) { ayuToggle(cpt.dataset.ayud); return; }
       if ((cpt = e.target.closest('[data-ayuk]'))) { state.ayu = cpt.dataset.ayuk; render(); window.scrollTo(0, 0); return; }
+      if ((cpt = e.target.closest('[data-ayur]'))) { setP('ayusecr', cpt.dataset.ayur); render(); return; }
+      if ((cpt = e.target.closest('[data-ayul]'))) { setP('ayubaja', cpt.dataset.ayul); render(); return; }
       if ((cpt = e.target.closest('[data-ayum]'))) { state.ayuOff = +cpt.dataset.ayum; render(); return; }
       if ((cpt = e.target.closest('[data-evo]'))) { state.evoInd = state.evoInd === cpt.dataset.evo ? null : cpt.dataset.evo; render(); return; }
       if ((cpt = e.target.closest('[data-lz]'))) { state.lzAb = state.lzAb === cpt.dataset.lz ? null : cpt.dataset.lz; render(); return; }
