@@ -8194,6 +8194,8 @@
           if (x.baja && C.rango) { bajas.push(x); return; }
           var a0 = A.addDays(x.P, -mx), b0 = A.addDays(x.P, -mn);
           if (a0 < hoyM) a0 = hoyM; if (b0 > M.fin) b0 = M.fin;
+          // atrasada (ya no llega al mínimo) sin ningún día marcado por delante: se le sugiere un día lo antes posible
+          if (a0 > b0 && A.addDays(x.P, -mn) < hoyM) { b0 = A.addDays(hoyM, 7); if (b0 > M.fin) b0 = M.fin; }
           if (a0 > b0) return;
           W.push([a0, b0]);
         });
