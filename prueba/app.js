@@ -3445,6 +3445,7 @@
       st.textContent = '.infrep{flex-wrap:wrap;padding-bottom:4px;margin-top:4px}.infsel{margin:2px 0 0}.infsel .filters{flex-wrap:wrap;padding-bottom:8px}.infsel .fchip{min-height:36px;padding:5px 12px}' +
         '.inftbl td:not(:first-child),.inftbl th:not(:first-child){text-align:right;white-space:nowrap}.inftbl td:first-child{overflow-wrap:break-word;hyphens:manual}.inftbl tr.ttot td{border-top:2px solid var(--line);font-weight:700}' +
         '.inftbl td.infm,.inftbl td.infm small{color:#B3261E}.inftbl tr.infal td:first-child b{color:#B3261E}.inftbl td small{display:block}' +
+        '.insk{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:6px 0 4px}.insk>div{background:var(--chip,rgba(127,127,127,.10));border-radius:12px;padding:10px 12px}.insk small{display:block;font-size:12.5px;color:var(--muted);font-weight:600}.insk b{display:block;font-size:30px;font-weight:800;line-height:1.15;color:var(--ink)}.insk b.infm{color:#B3261E}.inshist{margin:10px 0 2px;font-size:14px;color:var(--muted)}.inshist b{color:var(--ink)}' +
         '.infevo{table-layout:fixed;font-size:14px}.infevo th:first-child{width:38%}.infevo th{font-size:12.5px}.infevo td{padding:6px 2px}.infevo td:first-child b{font-size:14px}' +
         '.infpill{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:999px;background:rgba(127,127,127,.12);color:var(--muted);margin-left:4px;vertical-align:1px}.infpill.s{background:rgba(46,196,182,.18);color:#13877C}.infpill.c{background:rgba(186,117,23,.16);color:#854F0B}' +
         '@media (prefers-color-scheme:dark){.inftbl td.infm,.inftbl td.infm small,.inftbl tr.infal td:first-child b{color:#F2B8B5}.infpill.s{color:#5DCAA5}.infpill.c{color:#EF9F27}}';
@@ -3544,6 +3545,43 @@
       }
       return h + nota;
     }
+    /* ficha de un inseminador (opción A, dic 2026): concepción y servicios en grande contra el tambo, tabla inseminador / tambo
+       y cómo le fue en cada zafra; el tambo son todos los servicios de inseminación (sin monta) de la misma zafra y categoría */
+    function infInsFicha(Zs, zi, cat, nom) {
+      var es = function (s) { return (cat === 't' || s.c === cat) && s.tp !== 'm'; };
+      var pc = function (L) { var ok = 0, d = 0; L.forEach(function (s) { if (s.r === 'ok') { ok++; d++; } else if (s.r === 'mal') d++; }); return { v: d ? Math.round(ok / d * 100) : null, ok: ok, d: d }; };
+      var mx = function (L) { return L.length ? Math.round(L.filter(function (s) { return s.r !== 'mal'; }).length / L.length * 100) : null; };
+      var vs = function (o) { return o.v == null ? '–' : o.v + '%'; };
+      if (zi === 'evo') {
+        var Z = Zs.slice().reverse();
+        var col = Z.map(function (z) { var T = z.S.filter(es), I = T.filter(function (s) { return s.ins === nom; }); return { z: z, T: T, I: I }; });
+        var fila = function (t, f, rojo) { return '<tr><td><b>' + t + '</b></td>' + col.map(function (c) { var o = f(c); var mal = rojo && o.v != null && o.t != null && o.d >= 10 && o.v <= o.t - 10; return '<td' + (mal ? ' class="infm"' : '') + '>' + o.txt + '</td>'; }).join('') + '</tr>'; };
+        var cc = function (L) { var o = pc(L); return o; };
+        return '<table class="tbl rtbl inftbl infevo"><thead><tr><th></th>' + Z.map(function (z) { return '<th>' + z.lbl.replace('Zafra ', 'Z') + (z.curso ? '*' : '') + '</th>'; }).join('') + '</tr></thead><tbody>' +
+          fila('Servicios', function (c) { return { txt: c.I.length || '–' }; }) +
+          fila('Concepción', function (c) { var o = cc(c.I), t = cc(c.T); return { v: o.v, t: t.v, d: o.d, txt: vs(o) + '<small>' + o.ok + '/' + o.d + '</small>' }; }, true) +
+          fila('Tambo', function (c) { var t = cc(c.T); return { txt: vs(t) }; }) +
+          fila('1er servicio', function (c) { var o = cc(c.I.filter(function (s) { return s.ns === 1; })), t = cc(c.T.filter(function (s) { return s.ns === 1; })); return { v: o.v, t: t.v, d: o.d, txt: vs(o) }; }, true) +
+          fila('Sexado', function (c) { var o = cc(c.I.filter(function (s) { return s.tp === 's'; })), t = cc(c.T.filter(function (s) { return s.tp === 's'; })); return { v: o.v, t: t.v, d: o.d, txt: o.d ? vs(o) : '–' }; }, true) +
+          '</tbody></table>';
+      }
+      var z = Zs[zi], T = z.S.filter(es), I = T.filter(function (s) { return s.ins === nom; });
+      if (!I.length) return '<p class="hint">Sin servicios de ' + esc(nom) + ' en la ' + z.lbl.toLowerCase() + (cat === 'q' ? ' en vaquillonas' : cat === 'v' ? ' en vacas' : '') + '.</p>';
+      var oI = pc(I), oT = pc(T), prn = I.filter(function (s) { return s.r === 'ok'; }).length;
+      var filas = [['1er servicio', function (s) { return s.ns === 1; }], ['Repeticiones', function (s) { return s.ns > 1; }], ['Sexado', function (s) { return s.tp === 's'; }], ['Convencional', function (s) { return s.tp === 'n'; }], ['Carne', function (s) { return s.tp === 'c'; }]];
+      if (cat === 't') filas.push(['Vacas', function (s) { return s.c === 'v'; }], ['Vaquillonas', function (s) { return s.c === 'q'; }]);
+      var tb = filas.map(function (f) {
+        var a = pc(I.filter(f[1])), b = pc(T.filter(f[1])); if (!a.d && !b.d) return '';
+        var mal = a.v != null && b.v != null && a.d >= 10 && a.v <= b.v - 10;
+        return '<tr><td><b>' + f[0] + '</b></td><td' + (mal ? ' class="infm"' : '') + '>' + (a.d ? vs(a) + '<small>' + a.ok + '/' + a.d + '</small>' : '–') + '</td><td>' + vs(b) + '<small>' + b.ok + '/' + b.d + '</small></td></tr>';
+      }).join('') + '<tr><td><b>Conc. máx.</b></td><td>' + (mx(I) == null ? '–' : mx(I) + '%') + '</td><td>' + (mx(T) == null ? '–' : mx(T) + '%') + '</td></tr>';
+      var dif = oI.v != null && oT.v != null ? oI.v - oT.v : null;
+      var hist = Zs.slice().reverse().map(function (y) { var o = pc(y.S.filter(function (s) { return es(s) && s.ins === nom; })); return o.d ? '<span style="white-space:nowrap">' + y.lbl.replace('Zafra ', 'Z') + ' <b>' + o.v + '%</b></span>' : null; }).filter(Boolean);
+      return '<div class="insk"><div><small>Concepción</small><b' + (dif != null && dif <= -10 && oI.d >= 10 ? ' class="infm"' : '') + '>' + vs(oI) + '</b><small>tambo ' + vs(oT) + (dif != null ? ' · ' + (dif > 0 ? '+' : '') + dif + ' puntos' : '') + '</small></div>' +
+        '<div><small>Servicios</small><b>' + I.length + '</b><small>' + prn + (prn === 1 ? ' preñada' : ' preñadas') + ' · ' + Math.round(I.length / (T.length || 1) * 100) + '% del tambo</small></div></div>' +
+        '<table class="tbl rtbl inftbl"><thead><tr><th></th><th>' + esc(nom) + '</th><th>Tambo</th></tr></thead><tbody>' + tb + '</tbody></table>' +
+        (hist.length > 1 ? '<p class="inshist">Zafras: ' + hist.join(' · ') + '</p>' : '');
+    }
     function infHTML() {
       if (!esVet() || esOperario() || !DB.hist) return '';
       var D; try { D = rinfDatos(); } catch (e) { return ''; }
@@ -3560,8 +3598,17 @@
       var zch = Zs.map(function (z, i) { return chip('infz', i, z.lbl, zi === i, z.lbl + (z.curso ? ' (en curso, al ' + A.fmt(D.ref) + ')' : '')); }).join('') +
         (Zs.length > 1 ? chip('infz', 'evo', 'Evolución', zi === 'evo', 'Evolución zafras ' + Zs[Zs.length - 1].lbl.replace('Zafra ', '') + ' a ' + Zs[0].lbl.replace('Zafra ', '')) : '');
       var cch = rep === 'dp' ? '' : [['v', 'Vacas'], ['q', 'Vaquillonas'], ['t', 'Todas']].map(function (c) { return chip('infc', c[0], c[1], cat === c[0]); }).join('');
-      var cuerpo, zs = zi === 'evo' ? null : Zs[zi];
-      if (!zs) cuerpo = infEvo(rep, Zs, cat, COL[rep]);
+      var cuerpo, zs = zi === 'evo' ? null : Zs[zi], insSel = null;
+      if (rep === 'ins') {
+        // inseminadores con servicios en las zafras cargadas (sin "sin dato"), los que más sirvieron primero
+        var cnt = {}; Zs.forEach(function (z) { z.S.forEach(function (s) { if (s.tp !== 'm' && s.ins) cnt[s.ins] = (cnt[s.ins] || 0) + 1; }); });
+        var IL = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a] || (a < b ? -1 : 1); });
+        if (state.infIns && IL.indexOf(state.infIns) >= 0) insSel = state.infIns;
+        if (IL.length > 1) h += '<div class="filters infrep" role="group" aria-label="Inseminador">' + ['<button class="fchip plain" data-a="infins" data-rinf="" aria-pressed="' + !insSel + '">Todos</button>'].concat(IL.map(function (k, i) { return '<button class="fchip plain" data-a="infins" data-rinf="' + i + '" aria-pressed="' + (insSel === k) + '">' + esc(k) + '</button>'; })).join('') + '</div>';
+        state.infInsL = IL;
+      }
+      if (insSel) cuerpo = infInsFicha(Zs, zi, cat, insSel);
+      else if (!zs) cuerpo = infEvo(rep, Zs, cat, COL[rep]);
       else {
         var S = zs.S.filter(function (s) { return cat === 't' || s.c === cat; });
         cuerpo = !S.length ? '<p class="hint">Sin servicios ' + (cat === 'q' ? 'de vaquillonas ' : cat === 'v' ? 'de vacas ' : '') + 'en la ' + zs.lbl.toLowerCase() + '.</p>'
@@ -3572,7 +3619,7 @@
       }
       var fq = function (z) { return A.fmt(z.q0) + ' al ' + A.fmt(z.q1 < D.ref ? z.q1 : D.ref); };
       var per = zs ? (cat === 'q' ? 'Vaquillonas: ' + fq(zs) : 'Vacas: ' + A.fmt(zs.v0) + ' al ' + A.fmt(zs.v1) + (cat === 't' ? ' · vaquillonas: ' + fq(zs) : '')) : '';
-      h += '<section class="card fijo infcard"><h2>' + TIT[rep] + '</h2>' +
+      h += '<section class="card fijo infcard"><h2>' + (insSel ? 'Inseminador ' + esc(insSel) : TIT[rep]) + '</h2>' +
         '<div class="infsel"><div class="filters" role="group" aria-label="Zafra">' + zch + '</div>' + (cch ? '<div class="filters" role="group" aria-label="Categoría">' + cch + '</div>' : '') + '</div>' +
         (per ? '<p class="cap" style="margin:0 0 4px">' + per + '</p>' : '') + cuerpo +
         (!zs && Zs.some(function (z) { return z.curso; }) ? '<p class="cap">* Zafra en curso: los servicios con menos de 24 días todavía no cuentan.</p>' : '') +
@@ -9123,6 +9170,7 @@
       else if (a === 'infr') { state.infR = b.dataset.rinf; render(); }
       else if (a === 'infz') { state.infZ = b.dataset.rinf === 'evo' ? 'evo' : +b.dataset.rinf; render(); }
       else if (a === 'infc') { state.infC = b.dataset.rinf; render(); }
+      else if (a === 'infins') { var il = state.infInsL || []; state.infIns = b.dataset.rinf === '' ? null : il[+b.dataset.rinf] || null; render(); }
       else if (a === 'c21') { var nc2 = +b.dataset.n; state.cicloPq = state.cicloPq === nc2 ? null : nc2; render(); }
       else if (a === 'ini21def') ini21Default();
       else if (a === 'pzab') { state.pzAb = !state.pzAb; render(); }
