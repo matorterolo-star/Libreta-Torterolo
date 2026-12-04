@@ -828,7 +828,7 @@
     }
     /* ----- elegir tambo ----- */
     function tambosSheet() {
-      var L = TAMBOS.lista.slice().sort(function (a, b) { return (a.nombre || '').localeCompare(b.nombre || '', 'es'); });
+      var L = TAMBOS.lista.slice().sort(function (a, b) { return (a.nombre || '').trim().localeCompare((b.nombre || '').trim(), 'es', { sensitivity: 'base', numeric: true }); });
       $('#tlist').innerHTML = L.length ? L.map(function (t) {
         var act = t.id === TAMBOS.activo;
         return '<div class="topt' + (act ? ' act' : '') + '"><button class="tsel" data-tambo="' + t.id + '"' + (act ? ' aria-current="true"' : '') + '><b>' + esc(t.nombre || 'Sin nombre') + '</b><span>' +
@@ -850,8 +850,9 @@
     function irInicio() { closeSheet(); closeSheetT(); state.inicio = true; state.pobl = false; state.informe = false; state.rp = null; try { if (location.hash) location.hash = ''; } catch (e) {} render(); window.scrollTo(0, 0); }
     function inicioHTML() {
       var fecha = new Date().toLocaleDateString('es-UY', { weekday: 'long', day: 'numeric', month: 'long' });
-      var L = TAMBOS.lista.slice().sort(function (a, b) { return (b.uso || 0) - (a.uso || 0) || (a.nombre || '').localeCompare(b.nombre || '', 'es'); });
-      var ult = L.length && L[0].uso ? L[0].id : null, hoy = today();
+      // siempre en orden alfabético (dic 2026); "último" marca el tambo abierto más recientemente
+      var L = TAMBOS.lista.slice().sort(function (a, b) { return (a.nombre || '').trim().localeCompare((b.nombre || '').trim(), 'es', { sensitivity: 'base', numeric: true }); });
+      var ult = null, mu = 0; L.forEach(function (t) { if ((t.uso || 0) > mu) { mu = t.uso; ult = t.id; } }); var hoy = today();
       var tot = 0; L.forEach(function (t) { tot += t.n || 0; });
       var filas = L.map(function (t) {
         var d = t.fecha ? A.diffDays(hoy, t.fecha) : null;
