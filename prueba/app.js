@@ -694,7 +694,7 @@
     // varios tambos guardados en el teléfono: la lista va en localStorage y cada libreta en IndexedDB ('db:<id>')
     var KEYT = 'libreta:tambos';
     var TAMBOS = { activo: null, lista: [] };
-    var state = { tab: 'panel', q: '', filtro: 'todas', n: 60, rp: null, ventana: 183, abiertas: {}, error: '', persisted: true, draft: null, cat: 'vaca' };
+    var state = { tab: 'panel', q: '', filtro: 'todas', n: 60, rp: null, ventana: 183, abiertas: {}, error: '', persisted: true, draft: null, cat: 'vaca', secOrd: (function () { try { return localStorage.getItem('libreta:secord') || 'rp'; } catch (e) { return 'rp'; } })() };
     var $ = function (s) { return document.querySelector(s); };
     var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
     var today = function () { return A.ymd(new Date()); };
@@ -1654,7 +1654,7 @@
             I.map(function (k) { var q = insResumen(R.items.filter(function (it) { return it.ins === k; }), P); return '<tr><td><b>' + esc(k) + '</b></td><td>' + q.n + '</td><td>' + nf(q.tot) + '</td></tr>'; }).join('') + '</tbody></table>';
         }
         if (INS_B.some(function (b) { return b[0] !== 'T' && (P[b[0]] == null || P[b[0]] === ''); })) h += '<p class="hint">Faltan precios: cargalos arriba y tocá Calcular.</p>';
-        h += '<div class="insbtns"><button class="btn share" data-a="inswa"' + (r.n ? '' : ' disabled') + '>Enviar comprobante por WhatsApp</button><button class="btn share" data-a="instk"' + (r.n ? '' : ' disabled') + '>Ticket (imagen)</button></div>';
+        h += icoBar('Comprobante', icoBtn('instk', 'icimg', IMG_SVG, 'Ticket como imagen', !r.n) + icoBtn('inswa', 'icwa', WA_SVG, 'Enviar comprobante por WhatsApp', !r.n));
         var ab = !!state.insVer;
         h += '<button class="despbtn" data-a="insver" aria-expanded="' + ab + '"><span>Ver las ' + its.length + ' vacas</span><span class="chev">' + (ab ? 'ocultar' : 'ver') + '</span></button>';
         if (ab) h += '<table class="tbl instbl insdet"><thead><tr><th>Caravana</th><th>Serv.</th><th>Fecha serv.</th><th>Tacto</th></tr></thead><tbody>' + its.map(function (it) {
@@ -1930,6 +1930,7 @@
     function tareasHTML() {
       var t = A.tareas(DB.animales.filter(function (a) { return a.cat !== 'ternera'; }), today(), state.ventana), vtxt = (VENT.filter(function (v) { return v[0] === state.ventana; })[0] || [0, ''])[1];
       var fs = fechaSecado(), sLts = secLts(), sec = listaSecar(fs, sLts);
+      if (state.secOrd === 'parto') sec = sec.slice().sort(function (x, y) { var a = x.dp != null ? x.dp : 9999, b = y.dp != null ? y.dp : 9999; return a - b || numRp(x.a, y.a); });
       state.secarLista = sec;
       var nSel = sec.filter(secSel).length;
       // seca óptima en tres rangos (como Yo te ayudo): entran todas las que llegan al máximo; las que ya bajaron del mínimo, en rojo
@@ -1950,8 +1951,8 @@
             secTareas('tactarvq', 'Para tactar · vaquillonas', nota, vq, rowT, 'No hay vaquillonas pendientes de tacto.');
         })() +
         secTareas('secar', 'Para secar', '<label class="secfecha">Fecha de secado <input type="date" id="fsec" value="' + fs + '" min="' + today() + '"></label>' + secChips + ltsChips +
-          '<p class="secnote">Vacas preñadas en ordeñe que el ' + A.fmt(fs) + ' están a ' + A.SECADO + ' días o menos del parto (en rojo, las de menos de ' + secMn + ': atrasadas), o que dieron menos de ' + sLts + ' litros en el último control. Ordenadas por caravana. Con la alerta, las que tuvieron celo o servicio después del tacto preñada: confirmar la preñez antes de secar.</p>' +
-          ('<button class="btn share" id="secenv" data-a="compsecar"' + (nSel ? '' : ' disabled') + '><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 4v11M7.5 8.5L12 4l4.5 4.5M5 14v5h14v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>' + envTxt(nSel) + '</span></button><p class="secselnote">Tocá la casilla para sumarla o sacarla del mensaje.</p>'), sec, function (x) {
+          '<p class="secnote">Vacas preñadas en ordeñe que el ' + A.fmt(fs) + ' están a ' + A.SECADO + ' días o menos del parto (en rojo, las de menos de ' + secMn + ': atrasadas), o que dieron menos de ' + sLts + ' litros en el último control. Con la alerta, las que tuvieron celo o servicio después del tacto preñada: confirmar la preñez antes de secar.</p>' +
+          ('<div class="sectool"><span class="secord"><span>Ordenar</span><button class="fchip" data-secord="rp" aria-pressed="' + (state.secOrd !== 'parto') + '">Caravana</button><button class="fchip" data-secord="parto" aria-pressed="' + (state.secOrd === 'parto') + '">Parto</button></span>' + waBtn('compsecar', nSel, 'secenv') + '</div><p class="secselnote">Tocá la casilla para sumarla o sacarla del mensaje.</p>'), sec, function (x) {
           var lt = x.lt != null ? nf(x.lt, 1) + ' lts' : '', pt = postTacto(x.a);
           var al = pt ? '<span class="alr"><b>' + (pt[1] === 'S' ? 'Preñada + servicio' : 'Preñada + celo') + (pt[0] ? ' ' + A.fmt(pt[0]).slice(0, 5) : '') + '</b>' + ALR_SVG + '</span><br>' : '';
           var on = secSel(x), rp = esc(x.a.rp);
@@ -2093,13 +2094,24 @@
     }
     // selección para el mensaje: por defecto van marcadas las de por preñez y sin marcar las de por leche; el veterinario elige
     function secSel(x) { var m = state.secSel || {}; return m[x.a.rp] != null ? m[x.a.rp] : !!x.porF; }
+    /* símbolo de WhatsApp para enviar (dic 2026): en lugar de un botón grande, un símbolo chico que hace la función;
+       el número de vacas marcadas va en una burbujita. */
+    var SEC_DIS = 'b';
+    var WA_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 0 0-7.4 12.7L3.5 20.5l4.4-1.1A8.5 8.5 0 1 0 12 3.5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9.2 8.6c.3-.6.6-.6.9-.6h.5c.2 0 .4.1.5.4l.7 1.7c.1.2 0 .4-.1.6l-.5.6c-.1.1-.1.3 0 .5.5.9 1.3 1.7 2.3 2.2.2.1.4.1.5-.1l.6-.7c.2-.2.4-.2.6-.1l1.6.8c.2.1.3.3.3.5 0 .5-.2 1.1-.7 1.4-.5.4-1.4.6-2.4.3-1.6-.5-3.1-1.8-4-3.2-.9-1.3-1.1-2.6-.8-3.3z" fill="currentColor"/></svg>';
+    function waBtn(a, n, id) {
+      return '<button class="waic wab icb icwa"' + (id ? ' id="' + id + '"' : '') + ' data-a="' + a + '" aria-label="Enviar por WhatsApp"' + (n ? '' : ' disabled') + '>' + WA_SVG + '<i class="wan">' + n + '</i></button>';
+    }
+    // símbolos chicos para Excel e imagen (dic 2026), en recuadro como el de compartir; con un texto corto a la izquierda que dice qué baja
+    var IMG_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="9" cy="10" r="1.7" fill="currentColor"/><path d="M5 17.5l4.5-4.5 3 3 2.5-2.5 4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>';
+    function icoBtn(a, cls, svg, lbl, dis) { return '<button class="icb ' + cls + '" data-a="' + a + '" aria-label="' + lbl + '" title="' + lbl + '"' + (dis ? ' disabled' : '') + '>' + svg + '</button>'; }
+    function icoBar(txt, btns) { return '<div class="icobar">' + (txt ? '<span>' + txt + '</span>' : '') + btns + '</div>'; }
     function envTxt(n) { return n ? 'Enviar ' + n + (n === 1 ? ' vaca' : ' vacas') + ' por WhatsApp' : 'Marcá las vacas para enviar'; }
     function secToggle(el) {
       var rp = el.dataset.secck, x = (state.secarLista || []).filter(function (y) { return String(y.a.rp) === rp; })[0]; if (!x) return;
       state.secSel = state.secSel || {}; var on = !secSel(x); state.secSel[x.a.rp] = on;
       el.setAttribute('aria-checked', on); el.parentNode.classList.toggle('off', !on);
       var n = state.secarLista.filter(secSel).length, b = document.getElementById('secenv');
-      if (b) { b.disabled = !n; b.querySelector('span').textContent = envTxt(n); }
+      if (b) { b.disabled = !n; var q = b.querySelector('.wan') || b.querySelector('span'); if (q) q.textContent = q.className === 'wan' ? n : envTxt(n); }
     }
     function compartirSecar() {
       var L = (state.secarLista || []).filter(secSel); if (!L.length) return;
@@ -4497,7 +4509,7 @@
         '<div class="mab">' + barras.map(function (o) { return '<div><i style="height:' + Math.round(o.n / mx * 100) + '%"></i><b>' + (o.n || '') + '</b></div>'; }).join('') + '</div>' +
         '<div class="mabl">' + barras.map(function (o) { return '<span>' + o.l + '</span>'; }).join('') + '</div>' +
         '<p class="cap">' + nota + '</p>' +
-        '<button class="btn mxls xbtn" data-a="mastxls">' + xlsIco(24) + 'Listado por lactancia (Excel)</button></section>';
+        icoBar('Listado por lactancia', icoBtn('mastxls', 'icxls', xlsIco(26), 'Listado por lactancia en Excel')) + '</section>';
     }
     function histHTML(a, h) {
       var t = today(), R = resumenHist(h), segs = R.segs.slice().reverse();
@@ -7514,7 +7526,7 @@
       var c4 = '<section class="card"><h2>Cada tambo</h2><div style="overflow-x:auto;max-width:100%"><table class="tbl tvtbl" style="table-layout:auto;font-size:12.5px;min-width:520px"><thead><tr><th style="text-align:left">Tambo</th><th>Vacas</th><th>Meses con control</th><th>Comp.</th><th>Cél.</th><th>Mastitis (casos)</th><th>Tactos al año</th><th>Cada (días)</th><th>Último tacto (días)</th><th>Partos</th></tr></thead><tbody>' +
         S.map(function (f) { var r = f.reg || {}, pt = pobPartos(f); return '<tr><td>' + esc(f.nombre) + '</td><td>' + nf(f.vacas || 0) + '</td><td>' + (r.meses != null ? r.meses : '–') + '</td><td>' + si(r.mComp >= 3) + '</td><td>' + si(r.mRcs >= 3) + '</td><td>' + (r.mast != null ? nf(r.mast) : '–') + '</td><td>' + (r.tactos != null ? r.tactos : '–') + '</td><td>' + (r.tInt != null ? r.tInt : '–') + '</td><td>' + (f.ultTacto != null ? f.ultTacto + (f.diasResp > 7 ? '<small>+' + f.diasResp + ' hasta hoy</small>' : '') : '–') + '</td><td style="text-align:left">' + (pt ? pt.txt : '–') + '</td></tr>'; }).join('') +
         '</tbody></table></div><p class="cap">Últimos 12 meses hasta la fecha del respaldo de cada tambo.</p></section>';
-      return '<section class="card rkhead"><h2>Población de tambos · la muestra</h2><p class="cap">Cómo son los tambos y qué registran · ' + A.fmt(today()) + '</p><p class="noprint" style="margin:8px 0 0"><button class="btn xbtn" data-a="pobexcel">' + xlsIco(24) + 'Excel con todos los indicadores por tambo</button></p></section>' + c1 + c2 + c3 + c4 + '<p class="ifirma">Dr. Mauro Torterolo</p>';
+      return '<section class="card rkhead"><h2>Población de tambos · la muestra</h2><p class="cap">Cómo son los tambos y qué registran · ' + A.fmt(today()) + '</p><div class="noprint">' + icoBar('Todos los indicadores por tambo', icoBtn('pobexcel', 'icxls', xlsIco(26), 'Excel con todos los indicadores por tambo')) + '</div></section>' + c1 + c2 + c3 + c4 + '<p class="ifirma">Dr. Mauro Torterolo</p>';
     }
     // período de cada indicador, dicho para la población (cada tambo a la fecha de su respaldo)
     function pobModa(F, fn) { var c = {}, b = null; F.forEach(function (f) { var v = fn(f); if (v) { c[v] = (c[v] || 0) + 1; if (!b || c[v] > c[b]) b = v; } }); return b; }
@@ -8693,7 +8705,7 @@
         (le ? '<button class="vf" data-a="voyleche"><span>Leche por vaca <b>' + nf(le.v, 1) + ' L</b></span>' + (d4 != null ? '<span class="' + (d4 < 0 ? 'dn' : 'up') + '">' + (d4 < 0 ? '▼ ' : '▲ +') + nf(Math.abs(d4), 0) + '% vs ' + le.mes + ' ' + (le.anio - 1) + '</span>' : '') + '</button>' : '') +
         '<button class="vf" data-voy="prox"><span>Próximos 30 días</span><span><b>' + R.secar.length + '</b> ' + (R.secar.length === 1 ? 'secado' : 'secados') + ' · <b>' + R.partos.length + '</b> ' + (R.partos.length === 1 ? 'parto' : 'partos') + '</span></button>' +
         (function () { var P = sanPlan(), T = P ? P.items.filter(function (it) { return it.t === 'tac'; }) : []; return T.length ? '<div class="vf vsan"><span>En el tacto, a las que den preñadas</span><span><b>' + esc(T.map(function (it) { return it.n.replace(/^Confirmaci[oó]n de preñez:\s*/i, ''); }).join(' · ')) + '</b></span></div>' : ''; })() +
-        '<button class="btn primary big vbtn xbtn" data-a="voyplanilla">' + xlsIco(26) + 'Planilla de tacto para mañana</button></div>';
+        icoBar('Planilla de tacto para mañana', icoBtn('voyplanilla', 'icxls', xlsIco(26), 'Planilla de tacto para mañana en Excel')) + '</div>';
     }
     // refV: fecha a la que se calcula (Voy mañana la pide para mañana; desde Tareas, hoy)
     function planillaElegir(refV) {
@@ -9175,6 +9187,7 @@
       if ((el = e.target.closest('[data-insel]'))) { state.insSel = el.dataset.insel; render(); return; }
       if ((el = e.target.closest('[data-gcr]'))) { state.gCr = +el.dataset.gcr; setP('gcr', el.dataset.gcr); render(); return; }
       if ((el = e.target.closest('[data-gtoro]'))) { var gT = gToros(), gt = el.dataset.gt, gn = el.dataset.gtoro; if (gt === (gAutoTipo(gn) || 'n')) delete gT[gn]; else gT[gn] = gt; setP('gtoros', JSON.stringify(gT)); render(); return; }
+      if ((el = e.target.closest('[data-secord]'))) { state.secOrd = el.dataset.secord; try { localStorage.setItem('libreta:secord', state.secOrd); } catch (x) {} render(); return; }
       if ((el = e.target.closest('[data-secrng]'))) { var rn = +el.dataset.secrng; A.setSecado(rn); try { localStorage.setItem('libreta:secado', String(rn)); } catch (x) {} render(); return; }
       if ((el = e.target.closest('[data-seclts]'))) { state.secLts = +el.dataset.seclts; try { localStorage.setItem('libreta:seclts', el.dataset.seclts); } catch (x) {} render(); return; }
       if ((el = e.target.closest('[data-sec]'))) { A.setSecado(+el.dataset.sec); try { localStorage.setItem('libreta:secado', el.dataset.sec); } catch (x) {} render(); return; }
