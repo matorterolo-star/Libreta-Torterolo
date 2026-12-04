@@ -2010,9 +2010,10 @@
     function mesesStack(mv, mq, ant) {
       var tot = mv.map(function (m, i) { return m.n + mq[i].n; });
       var tA = ant ? ant.map(function (o) { return o.v + o.q; }) : null;
-      var max = Math.max.apply(null, tot.concat(tA || [])); if (!max) return '<p class="hint">No hay partos probables en los próximos 12 meses.</p>';
+      var iu = tot.length - 1; while (iu > 0 && !tot[iu]) iu--;
+      var max = Math.max.apply(null, tot.concat(tA ? tA.slice(0, iu + 1) : [])); if (!max) return '<p class="hint">No hay partos probables en los próximos 12 meses.</p>';
       // desde este mes hasta el último mes con partos (los meses vacíos del final no se muestran; los del medio quedan con su raya)
-      var i0 = 0, i1 = tot.length - 1; while (!tot[i1] && !(tA && tA[i1])) i1--;
+      var i0 = 0, i1 = tot.length - 1; while (i1 > 0 && !tot[i1]) i1--;
       mv = mv.slice(i0, i1 + 1); mq = mq.slice(i0, i1 + 1); tot = tot.slice(i0, i1 + 1); if (tA) tA = tA.slice(i0, i1 + 1);
       var nM = mv.length, W = 320, H = 150, padx = 6, gap = 5, bw = Math.min((W - padx * 2 - gap * (nM - 1)) / nM, 40), s = '', k = (H - 48) / max;
       var BW = 0, hayInc = false, x0 = (W - (nM * bw + (nM - 1) * gap)) / 2, lin = [];
@@ -4166,7 +4167,7 @@
       }).join('');
       var probables = '<section class="card"><h2>Partos por mes</h2>' +
         (function () {
-          var ant = state.pmAnt ? partosAnioAnt(rv.meses) : null, sa = 0; if (ant) ant.forEach(function (o, i) { if (rv.meses[i].n + rq.meses[i].n || o.v + o.q) sa += o.v + o.q; });
+          var ant = state.pmAnt ? partosAnioAnt(rv.meses) : null, sa = 0; if (ant) { var iu = rv.meses.length - 1; while (iu > 0 && !(rv.meses[iu].n + rq.meses[iu].n)) iu--; ant.forEach(function (o, i) { if (i <= iu) sa += o.v + o.q; }); }
           var tg = '<div class="filters" style="padding:0 0 6px"><button class="fchip plain" data-a="pmant" aria-pressed="' + !!state.pmAnt + '" data-ctx="Contra el año pasado">Comparar con el año pasado</button></div>';
           var leg = '<div class="mleg"><span><i class="v"></i>Vacas <b>' + nf(sv) + '</b></span><span><i class="q"></i>Vaquillonas <b>' + nf(sq) + '</b></span>' + (ant ? '<span><i style="background:' + (PM_DIS === 'a' || PM_DIS === 'd' ? 'var(--line)' : 'transparent;border:2px solid var(--ink)') + (PM_DIS === 'b' ? ';height:3px;border-width:0;background:var(--ink)' : '') + '"></i>Año pasado <b>' + nf(sa) + '</b>' + (PM_DIS === 'd' ? ' <small style="font-weight:500">(números de abajo)</small>' : '') + '</span>' : '') + '</div>';
           return tg + leg + mesesStack(rv.meses, rq.meses, ant);
