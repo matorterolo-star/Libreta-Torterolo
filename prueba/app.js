@@ -3400,7 +3400,7 @@
        de una zafra o la evolución de hasta 4 zafras. Vacas: los servicios de la zafra (del inicio de servicios al último
        servicio que cuenta); vaquillonas: del 1 de mayo al 30 de abril (en los de parición continua, la misma zafra de enero
        a diciembre). Cada servicio con su resultado (A.servDet). Las tarjetas se comparten como imagen con el ícono de arriba. */
-    var INFC = { k: null, r: null };
+    var INFC = { k: null, r: null }, INF_DIS = 'c';
     var INF_R = [['toro', 'Toros'], ['semen', 'Semen'], ['ins', 'Inseminadores'], ['ns', 'Nº de servicio'], ['dp', 'Días de parida']];
     var INF_TIPO = { s: 'Sexado', n: 'Convencional', c: 'Carne', m: 'Toro (monta)', x: 'Sin dato' };
     var INF_DP = [[0, 59, 'Menos de 60'], [60, 89, '60 a 89'], [90, 119, '90 a 119'], [120, 179, '120 a 179'], [180, 99999, '180 y más']];
@@ -3442,7 +3442,12 @@
     function infCss() {
       if (document.getElementById('infCss')) return;
       var st = document.createElement('style'); st.id = 'infCss';
-      st.textContent = '.infrep{flex-wrap:wrap;padding-bottom:4px;margin-top:4px}.infsel{margin:2px 0 0}.infsel .filters{flex-wrap:wrap;padding-bottom:8px}.infsel .fchip{min-height:36px;padding:5px 12px}' +
+      st.textContent = '.infrep1{flex-wrap:nowrap;padding-bottom:6px;margin-top:2px}.infrep1 .fchip{min-height:38px;padding:6px 14px}' +
+        '.secsel.infins,.secsel.infsl{margin:4px 0 6px}.secsel.infins>span,.secsel.infsl>span{min-width:86px}.secsel.infsl>span{min-width:52px}.secsel.infins{margin:2px 4px 10px}' +
+        '.infrc{display:flex;gap:6px;margin:0 0 8px}.infrc .fchip{flex:1;min-height:36px;padding:5px 0;text-align:center;white-space:nowrap;font-size:14px}.infrc.infins{margin:2px 0 10px;flex-wrap:wrap}.infrc.infins .fchip{flex:1 1 22%}' +
+        '.kpis .kmal b{color:#B3261E}' +
+        '.infdd{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px;margin:2px 0 10px}.infdd1{display:flex;flex-direction:column;gap:3px;min-width:0}.infdd1 small{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.02em;padding-left:2px}' +
+        '.infdd1 select{appearance:none;-webkit-appearance:none;width:100%;min-height:42px;padding:6px 28px 6px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2712%27 height=%2712%27 viewBox=%270 0 24 24%27%3E%3Cpath d=%27M6 9l6 6 6-6%27 fill=%27none%27 stroke=%27%23889%27 stroke-width=%273%27 stroke-linecap=%27round%27/%3E%3C/svg%3E") no-repeat right 10px center;font:inherit;font-size:15px;font-weight:700;color:var(--ink);text-overflow:ellipsis}' +
         '.inftbl td:not(:first-child),.inftbl th:not(:first-child){text-align:right;white-space:nowrap}.inftbl td:first-child{overflow-wrap:break-word;hyphens:manual}.inftbl tr.ttot td{border-top:2px solid var(--line);font-weight:700}' +
         '.inftbl td.infm,.inftbl td.infm small{color:#B3261E}.inftbl tr.infal td:first-child b{color:#B3261E}.inftbl td small{display:block}' +
         '.insk{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:6px 0 4px}.insk>div{background:var(--chip,rgba(127,127,127,.10));border-radius:12px;padding:10px 12px}.insk small{display:block;font-size:12.5px;color:var(--muted);font-weight:600}.insk b{display:block;font-size:30px;font-weight:800;line-height:1.15;color:var(--ink)}.insk b.infm{color:#B3261E}.inshist{margin:10px 0 2px;font-size:14px;color:var(--muted)}.inshist b{color:var(--ink)}' +
@@ -3577,8 +3582,8 @@
       }).join('') + '<tr><td><b>Conc. máx.</b></td><td>' + (mx(I) == null ? '–' : mx(I) + '%') + '</td><td>' + (mx(T) == null ? '–' : mx(T) + '%') + '</td></tr>';
       var dif = oI.v != null && oT.v != null ? oI.v - oT.v : null;
       var hist = Zs.slice().reverse().map(function (y) { var o = pc(y.S.filter(function (s) { return es(s) && s.ins === nom; })); return o.d ? '<span style="white-space:nowrap">' + y.lbl.replace('Zafra ', 'Z') + ' <b>' + o.v + '%</b></span>' : null; }).filter(Boolean);
-      return '<div class="insk"><div><small>Concepción</small><b' + (dif != null && dif <= -10 && oI.d >= 10 ? ' class="infm"' : '') + '>' + vs(oI) + '</b><small>tambo ' + vs(oT) + (dif != null ? ' · ' + (dif > 0 ? '+' : '') + dif + ' puntos' : '') + '</small></div>' +
-        '<div><small>Servicios</small><b>' + I.length + '</b><small>' + prn + (prn === 1 ? ' preñada' : ' preñadas') + ' · ' + Math.round(I.length / (T.length || 1) * 100) + '% del tambo</small></div></div>' +
+      return '<div class="kpis"><div' + (dif != null && dif <= -10 && oI.d >= 10 ? ' class="kmal"' : ' class="tp"') + '><b>' + vs(oI) + '</b><span>Concepción</span></div><div><b>' + vs(oT) + '</b><span>Tambo</span></div><div><b>' + I.length + '</b><span>Servicios</span></div></div>' +
+        '<p class="cap" style="margin:6px 0 2px">' + prn + (prn === 1 ? ' preñada' : ' preñadas') + (dif != null ? ' · ' + (dif > 0 ? '+' : '') + dif + ' puntos contra el tambo' : '') + ' · hizo el ' + Math.round(I.length / (T.length || 1) * 100) + '% de los servicios</p>' +
         '<table class="tbl rtbl inftbl"><thead><tr><th></th><th>' + esc(nom) + '</th><th>Tambo</th></tr></thead><tbody>' + tb + '</tbody></table>' +
         (hist.length > 1 ? '<p class="inshist">Zafras: ' + hist.join(' · ') + '</p>' : '');
     }
@@ -3594,8 +3599,8 @@
       var COL = { toro: 'Toro', semen: 'Semen', ins: 'Inseminador', ns: 'Servicio', dp: 'Días de parida' };
       var TIT = { toro: 'Concepción por toro', semen: 'Semen', ins: 'Concepción por inseminador', ns: 'Concepción por número de servicio', dp: 'Concepción por días de parida' };
       var chip = function (a, v, txt, on, ctx) { return '<button class="fchip plain" data-a="' + a + '" data-rinf="' + v + '" aria-pressed="' + on + '"' + (ctx ? ' data-ctx="' + esc(ctx) + '"' : '') + '>' + txt + '</button>'; };
-      var h = '<p class="grp">Informes ' + VTAG + '</p><div class="filters infrep" role="group" aria-label="Informe">' + INF_R.map(function (r) { return chip('infr', r[0], r[1], rep === r[0]); }).join('') + '</div>';
-      var zch = Zs.map(function (z, i) { return chip('infz', i, z.lbl, zi === i, z.lbl + (z.curso ? ' (en curso, al ' + A.fmt(D.ref) + ')' : '')); }).join('') +
+      var h = '<p class="grp">Informes ' + VTAG + '</p><div class="filters infrep1" role="group" aria-label="Informe">' + INF_R.map(function (r) { return chip('infr', r[0], r[1], rep === r[0]); }).join('') + '</div>';
+      var zch = Zs.map(function (z, i) { return chip('infz', i, INF_DIS === 'a' ? z.lbl.replace('Zafra ', '') : z.lbl, zi === i, z.lbl + (z.curso ? ' (en curso, al ' + A.fmt(D.ref) + ')' : '')); }).join('') +
         (Zs.length > 1 ? chip('infz', 'evo', 'Evolución', zi === 'evo', 'Evolución zafras ' + Zs[Zs.length - 1].lbl.replace('Zafra ', '') + ' a ' + Zs[0].lbl.replace('Zafra ', '')) : '');
       var cch = rep === 'dp' ? '' : [['v', 'Vacas'], ['q', 'Vaquillonas'], ['t', 'Todas']].map(function (c) { return chip('infc', c[0], c[1], cat === c[0]); }).join('');
       var cuerpo, zs = zi === 'evo' ? null : Zs[zi], insSel = null;
@@ -3604,7 +3609,7 @@
         var cnt = {}; Zs.forEach(function (z) { z.S.forEach(function (s) { if (s.tp !== 'm' && s.ins) cnt[s.ins] = (cnt[s.ins] || 0) + 1; }); });
         var IL = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a] || (a < b ? -1 : 1); });
         if (state.infIns && IL.indexOf(state.infIns) >= 0) insSel = state.infIns;
-        if (IL.length > 1) h += '<div class="filters infrep" role="group" aria-label="Inseminador">' + ['<button class="fchip plain" data-a="infins" data-rinf="" aria-pressed="' + !insSel + '">Todos</button>'].concat(IL.map(function (k, i) { return '<button class="fchip plain" data-a="infins" data-rinf="' + i + '" aria-pressed="' + (insSel === k) + '">' + esc(k) + '</button>'; })).join('') + '</div>';
+        if (IL.length > 1 && INF_DIS !== 'c') h += (INF_DIS === 'a' ? '<div class="secsel infins"><span>Inseminador</span>' : '<div class="infrc infins" role="group" aria-label="Inseminador">') + ['<button class="fchip plain" data-a="infins" data-rinf="" aria-pressed="' + !insSel + '">Todos</button>'].concat(IL.map(function (k, i) { return '<button class="fchip plain" data-a="infins" data-rinf="' + i + '" aria-pressed="' + (insSel === k) + '">' + esc(k) + '</button>'; })).join('') + '</div>';
         state.infInsL = IL;
       }
       if (insSel) cuerpo = infInsFicha(Zs, zi, cat, insSel);
@@ -3620,7 +3625,16 @@
       var fq = function (z) { return A.fmt(z.q0) + ' al ' + A.fmt(z.q1 < D.ref ? z.q1 : D.ref); };
       var per = zs ? (cat === 'q' ? 'Vaquillonas: ' + fq(zs) : 'Vacas: ' + A.fmt(zs.v0) + ' al ' + A.fmt(zs.v1) + (cat === 't' ? ' · vaquillonas: ' + fq(zs) : '')) : '';
       h += '<section class="card fijo infcard"><h2>' + (insSel ? 'Inseminador ' + esc(insSel) : TIT[rep]) + '</h2>' +
-        '<div class="infsel"><div class="filters" role="group" aria-label="Zafra">' + zch + '</div>' + (cch ? '<div class="filters" role="group" aria-label="Categoría">' + cch + '</div>' : '') + '</div>' +
+        (INF_DIS === 'c' ? (function () {
+          var opt = function (v, t, on) { return '<option value="' + v + '"' + (on ? ' selected' : '') + '>' + esc(t) + '</option>'; };
+          var dd = function (k, lbl, ops, ctx) { return '<label class="infdd1"><small>' + lbl + '</small><select data-infdd="' + k + '" data-ctx="' + esc(ctx) + '">' + ops + '</select></label>'; };
+          var zc = zs ? zs.lbl + (zs.curso ? ' (en curso, al ' + A.fmt(D.ref) + ')' : '') : 'Evolución zafras ' + Zs[Zs.length - 1].lbl.replace('Zafra ', '') + ' a ' + Zs[0].lbl.replace('Zafra ', '');
+          var x = dd('z', 'Zafra', Zs.map(function (z, i) { return opt(i, z.lbl, zi === i); }).join('') + (Zs.length > 1 ? opt('evo', 'Evolución', zi === 'evo') : ''), zc);
+          if (rep !== 'dp') x += dd('c', 'Rodeo', [['v', 'Vacas'], ['q', 'Vaquillonas'], ['t', 'Todas']].map(function (c) { return opt(c[0], c[1], cat === c[0]); }).join(''), { v: 'Vacas', q: 'Vaquillonas', t: 'Vacas y vaquillonas' }[cat]);
+          if (rep === 'ins' && state.infInsL && state.infInsL.length > 1) x += dd('i', 'Inseminador', opt('', 'Todos', !insSel) + state.infInsL.map(function (k, i) { return opt(i, k, insSel === k); }).join(''), '');
+          return '<div class="infdd">' + x + '</div>';
+        })() : INF_DIS === 'a' ? '<div class="secsel infsl"><span>Zafra</span>' + zch + '</div>' + (cch ? '<div class="secsel infsl"><span>Rodeo</span>' + cch + '</div>' : '')
+          : '<div class="infrc">' + zch + '</div>' + (cch ? '<div class="infrc">' + cch + '</div>' : '')) +
         (per ? '<p class="cap" style="margin:0 0 4px">' + per + '</p>' : '') + cuerpo +
         (!zs && Zs.some(function (z) { return z.curso; }) ? '<p class="cap">* Zafra en curso: los servicios con menos de 24 días todavía no cuentan.</p>' : '') +
         '<details class="nota"><summary>Cómo se calcula</summary><p class="cap"><b>Concepción:</b> servicios que preñaron / servicios con resultado (por tacto, parto o nuevo servicio); un servicio que preñó cuenta aunque después esa preñez se pierda. <b>Conc. máx.:</b> contando como preñadas las servidas que no repitieron ni dieron vacía al tacto (solo servicios con 24 días o más). En rojo: 10 puntos o más abajo del total, con 20 servicios o más. ' +
@@ -4951,6 +4965,7 @@
       var t = [], corte = soloGraf ? sec.querySelector('h3, table') : null;
       var antes = function (el) { return !corte || (corte.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING); };
       Array.prototype.forEach.call(sec.querySelectorAll('.fchip[aria-pressed="true"]'), function (b) { if (!antes(b)) return; var x = b.dataset.ctx || b.textContent.trim(); if (/^\d+ meses$/.test(x)) x = 'Últimos ' + x; t.push(x); });
+      Array.prototype.forEach.call(sec.querySelectorAll('select[data-infdd]'), function (x) { if (!antes(x)) return; var v = x.dataset.ctx; if (v) t.push(v); });
       Array.prototype.forEach.call(sec.querySelectorAll('input[type=month],input[type=date]'), function (x) { var v = x.value || ''; if (/^\d{4}-\d{2}$/.test(v)) t.push('Hasta ' + A.MESES[+v.slice(5, 7) - 1] + ' ' + v.slice(0, 4)); else if (v) t.push(A.fmt(v)); });
       return t.join(' · ');
     }
@@ -4983,7 +4998,7 @@
     function shLimpio(sec) {
       var c = sec.cloneNode(true);
       c.classList.add('open'); c.style.cssText = 'border:0;padding:0;margin:0;background:transparent;box-shadow:none';
-      Array.prototype.forEach.call(c.querySelectorAll('.shbtn,.shic,.pdesc,.chev,details.nota,.despbtn,.insbtns,.filters,.secfecha,button.lnk,p.cap,.ralhint,h2,.clclave,.secsel,.mxls,.noimg,.rvnav'), function (x) { x.remove(); });
+      Array.prototype.forEach.call(c.querySelectorAll('.shbtn,.shic,.pdesc,.infdd,.infrc,.chev,details.nota,.despbtn,.insbtns,.filters,.secfecha,button.lnk,p.cap,.ralhint,h2,.clclave,.secsel,.mxls,.noimg,.rvnav'), function (x) { x.remove(); });
       Array.prototype.forEach.call(c.querySelectorAll('.plgh'), function (x) { x.remove(); });
       return c;
     }
@@ -9286,6 +9301,7 @@
       else if (a === 'ucancel') cerrarUnidad(null);
     });
     document.addEventListener('change', function (e) {
+      if (e.target.dataset && e.target.dataset.infdd) { var iv = e.target.value, ik = e.target.dataset.infdd; if (ik === 'z') state.infZ = iv === 'evo' ? 'evo' : +iv; else if (ik === 'c') state.infC = iv; else state.infIns = iv === '' ? null : (state.infInsL || [])[+iv] || null; render(); return; }
       if (e.target.id === 'rindr') { setP('rindcorte', String(Math.round(e.target.value))); render(); return; }
       if ((e.target.id === 'vomes' || e.target.id === 'pomes') && e.target.value) { state.vomes = e.target.value; render(); return; }
       if (e.target.dataset && e.target.dataset.gp) { var gP = gParams(), gv = String(e.target.value).trim(); gP[e.target.dataset.gp] = gv === '' ? '' : gv; setP('guach', JSON.stringify(gP)); render(); return; }
