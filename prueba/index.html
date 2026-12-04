@@ -165,9 +165,10 @@ main{padding-top:16px;padding-bottom:calc(92px + env(safe-area-inset-bottom,0px)
 .secpill.pp{color:var(--prenada);background:color-mix(in srgb,var(--prenada) 14%,transparent)}
 .secpill.pl{color:var(--ciclando);background:color-mix(in srgb,var(--ciclando) 14%,transparent)}
 .selw{position:relative}
-.selw .row{padding-left:56px;grid-template-columns:54px minmax(0,1fr) auto}
-.secck{position:absolute;left:12px;top:50%;width:30px;height:30px;margin-top:-19px;border-radius:9px;border:2px solid var(--link);background:var(--link);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
-.selw.off .secck{background:transparent;border-color:var(--line);color:transparent}
+.selw .row{padding-left:70px;grid-template-columns:54px minmax(0,1fr) auto}
+.secck{position:absolute;left:0;top:0;bottom:0;width:66px;z-index:2;display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.secck .ckb{width:30px;height:30px;border-radius:9px;border:2px solid var(--link);background:var(--link);color:#fff;display:flex;align-items:center;justify-content:center}
+.selw.off .secck .ckb{background:transparent;border-color:var(--line);color:transparent}
 .selw.off .row{background:transparent}
 .secselnote{font-size:13px;color:var(--muted);margin:-2px 0 10px}
 .when.late{color:var(--vacia)}.when.ok{color:var(--prenada)}
@@ -895,9 +896,9 @@ details.lac summary .l{flex:1}
 <div class="busy" id="busy" hidden><div id="busyMsg">Leyendo respaldo…</div></div>
 <script src="paradox.js?v=p95"></script>
 <script src="syscaw.js?v=p440"></script>
-<script src="fosapp.js?v=p457"></script>
+<script src="fosapp.js?v=p458"></script>
 <script src="unrar.js"></script>
 <script src="unrar-wasm.js"></script>
-<script src="app.js?v=p457"></script>
+<script src="app.js?v=p458"></script>
 </body>
 </html>
