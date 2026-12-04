@@ -1995,19 +1995,44 @@
       if (nq && nv && hq >= 11) t += '<text class="minq" x="' + cx + '" y="' + (base - hv - hq / 2 + 3.5).toFixed(1) + '" text-anchor="middle">' + nq + '</text>';
       return t;
     }
-    function mesesStack(mv, mq) {
+    /* Partos por mes contra el año pasado (dic 2026): partos que ocurrieron en el mismo mes un año antes (vacas y vaquillonas,
+       sin abortos), con los animales de hoy y las bajas del respaldo */
+    var PM_DIS = 'd';
+    function partosAnioAnt(meses) {
+      var idx = {}; meses.forEach(function (m, i) { idx[(m.anio - 1) + '-' + m.key.slice(5, 7)] = i; });
+      var R = meses.map(function () { return { v: 0, q: 0 }; }), hay = false;
+      DB.animales.map(function (a) { return DB.hist && DB.hist[a.rp]; }).concat((DB.bajas || []).map(function (b) { return DB.hist && DB.hist[b.key]; })).forEach(function (h) {
+        if (!h || !h.pa) return;
+        h.pa.forEach(function (p, j) { if (/^A/i.test(p[2] || '')) return; var i = idx[p[0].slice(0, 7)]; if (i == null) return; hay = true; if (j === 0 && (+p[1] || 1) === 1) R[i].q++; else R[i].v++; });
+      });
+      return hay ? R : null;
+    }
+    function mesesStack(mv, mq, ant) {
       var tot = mv.map(function (m, i) { return m.n + mq[i].n; });
-      var max = Math.max.apply(null, tot); if (!max) return '<p class="hint">No hay partos probables en los próximos 12 meses.</p>';
+      var tA = ant ? ant.map(function (o) { return o.v + o.q; }) : null;
+      var max = Math.max.apply(null, tot.concat(tA || [])); if (!max) return '<p class="hint">No hay partos probables en los próximos 12 meses.</p>';
       // desde este mes hasta el último mes con partos (los meses vacíos del final no se muestran; los del medio quedan con su raya)
-      var i0 = 0, i1 = tot.length - 1; while (!tot[i1]) i1--;
-      mv = mv.slice(i0, i1 + 1); mq = mq.slice(i0, i1 + 1); tot = tot.slice(i0, i1 + 1);
+      var i0 = 0, i1 = tot.length - 1; while (!tot[i1] && !(tA && tA[i1])) i1--;
+      mv = mv.slice(i0, i1 + 1); mq = mq.slice(i0, i1 + 1); tot = tot.slice(i0, i1 + 1); if (tA) tA = tA.slice(i0, i1 + 1);
       var nM = mv.length, W = 320, H = 150, padx = 6, gap = 5, bw = Math.min((W - padx * 2 - gap * (nM - 1)) / nM, 40), s = '', k = (H - 48) / max;
-      var hayInc = false, x0 = (W - (nM * bw + (nM - 1) * gap)) / 2;
+      var BW = 0, hayInc = false, x0 = (W - (nM * bw + (nM - 1) * gap)) / 2, lin = [];
+      BW = bw;
       mv.forEach(function (m, i) {
-        var x = x0 + i * (bw + gap), base = H - 26, hv = m.n * k, hq = mq[i].n * k;
+        bw = BW;
+        var x = x0 + i * (bw + gap), base = H - 26, hv = m.n * k, hq = mq[i].n * k, xl = x;
+        if (tA && PM_DIS === 'd') { var bw0 = bw; bw = bw0 * 0.58; x = xl + bw0 * 0.42; }
+        // año pasado: a) barra gris angosta detrás, b) rayita sobre la barra, c) puntos unidos por una línea
+        if (tA) {
+          var ha = tA[i] * k, ya = base - ha, tt = '<title>' + m.label + ' ' + (m.anio - 1) + ': ' + tA[i] + ' partos</title>';
+          if (PM_DIS === 'a' && tA[i]) s += '<rect class="mant" x="' + (x - 3).toFixed(1) + '" y="' + ya.toFixed(1) + '" width="' + (bw + 6).toFixed(1) + '" height="' + ha.toFixed(1) + '" rx="2">' + tt + '</rect>';
+          if (PM_DIS === 'd' && tA[i]) s += '<rect class="mant" x="' + xl.toFixed(1) + '" y="' + ya.toFixed(1) + '" width="' + (x - xl - 1).toFixed(1) + '" height="' + ha.toFixed(1) + '">' + tt + '</rect>';
+          if (PM_DIS === 'd') s += '<text class="mantv" x="' + (xl + BW / 2).toFixed(1) + '" y="' + (H + 13) + '" text-anchor="middle">' + (tA[i] || '–') + '</text>';
+          if (PM_DIS === 'b') lin.push('<line class="mantl" x1="' + (x - 3).toFixed(1) + '" x2="' + (x + bw + 3).toFixed(1) + '" y1="' + ya.toFixed(1) + '" y2="' + ya.toFixed(1) + '">' + tt + '</line>');
+          if (PM_DIS === 'c') lin.push([x + bw / 2, ya, tt]);
+        }
         // mes incompleto (todavía puede haber preñeces sin confirmar): se muestran las confirmadas hasta hoy, rayadas
         var inc = !mesReal(m);
-        if (inc && !tot[i]) { s += '<text class="mlbl" x="' + (x + bw / 2).toFixed(1) + '" y="' + (H - 12) + '" text-anchor="middle">' + m.label + '</text>'; return; }
+        if (inc && !tot[i]) { s += '<text class="mlbl" x="' + (xl + BW / 2).toFixed(1) + '" y="' + (H - 12) + '" text-anchor="middle">' + m.label + '</text>'; return; }
         if (inc) hayInc = true;
         if (tot[i]) {
           var cl = inc ? ' minc' : '', rz = function (y, h) { return inc ? '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" fill="url(#mraya)"/>' : ''; }, hoy = inc ? ' confirmadas hasta hoy (mes incompleto)' : '';
@@ -2016,10 +2041,14 @@
           if (!inc) s += numsDentro(x, bw, base, hv, hq, m.n, mq[i].n);
           s += '<text class="mval" x="' + (x + bw / 2).toFixed(1) + '" y="' + (base - hv - hq - 4).toFixed(1) + '" text-anchor="middle">' + tot[i] + '</text>';
         } else s += '<rect class="mzero" x="' + x.toFixed(1) + '" y="' + (H - 28) + '" width="' + bw.toFixed(1) + '" height="2" rx="1"/>';
-        s += '<text class="mlbl" x="' + (x + bw / 2).toFixed(1) + '" y="' + (H - 12) + '" text-anchor="middle">' + m.label + '</text>';
-        if (m.label === 'ene' || i === 0) s += '<text class="myear" x="' + (x + bw / 2).toFixed(1) + '" y="' + (H - 1) + '" text-anchor="middle">' + String(m.anio).slice(2) + '</text>';
+        s += '<text class="mlbl" x="' + (xl + BW / 2).toFixed(1) + '" y="' + (H - 12) + '" text-anchor="middle">' + m.label + '</text>';
+        if (m.label === 'ene' || i === 0) s += '<text class="myear" x="' + (xl + BW / 2).toFixed(1) + '" y="' + (H - 1) + '" text-anchor="middle">' + String(m.anio).slice(2) + '</text>';
       });
-      return '<svg class="mchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Partos probables por mes, vacas y vaquillonas">' +
+      if (PM_DIS === 'b') s += lin.join('');
+      if (PM_DIS === 'c' && lin.length) s += '<polyline class="mantp" points="' + lin.map(function (q) { return q[0].toFixed(1) + ',' + q[1].toFixed(1); }).join(' ') + '"/>' + lin.map(function (q) { return '<circle class="mantc" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="3">' + q[2] + '</circle>'; }).join('');
+      var HV = tA && PM_DIS === 'd' ? H + 18 : H;
+      return '<svg class="mchart" viewBox="0 0 ' + W + ' ' + HV + '" role="img" aria-label="Partos probables por mes, vacas y vaquillonas">' +
+        (tA ? '<style>.mant{fill:var(--line,#D9DDE0)}.mantl{stroke:var(--ink,#1F2427);stroke-width:2.2;stroke-linecap:round}.mantp{fill:none;stroke:var(--ink,#1F2427);stroke-width:1.6;stroke-dasharray:4 3;opacity:.75}.mantv{fill:var(--muted,#5C656C);font-size:10.5px;font-weight:700}.mantc{fill:var(--surface,#fff);stroke:var(--ink,#1F2427);stroke-width:1.6}</style>' : '') +
         (hayInc ? '<defs><pattern id="mraya" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="6" class="mrz"/></pattern></defs>' : '') + s + '</svg>' +
         (hayInc ? '<div class="mleg"><span><i class="minc"></i>Confirmadas hasta hoy, mes incompleto</span></div>' : '');
     }
@@ -4136,8 +4165,12 @@
         return '<tr><td>' + GL[k] + '</td><td>' + nf(L.length) + '</td><td>' + (k === 'ternera' ? '' : nf(p) + ' <small>' + pct(p, L.length) + '</small>') + '</td></tr>';
       }).join('');
       var probables = '<section class="card"><h2>Partos por mes</h2>' +
-        '<div class="mleg"><span><i class="v"></i>Vacas <b>' + nf(sv) + '</b></span><span><i class="q"></i>Vaquillonas <b>' + nf(sq) + '</b></span></div>' +
-        mesesStack(rv.meses, rq.meses) +
+        (function () {
+          var ant = state.pmAnt ? partosAnioAnt(rv.meses) : null, sa = 0; if (ant) ant.forEach(function (o, i) { if (rv.meses[i].n + rq.meses[i].n || o.v + o.q) sa += o.v + o.q; });
+          var tg = '<div class="filters" style="padding:0 0 6px"><button class="fchip plain" data-a="pmant" aria-pressed="' + !!state.pmAnt + '" data-ctx="Contra el año pasado">Comparar con el año pasado</button></div>';
+          var leg = '<div class="mleg"><span><i class="v"></i>Vacas <b>' + nf(sv) + '</b></span><span><i class="q"></i>Vaquillonas <b>' + nf(sq) + '</b></span>' + (ant ? '<span><i style="background:' + (PM_DIS === 'a' || PM_DIS === 'd' ? 'var(--line)' : 'transparent;border:2px solid var(--ink)') + (PM_DIS === 'b' ? ';height:3px;border-width:0;background:var(--ink)' : '') + '"></i>Año pasado <b>' + nf(sa) + '</b>' + (PM_DIS === 'd' ? ' <small style="font-weight:500">(números de abajo)</small>' : '') + '</span>' : '') + '</div>';
+          return tg + leg + mesesStack(rv.meses, rq.meses, ant);
+        })() +
         (despues ? '<p class="cap">Además, ' + despues + ' después de ese período.</p>' : '') + '</section>';
       // orden: lo que pasó (partos, ordeñe y secas), lo que viene (partos, rodeo), y después índice, reproducción y línea de vida
       // agrupadas por tema; un grupo sin tarjetas no muestra su título
@@ -9182,6 +9215,7 @@
       else if (a === 'simlista') { state.simLista = !state.simLista; render(); }
       else if (a === 'gaj') { state.gAj = !state.gAj; render(); }
       else if (a === 'repti') { state.repTI = !state.repTI; render(); }
+      else if (a === 'pmant') { state.pmAnt = !state.pmAnt; render(); }
       else if (a === 'infr') { state.infR = b.dataset.rinf; render(); }
       else if (a === 'infz') { state.infZ = b.dataset.rinf === 'evo' ? 'evo' : +b.dataset.rinf; render(); }
       else if (a === 'infc') { state.infC = b.dataset.rinf; render(); }
