@@ -1292,6 +1292,7 @@
 
     /* ----- navegación ----- */
     function setTab(t) {
+      if (t === 'buscar') state.bInf = false; // Buscar abre siempre en caravanas
       state.tab = t; state.rp = null; state.informe = false; state.pobl = false; state.voy = false; state.voyLista = null; state.ayu = false;
       try { if (location.hash) location.hash = ''; } catch (e) {}
       render(); window.scrollTo(0, 0);
@@ -1467,6 +1468,95 @@
     }
 
     /* ----- pestaña Buscar ----- */
+    /* ----- Buscar › Informes (5/12/2026, opción A): buscador por palabras de tarjetas, listas e informes de la libreta -----
+       El índice se arma con lo que la app muestra de verdad (los mismos títulos y descripciones de cada tarjeta, en el modo en
+       que se está: las tarjetas VET solo aparecen en modo veterinario), más algunas palabras de uso común para cada una. */
+    var MOSCAP = null, INFIDX = null;
+    var INF_SIN = {
+      'Reposición proyectada': 'descarte reemplazo reposicion crecer crecimiento vaquillonas preñadas', 'Lectura del tambo': 'resumen opinion proyeccion semaforo',
+      'Para secar': 'secado secar secas', 'Yo te ayudo': 'programar secados preparto almanaque tandas', 'Voy mañana': 'visita tacto tocar liberar',
+      'Tasas cada 21 días': 'tasa preñez servicio concepcion ciclos 21', 'Reproducción por lactancia': 'primiparas multiparas lactancia', 'Evolución': 'zafras comparar años historia',
+      'Tactos de la zafra': 'tacto diagnostico preñez', 'Celos perdidos': 'celo detección', 'Partos por mes': 'paricion partos', 'Rodeo por mes': 'ordeñe secas preparto proyeccion',
+      'Proyección de guachera': 'terneras guachera crianza sexado', 'Ordeñe y secas': 'bajas vendidas muertas descarte ventas', 'Salidas tempranas': 'bajas muertas vendidas',
+      'Vacas por año': 'crecimiento vaca masa', 'Índice del tambo': 'mejores peores ranking top medalla', 'Condición corporal': 'cc estado corporal flaca gorda',
+      'Mastitis': 'mastitis tratamientos ubre clinica', 'Siempre abajo': 'leche baja malas producción', 'Curva de lactancia': 'leche dias en leche',
+      'Para tactar · vacas': 'tacto tactar diagnostico', 'Para tactar · vaquillonas': 'tacto tactar diagnostico', 'Para venta': 'venta descarte vender',
+      'Partos atrasados': 'atrasado vencido', 'Próximos partos': 'partos parto', 'Listado de parches': 'parches excel', 'Listado de animales': 'excel lista', 'Lista para revisación': 'excel tacto imprimir',
+      'Informes': 'toros toro semen pajuelas inseminador inseminadores sexado consumo', 'Calendario sanitario': 'vacunas sanidad plan sanitario', 'Sanidad': 'vacunas sanidad plan sanitario',
+      'Reproducción de vaquillonas': 'vaquillonas concepcion servicios', 'Inseminadores': 'pago liquidacion inseminador'
+    };
+    function normInf(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+    function infIndice() {
+      var ck = (PERFIL.nombre || '') + '|' + (DB.cargada || DB.fecha || '') + '|' + DB.animales.length + '|' + esVet();
+      if (INFIDX && INFIDX.k === ck) return INFIDX.L;
+      var L = [], vis = {}, TABN = { rodeo: 'Rodeo', leche: 'Leche', tareas: 'Tareas' };
+      var keep = { msec: state.msec, cat: state.cat, desp: state.desp, secarLista: state.secarLista };
+      var add = function (o) { var id = o.tab + '|' + (o.sec || '') + '|' + (o.cat || '') + '|' + o.key; if (vis[id] || !o.t) return; vis[id] = 1; o.tabN = TABN[o.tab]; o.h = normInf(o.t + ' ' + (o.d || '') + ' ' + (o.sec || '') + ' ' + (INF_SIN[o.key] || INF_SIN[o.t] || '') + ' ' + (o.sec && INF_SIN[o.sec] && o.kind === 'sec' ? INF_SIN[o.sec] : '')); L.push(o); };
+      var leer = function (html, tab, sec, cat) {
+        var d = document.createElement('div'); d.innerHTML = html;
+        Array.prototype.forEach.call(d.querySelectorAll('h2'), function (h) {
+          var s = h.closest('section'), sh = h.closest('.sechead'), lr = h.closest('.lrow');
+          if (s && (s.classList.contains('fijo') || s.querySelector('h2') !== h)) return;
+          var tx = h.textContent.replace(/\bVET\b/g, '').replace(/\s+/g, ' ').trim(), key = tx.split(' · ')[0].trim();
+          if (sh) add({ kind: 'desp', key: sh.dataset.desp, t: tx, d: descDe(sh.dataset.desp), tab: tab, sec: sec, cat: cat, vet: /VET/.test(h.textContent) });
+          else if (lr) { var sm = lr.querySelector('small'); add({ kind: 'lrow', key: lr.dataset.a, t: tx, d: sm ? sm.textContent : '', tab: tab, sec: sec, cat: cat }); }
+          else if (s) add({ kind: 'card', key: key, t: key, d: descDe(key), tab: tab, sec: sec, cat: cat, vet: esVet() && soloVetCard(key) });
+        });
+        Array.prototype.forEach.call(d.querySelectorAll('button.voyent'), function (b) { var bb = b.querySelector('b'), sm = b.querySelector('small'); add({ kind: 'act', key: b.dataset.a, t: bb ? bb.textContent.replace(/\bVET\b/g, '').trim() : '', d: sm ? sm.textContent : '', tab: tab, vet: /VET/.test(b.textContent) }); });
+      };
+      try {
+        ['rodeo', 'leche', 'tareas'].forEach(function (tab) {
+          MOSCAP = {}; state.cat = 'todas';
+          var html = '';
+          try { html = tab === 'rodeo' ? rodeoTodasHTML() : tab === 'leche' ? lecheHTML() : tareasHTML(); } catch (e) {}
+          leer(html, tab, null, tab === 'rodeo' ? 'todas' : null);
+          (MOSCAP[tab] || []).forEach(function (g) {
+            add({ kind: 'sec', key: g[0], t: g[0], d: (MS_DESC[g[0]] || ''), tab: tab, sec: g[0], cat: tab === 'rodeo' ? 'todas' : null, vet: g[0] === 'Informes' });
+            if (g[1] && g[1] !== 'x') leer(g[1], tab, g[0], tab === 'rodeo' ? 'todas' : null);
+          });
+        });
+        MOSCAP = null;
+        var gr = grupos();
+        ['vaca', 'seca', 'vaquillona'].forEach(function (c) { if (!gr[c]) return; state.cat = c; try { leer(rodeoHTML(), 'rodeo', null, c); } catch (e) {} });
+      } finally { MOSCAP = null; state.msec = keep.msec; state.cat = keep.cat; state.desp = keep.desp; state.secarLista = keep.secarLista; }
+      // en las categorías (En ordeñe, Vaquillonas…) la tarjeta dice dónde está
+      L.forEach(function (o) { if (o.tab === 'rodeo' && o.cat && o.cat !== 'todas') o.where = GL[o.cat]; else if (o.sec && o.kind !== 'sec') o.where = o.sec; });
+      INFIDX = { k: ck, L: L };
+      return L;
+    }
+    function infBuscar(q) {
+      var tk = normInf(q).split(/\s+/).filter(Boolean); if (!tk.length) return [];
+      return infIndice().map(function (o, i) {
+        if (!tk.every(function (w) { return o.h.indexOf(w) >= 0; })) return null;
+        var tn = normInf(o.t), sc = tk.every(function (w) { return tn.indexOf(w) === 0; }) ? 0 : tk.every(function (w) { return tn.indexOf(w) >= 0; }) ? 1 : 2;
+        return { o: o, i: i, sc: sc + (o.kind === 'sec' ? 0.5 : 0) };
+      }).filter(Boolean).sort(function (a, b) { return a.sc - b.sc || a.i - b.i; });
+    }
+    function infResultadosHTML() {
+      var q = (state.qi || '').trim();
+      if (!q) return '<p class="hint">Escribí una palabra: secar, descarte, toros, mastitis, tacto, guachera…</p>';
+      var R = infBuscar(q);
+      if (!R.length) return '<p class="hint">No hay tarjetas ni listas con "' + esc(q) + '". Probá con otra palabra.</p>';
+      return '<h2 class="h">' + R.length + (R.length === 1 ? ' resultado' : ' resultados') + '</h2>' + R.slice(0, 30).map(function (r) {
+        var o = r.o;
+        return '<button class="irow" data-inf="' + r.i + '"><span class="pttl"><b>' + esc(o.t) + (o.vet ? ' ' + VTAG : '') + '</b><small>' + esc(o.d || (o.kind === 'sec' ? 'Sección' : '')) + '</small></span><span class="itag">' + o.tabN + (o.where ? ' › ' + esc(o.where) : '') + '</span></button>';
+      }).join('');
+    }
+    function infIr(i) {
+      var o = (INFIDX && INFIDX.L || [])[i]; if (!o) return;
+      state.msec = state.msec || {}; state.desp = state.desp || {};
+      if (o.tab === 'rodeo') state.cat = o.cat || 'todas';
+      state.msec[o.tab] = o.sec || null; state.rindVer = null;
+      if (o.kind === 'card') FICHA_AB[o.key] = 1;
+      if (o.kind === 'desp') state.desp[o.key] = true;
+      setTab(o.tab);
+      var el = null;
+      if (o.kind === 'act') { el = document.querySelector('[data-a="' + o.key + '"]'); if (el) el.click(); return; }
+      if (o.kind === 'desp') el = document.querySelector('[data-desp="' + o.key + '"]');
+      else if (o.kind === 'lrow') el = document.querySelector('.lrow[data-a="' + o.key + '"]');
+      else if (o.kind === 'card') el = Array.prototype.filter.call(document.querySelectorAll('section h2'), function (h) { return h.textContent.indexOf(o.key) === 0; })[0];
+      if (el) { var s = el.closest('section') || el; s.scrollIntoView({ block: 'start' }); s.classList.add('iflash'); setTimeout(function () { s.classList.remove('iflash'); }, 1600); }
+    }
     function buscarHTML() {
       var L = lista(), c = A.conteo(L), nDesc = L.filter(function (a) { return a.rech; }).length;
       var fl = [['todas', 'Todas', L.length]];
@@ -1482,16 +1572,22 @@
         if (nTop) fl.push(['itop', 'Top 10%', nTop]);
         if (nPeor) fl.push(['ipeor', 'Peores 10%', nPeor]);
       }
-      return '<div class="searchbox"><label class="sr" for="q">Caravana, nombre o ID electrónico (últimos 8 números)</label>' +
+      var inf = !!state.bInf && !esOperario();
+      var binf = esOperario() ? '' : '<button type="button" class="binf" data-a="binf" aria-pressed="' + inf + '" aria-label="Buscar informes"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 3v5h5M9 13h6M9 17h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><small>Informes</small></button>';
+      if (inf) return '<div class="searchbox sbinf"><label class="sr" for="q">Tarjeta, informe o lista</label><span class="qwrap">' +
+        '<svg class="mag" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>' +
+        '<input id="q" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Tarjeta, informe o lista" inputmode="text" value="' + esc(state.qi || '') + '"></span>' + binf + '</div><div id="results"></div>';
+      return '<div class="searchbox sbinf"><label class="sr" for="q">Caravana, nombre o ID electrónico (últimos 8 números)</label><span class="qwrap">' +
         '<svg class="mag" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>' +
         '<input id="q" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Caravana, nombre o ID" style="padding-right:72px" ' + tecladoAttr() + ' value="' + esc(state.q) + '">' +
-        '<button type="button" class="kbtog" id="kbtog" aria-label="Cambiar teclado" style="position:absolute;right:12px;top:50%;transform:translateY(-62%);min-width:52px;height:38px;padding:0 10px;border:0;border-radius:10px;background:var(--bg);color:var(--muted);font:700 14px var(--sans);letter-spacing:.04em;margin:0">' + (tecladoNum() ? 'ABC' : '123') + '</button></div>' + catsHTML() +
+        '<button type="button" class="kbtog" id="kbtog" aria-label="Cambiar teclado" style="position:absolute;right:12px;top:50%;transform:translateY(-62%);min-width:52px;height:38px;padding:0 10px;border:0;border-radius:10px;background:var(--bg);color:var(--muted);font:700 14px var(--sans);letter-spacing:.04em;margin:0">' + (tecladoNum() ? 'ABC' : '123') + '</button></span>' + binf + '</div>' + catsHTML() +
         '<div class="filters" role="group" aria-label="Filtrar por estado">' + fl.map(function (f) {
           return '<button class="fchip ' + f[0] + '" data-f="' + f[0] + '" aria-pressed="' + (state.filtro === f[0]) + '">' + f[1] + ' <b>' + f[2] + '</b></button>';
         }).join('') + '</div><div id="results"></div>';
     }
     function updateResults() {
       var box = $('#results'); if (!box) return;
+      if (state.bInf && !esOperario()) { box.innerHTML = infResultadosHTML(); return; }
       var q = state.q.trim(), f = state.filtro, html = '', list;
       if (q) {
         // busca dentro de la categoría elegida; si no está, avisa en qué otra categoría aparece
@@ -4243,6 +4339,7 @@
     // G: [título, html, crudo] (crudo = el html ya trae su propio título)
     function mosaicoHTML(tab, G) {
       G = G.filter(function (g) { return g[1]; }); state.msec = state.msec || {};
+      if (MOSCAP) { MOSCAP[tab] = G; return ''; }
       var sel = G.filter(function (g) { return g[0] === state.msec[tab]; })[0];
       if (sel) return (sel[3] || '<button class="rvolver" data-msec="' + tab + '|"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver</button>') +
         (sel[2] ? sel[1] : '<p class="grp">' + sel[0] + '</p><div class="glist">' + sel[1] + '</div>');
@@ -9280,6 +9377,7 @@
       if (row) { openFicha(row.getAttribute('data-rp')); return; }
       var el;
       if ((el = e.target.closest('[data-repcre]'))) { state.repCre = +el.dataset.repcre; render(); return; }
+      if ((el = e.target.closest('[data-inf]'))) { infIr(+el.dataset.inf); return; }
       if ((el = e.target.closest('[data-vmes]'))) { state.vaqMes = state.vaqMes === el.dataset.vmes ? null : el.dataset.vmes; render(); return; }
       if ((el = e.target.closest('[data-cal]'))) { var nc = +el.dataset.cal; state.cicloAl = state.cicloAl === nc ? null : nc; render(); return; }
       if ((el = e.target.closest('[data-sg]'))) { el.parentNode.classList.toggle('abierto'); return; }
@@ -9336,6 +9434,7 @@
       if (a === 'load') { state.destino = tamboAct() ? null : 'nuevo'; $('#file').multiple = esVet(); $('#file').click(); }
       else if (a === 'back') back();
       else if (a === 'mas') { state.n += 60; updateResults(); }
+      else if (a === 'binf') { state.bInf = !state.bInf; render(); var qq = $('#q'); if (qq) qq.focus(); }
       else if (a === 'idxmas') { state.idxN = (state.idxN || 40) + 60; render(); }
       else if (a === 'ixtoro') { state.idxToro = b.dataset.tor; render(); }
       else if (a === 'ixtoros') { state.idxToro = null; render(); }
@@ -9503,11 +9602,12 @@
       if (e.target.dataset && e.target.dataset.sf && e.target.tagName !== 'SELECT') { sanInput(e.target); return; }
       if (e.target.dataset && e.target.dataset.vn) { var w = parseInt(e.target.value, 10); state.vtaDraft[e.target.dataset.vn] = w > 0 ? w : null; vtaCuenta(); return; }
       if (e.target.dataset && e.target.dataset.xn) { var v = parseInt(e.target.value, 10); state.xf[e.target.dataset.xn] = v > 0 ? v : null; xActualizarCuenta(); return; }
-      if (e.target.id === 'q') { state.q = e.target.value; updateResults(); }
+      if (e.target.id === 'q') { if (state.bInf) state.qi = e.target.value; else state.q = e.target.value; updateResults(); }
       if (e.target.id === 'qTambo') { var k = normNom(e.target.value), vis = 0; document.querySelectorAll('#ilist .itambo').forEach(function (b) { b.hidden = !!k && b.dataset.nom.indexOf(k) < 0; if (!b.hidden) vis++; }); var nd = $('#inada'); if (nd) nd.hidden = vis > 0; var il = $('#ilist'); if (il) il.hidden = !vis; }
     });
     document.addEventListener('keydown', function (e) {
       if (e.target.id === 'q' && e.key === 'Enter') {
+        if (state.bInf) { var ri = infBuscar(state.qi || ''); if (ri.length) { e.target.blur(); infIr(ri[0].i); } return; }
         var res = A.search(lista(), state.q).filter(function (a) { return matchFiltro(a, state.filtro); });
         if (!res.length) res = A.search(DB.animales, state.q);
         if (!res.length) res = A.search(DB.bajas || [], state.q);
