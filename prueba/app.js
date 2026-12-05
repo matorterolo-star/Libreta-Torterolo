@@ -3322,6 +3322,33 @@
         big.map(function (t) { var b = t.b; return '<tr><td>' + (t.otros ? '<i>' + esc(t.k) + '</i>' : '<b>' + esc(t.k) + '</b>') + '</td><td>' + t.n + '</td><td>' + p(b.s1ok, b.s1ok + b.s1mal) + '<small>' + b.s1ok + '/' + (b.s1ok + b.s1mal) + '</small></td><td>' + p(b.ok, b.ok + b.mal) + '<small>' + b.ok + '/' + (b.ok + b.mal) + '</small></td><td>' + p(b.ok + b.pend, t.n) + '</td></tr>'; }).join('') +
         '</tbody></table>' + (campo === 'ins' ? '<p class="cap">Con pocos servicios (menos de 20) la diferencia entre toros o inseminadores puede ser casualidad.</p>' : '');
     }
+    // Reposición proyectada (5/12/2026, solo modo veterinario, opción A): las vaquillonas preñadas por tacto sobre la vaca masa
+    // promedio de los últimos 12 meses, contra el descarte habitual: vacas con al menos un parto vendidas o muertas en los últimos
+    // 2 años, llevado a un año (la misma cuenta que la Reposición de Lectura del tambo, para que no se contradigan).
+    function reposicionHTML() {
+      if (!esVet()) return '';
+      var ref = DB.fecha || today(), dh = DB.desdeHist || null, ry = +ref.slice(0, 4), rm = +ref.slice(5, 7), vs = [];
+      for (var i = 0; i < 12; i++) { var mm = rm - i, yy = ry; while (mm < 1) { mm += 12; yy--; } var v = vmMes(yy + '-' + pad2(mm)); if (v) vs.push(v); }
+      if (vs.length < 6) return '';
+      var vm = vs.reduce(function (a, b) { return a + b; }, 0) / vs.length;
+      var d0 = dh && dh > A.addDays(ref, -730) ? dh : A.addDays(ref, -730), dias = A.diffDays(ref, d0), nb = 0;
+      if (dias < 330 || vm < 10) return '';
+      (DB.bajas || []).forEach(function (b) {
+        if (!b.bFecha || b.bFecha <= d0 || b.bFecha > ref) return;
+        var h = DB.hist[b.key], adulta = h && h.pa ? h.pa.some(function (pp) { return pp[0] <= b.bFecha; }) : (b.cat === 'vaca' || b.cat === 'seca');
+        if (adulta) nb++;
+      });
+      var nec = Math.round(nb / dias * 365), qp = DB.animales.filter(function (a) { return a.cat === 'vaquillona' && a.estado === 'prenada'; }).length;
+      if (!nec && !qp) return '';
+      var falta = nec - qp, pR = qp / vm * 100, pD = nec / vm * 100, anios = nf(dias / 365, 1).replace(/,0$/, '');
+      var bal = falta > 0 ? '<b style="color:var(--vacia)">No alcanzan: ' + (falta === 1 ? 'falta 1 vaquillona' : 'faltan ' + nf(falta) + ' vaquillonas') + '</b>'
+        : '<b style="color:var(--prenada)">Alcanzan' + (falta < 0 ? ': ' + (falta === -1 ? 'sobra 1 vaquillona' : 'sobran ' + nf(-falta) + ' vaquillonas') : '') + '</b>';
+      return '<section class="card"><h2>Reposición proyectada</h2>' +
+        '<div class="kpis kpis2"><div class="tp"><span>Entran</span><b>' + nf(pR, 1) + '%</b><span>' + nf(qp) + (qp === 1 ? ' preñada' : ' preñadas') + '</span></div>' +
+        '<div><span>Salen (habitual)</span><b>' + nf(pD, 1) + '%</b><span>~' + nf(nec) + ' vacas por año</span></div></div>' +
+        '<div class="gfila"><span>Balance</span>' + bal + '</div>' +
+        '<details class="nota"><summary>Cómo se calcula</summary><p class="cap">Entran: vaquillonas preñadas por tacto que figuran hoy en el programa (solo lo confirmado: las servidas sin tacto y las vacías no cuentan, y no se descuentan pérdidas hasta el parto). Salen: vacas con al menos un parto vendidas o muertas en los últimos ' + anios + ' años (' + nf(nb) + '), llevado a un año. Los dos % son sobre la vaca masa promedio de los últimos 12 meses (ordeñe + secas: ' + nf(Math.round(vm)) + '). Si entran más de las que salen, el rodeo se mantiene o crece.</p></details></section>';
+    }
     function vaqHTML() {
       if (DB.fuente !== 'syscaw' || !DB.hist) return '';
       var ref = DB.fecha || today(), y = +ref.slice(0, 4); if (ref.slice(5) < '05-01') y--;
@@ -4217,6 +4244,7 @@
       return '<h1 class="ptitle">Rodeo</h1>' + catsHTML() +
         '<p class="grp">Estado</p><section class="card fijo"><h2>' + nf(r.total) + ' ' + nombreGrupo(r.total) + '</h2><div class="comp" role="img" aria-label="Composición del rodeo por estado">' + seg + '</div><div class="legend">' + leg + '</div></section>' +
         (state.cat === 'vaquillona' ? grp('Reproducción', vaqHTML()) : '') +
+        (state.cat === 'vaquillona' ? grp('Reposición', (function () { try { return reposicionHTML(); } catch (e) { return ''; } })()) : '') +
         grp('El rodeo', (r.leche != null ? '<section class="card"><h2>Producción</h2>' + kv([['Litros por vaca, último control', nf(r.leche, 1) + ' lts'], ['Vacas con control lechero', nf(r.nLeche)], ['Días en lactancia, promedio', r.dLac != null ? nf(r.dLac) : null]]) + '</section>' : '') + rod);
     }
 
@@ -5186,10 +5214,10 @@
     }
     // marca de lo que solo ve el veterinario (opción A, nov 2026): etiqueta VET al lado del título; no sale en las imágenes
     var VTAG = '<span class="vtag">VET</span>';
-    function soloVetCard(k) { return k === 'Lectura del tambo' || k === 'Proyección de guachera' || k === 'Tactos de la zafra' || k === 'Celos perdidos'; }
+    function soloVetCard(k) { return k === 'Lectura del tambo' || k === 'Proyección de guachera' || k === 'Tactos de la zafra' || k === 'Celos perdidos' || k === 'Reposición proyectada'; }
     // qué hay adentro de cada tarjeta o lista: una línea gris debajo del título
     var DESC = {
-      'Partos': 'Vacas y vaquillonas, mes a mes', 'Salidas tempranas': 'Vendidas o muertas antes de los 60 días de paridas', 'Celos perdidos': 'Ciclo normal y celos no detectados entre servicios', 'Vacas por año': 'Ordeñe y vaca masa promedio, año a año', 'Calendario sanitario': 'El plan del año, mes a mes', 'sancal': 'El plan del año, mes a mes', 'Producción': 'Litros por vaca y días en leche del último control', 'Por rodeo': 'Animales y preñadas en cada rodeo', 'Reproducción de vaquillonas': 'Concepción, preñez y servicios por zafra', 'Ordeñe y secas': 'Cómo vinieron los últimos 12 meses',
+      'Partos': 'Vacas y vaquillonas, mes a mes', 'Salidas tempranas': 'Vendidas o muertas antes de los 60 días de paridas', 'Celos perdidos': 'Ciclo normal y celos no detectados entre servicios', 'Vacas por año': 'Ordeñe y vaca masa promedio, año a año', 'Calendario sanitario': 'El plan del año, mes a mes', 'sancal': 'El plan del año, mes a mes', 'Producción': 'Litros por vaca y días en leche del último control', 'Por rodeo': 'Animales y preñadas en cada rodeo', 'Reproducción de vaquillonas': 'Concepción, preñez y servicios por zafra', 'Reposición proyectada': 'Vaquillonas preñadas contra el descarte habitual', 'Ordeñe y secas': 'Cómo vinieron los últimos 12 meses',
       'Lectura del tambo': 'Lo que dicen los números, en palabras', 'Proyección de guachera': 'Terneras en la guachera, semana a semana', 'Partos por mes': 'Los partos que se vienen', 'Rodeo por mes': 'Ordeñe, secas y preparto que se vienen',
       'Tasas cada 21 días': 'Servicio y concepción de cada ciclo', 'Reproducción por lactancia': 'Servidas, concepción y preñez de 1ª a 4ª+', 'Evolución': 'La zafra en curso y las cerradas, lado a lado', 'Tactos de la zafra': 'Preñez de cada tacto de la temporada',
       'Índice del tambo': 'Las mejores y las peores vacas', 'Condición corporal': 'Al secado, al parto, a los 30 días y en la lactancia',
