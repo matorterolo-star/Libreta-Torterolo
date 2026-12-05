@@ -3402,7 +3402,7 @@
       var OS = ordStats12(ref), fx = 1 + cre / 100, vO = function (c) { return OS ? nf(Math.round(OS.avg * (1 + c / 100))) : null; };
       var bot = '<div class="secreg"><div class="rcut">' + [[0, 'Mantener'], [5, 'Crecer 5%'], [10, 'Crecer 10%']].map(function (x) { return '<button class="fchip" data-repcre="' + x[0] + '" aria-pressed="' + (cre === x[0]) + '" style="line-height:1.15">' + x[1] + (OS ? '<br><b style="font-size:12.5px;font-weight:600">' + vO(x[0]) + ' en ordeñe</b>' : '') + '</button>'; }).join('') + '</div></div>';
       var proy = '<div class="gfila"><span>Vaca masa</span><b>' + nf(Math.round(R.vm * fx)) + '</b></div>' +
-        (OS ? '<div class="gfila"><span>En ordeñe, promedio</span><b>' + nf(Math.round(OS.avg * fx)) + '</b></div><div class="gfila"><span>En ordeñe, en el pico (' + A.MESES[OS.pico.m - 1] + ')</span><b>' + nf(Math.round(OS.pico.v * fx)) + '</b></div>' : '');
+        (OS ? '<div class="gfila"><span>En ordeñe, promedio</span><b>' + nf(Math.round(OS.avg * fx)) + '</b></div><div class="gfila"><span>En ordeñe, en el pico</span><b>' + nf(Math.round(OS.pico.v * fx)) + '</b></div>' : '');
       var anios = R.W.map(function (w, i) { return (i ? 'el año anterior ' : 'los últimos 12 meses ') + nf(w.n) + ' de ' + nf(Math.round(w.vm)) + ' (' + nf(w.p, 1) + '%)'; }).join(' y ');
       return '<section class="card"><h2>Reposición proyectada</h2>' + bot +
         '<div class="kpis kpis2"><div class="tp"><span>Entran</span><b>' + nf(pR, 1) + '%</b><span>' + nf(R.qp) + (R.qp === 1 ? ' preñada' : ' preñadas') + (R.qd ? ' − ' + nf(R.qd) + ' pérdida' : '') + '</span></div>' +
