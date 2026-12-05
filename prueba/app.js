@@ -3338,33 +3338,58 @@
       });
       return n >= 15 ? { n: n, nos: nos, p: nos / n } : { n: n, nos: nos, p: 0, poco: true };
     }
-    // Reposición proyectada (5/12/2026, solo modo veterinario, opción A): las vaquillonas preñadas por tacto sobre la vaca masa
-    // promedio de los últimos 12 meses, contra el descarte habitual: vacas con al menos un parto vendidas o muertas en los últimos
-    // 2 años, llevado a un año (la misma cuenta que la Reposición de Lectura del tambo, para que no se contradigan).
+    // Reposición proyectada (5/12/2026, solo modo veterinario, opción A). Una sola cuenta para esta tarjeta y para la Reposición
+    // de Lectura del tambo (no se pueden contradecir):
+    // · vaca masa: promedio (ordeñe + secas) de los últimos 12 meses.
+    // · descarte habitual: en cada uno de los últimos 2 años (ventanas de 12 meses), vacas con al menos un parto vendidas o
+    //   muertas sobre la vaca masa de ese mismo año; se promedian los %. Así, si el tambo creció, el descarte no queda chico.
+    // · entran: vaquillonas preñadas por tacto, menos la pérdida histórica hasta el parto (perdVaq).
+    // · meta: mantener, crecer 5% o crecer 10% (botones arriba): hacen falta las que salen + el crecimiento sobre la vaca masa.
+    function vmProm12(fin) {
+      var ry = +fin.slice(0, 4), rm = +fin.slice(5, 7), vs = [];
+      for (var i = 0; i < 12; i++) { var mm = rm - i, yy = ry; while (mm < 1) { mm += 12; yy--; } var v = vmMes(yy + '-' + pad2(mm)); if (v) vs.push(v); }
+      return vs.length >= 6 ? vs.reduce(function (a, b) { return a + b; }, 0) / vs.length : null;
+    }
+    function repoCalc(ref) {
+      var dh = DB.desdeHist || null, vm = vmProm12(ref);
+      if (!vm || vm < 10) return null;
+      var W = [];
+      for (var k = 0; k < 2; k++) {
+        var f1 = A.addDays(ref, -365 * k), f0 = A.addDays(f1, -365);
+        if (dh && A.diffDays(dh, f0) > 35) break; // sin historia para ese año
+        var vk = k ? vmProm12(f1) : vm; if (!vk) break;
+        var nb = 0;
+        (DB.bajas || []).forEach(function (b) {
+          if (!b.bFecha || b.bFecha <= f0 || b.bFecha > f1) return;
+          var h = DB.hist[b.key], adulta = h && h.pa ? h.pa.some(function (pp) { return pp[0] <= b.bFecha; }) : (b.cat === 'vaca' || b.cat === 'seca');
+          if (adulta) nb++;
+        });
+        W.push({ n: nb, vm: vk, p: nb / vk * 100 });
+      }
+      if (!W.length) return null;
+      var pD = W.reduce(function (a, w) { return a + w.p; }, 0) / W.length, nec = Math.round(pD / 100 * vm);
+      var Q = DB.animales.filter(function (a) { return a.cat === 'vaquillona'; }), qp = Q.filter(function (a) { return a.estado === 'prenada'; }).length;
+      var PV = perdVaq(ref), qd = Math.round(qp * PV.p);
+      return { vm: vm, W: W, pD: pD, nec: nec, qp: qp, qd: qd, qa: qp - qd, qn: Q.length - qp, PV: PV };
+    }
     function reposicionHTML() {
       if (!esVet()) return '';
-      var ref = DB.fecha || today(), dh = DB.desdeHist || null, ry = +ref.slice(0, 4), rm = +ref.slice(5, 7), vs = [];
-      for (var i = 0; i < 12; i++) { var mm = rm - i, yy = ry; while (mm < 1) { mm += 12; yy--; } var v = vmMes(yy + '-' + pad2(mm)); if (v) vs.push(v); }
-      if (vs.length < 6) return '';
-      var vm = vs.reduce(function (a, b) { return a + b; }, 0) / vs.length;
-      var d0 = dh && dh > A.addDays(ref, -730) ? dh : A.addDays(ref, -730), dias = A.diffDays(ref, d0), nb = 0;
-      if (dias < 330 || vm < 10) return '';
-      (DB.bajas || []).forEach(function (b) {
-        if (!b.bFecha || b.bFecha <= d0 || b.bFecha > ref) return;
-        var h = DB.hist[b.key], adulta = h && h.pa ? h.pa.some(function (pp) { return pp[0] <= b.bFecha; }) : (b.cat === 'vaca' || b.cat === 'seca');
-        if (adulta) nb++;
-      });
-      var nec = Math.round(nb / dias * 365), qp = DB.animales.filter(function (a) { return a.cat === 'vaquillona' && a.estado === 'prenada'; }).length;
-      if (!nec && !qp) return '';
-      var PV = perdVaq(ref), qd = Math.round(qp * PV.p), qa = qp - qd;
-      var falta = nec - qa, pR = qa / vm * 100, pD = nec / vm * 100, anios = nf(dias / 365, 1).replace(/,0$/, '');
-      var bal = falta > 0 ? '<b style="color:var(--vacia)">No alcanzan: ' + (falta === 1 ? 'falta 1 vaquillona' : 'faltan ' + nf(falta) + ' vaquillonas') + '</b>'
-        : '<b style="color:var(--prenada)">Alcanzan' + (falta < 0 ? ': ' + (falta === -1 ? 'sobra 1 vaquillona' : 'sobran ' + nf(-falta) + ' vaquillonas') : '') + '</b>';
-      return '<section class="card"><h2>Reposición proyectada</h2>' +
-        '<div class="kpis kpis2"><div class="tp"><span>Entran</span><b>' + nf(pR, 1) + '%</b><span>' + nf(qp) + (qp === 1 ? ' preñada' : ' preñadas') + (qd ? ' − ' + nf(qd) + ' pérdida' : '') + '</span></div>' +
-        '<div><span>Salen (habitual)</span><b>' + nf(pD, 1) + '%</b><span>~' + nf(nec) + ' vacas por año</span></div></div>' +
+      var ref = DB.fecha || today(), R = repoCalc(ref);
+      if (!R || (!R.nec && !R.qp)) return '';
+      var cre = state.repCre || 0, ncre = Math.round(cre / 100 * R.vm), need = R.nec + ncre, falta = need - R.qa, pR = R.qa / R.vm * 100, pN = need / R.vm * 100;
+      var meta = cre ? 'crecer ' + cre + '%' : 'mantener el rodeo';
+      var bal = falta > 0 ? '<b style="color:var(--vacia)">Para ' + meta + ' ' + (falta === 1 ? 'falta 1 vaquillona' : 'faltan ' + nf(falta) + ' vaquillonas') + '</b>'
+        : '<b style="color:var(--prenada)">Alcanzan para ' + meta + (falta < 0 ? ': ' + (falta === -1 ? 'sobra 1' : 'sobran ' + nf(-falta)) : '') + '</b>';
+      var bot = '<div class="secreg"><div class="rcut">' + [[0, 'Mantener'], [5, 'Crecer 5%'], [10, 'Crecer 10%']].map(function (x) { return '<button class="fchip" data-repcre="' + x[0] + '" aria-pressed="' + (cre === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div></div>';
+      var anios = R.W.map(function (w, i) { return (i ? 'el año anterior ' : 'los últimos 12 meses ') + nf(w.n) + ' de ' + nf(Math.round(w.vm)) + ' (' + nf(w.p, 1) + '%)'; }).join(' y ');
+      return '<section class="card"><h2>Reposición proyectada</h2>' + bot +
+        '<div class="kpis kpis2"><div class="tp"><span>Entran</span><b>' + nf(pR, 1) + '%</b><span>' + nf(R.qp) + (R.qp === 1 ? ' preñada' : ' preñadas') + (R.qd ? ' − ' + nf(R.qd) + ' pérdida' : '') + '</span></div>' +
+        '<div><span>' + (cre ? 'Hacen falta' : 'Salen (habitual)') + '</span><b>' + nf(pN, 1) + '%</b><span>~' + nf(R.nec) + ' salen' + (cre ? ' + ' + nf(ncre) + ' para crecer' : ' por año') + '</span></div></div>' +
         '<div class="gfila"><span>Balance</span>' + bal + '</div>' +
-        '<details class="nota"><summary>Cómo se calcula</summary><p class="cap">Entran: vaquillonas preñadas por tacto que figuran hoy en el programa (solo lo confirmado: las servidas sin tacto y las vacías no cuentan), menos la pérdida histórica hasta el parto: ' + (PV.poco ? 'no se descuenta nada, porque hay pocas vaquillonas con tacto preñada y parto vencido para calcularla (' + nf(PV.n) + ', hacen falta 15).' : 'de las ' + nf(PV.n) + ' vaquillonas con tacto preñada en los últimos 3 años que ya tendrían que haber parido, ' + nf(PV.nos) + ' no parieron como vaquillona (abortaron, se vendieron, murieron o volvieron a servicio): ' + nf(PV.p * 100, 1) + '%, que son ' + nf(qd) + ' de las ' + nf(qp) + ' preñadas de hoy.') + ' Salen: vacas con al menos un parto vendidas o muertas en los últimos ' + anios + ' años (' + nf(nb) + '), llevado a un año. Los dos % son sobre la vaca masa promedio de los últimos 12 meses (ordeñe + secas: ' + nf(Math.round(vm)) + '). Si entran más de las que salen, el rodeo se mantiene o crece.</p></details></section>';
+        '<details class="nota"><summary>Cómo se calcula</summary><p class="cap">Vaca masa: promedio de vacas en ordeñe + secas de los últimos 12 meses (' + nf(Math.round(R.vm)) + '). Todos los % son sobre ese número. ' +
+        'Entran: vaquillonas preñadas por tacto que figuran hoy en el programa (las servidas sin tacto y las vacías no cuentan), menos la pérdida histórica hasta el parto: ' + (R.PV.poco ? 'no se descuenta nada, porque hay pocas vaquillonas con tacto preñada y parto vencido para calcularla (' + nf(R.PV.n) + ', hacen falta 15).' : 'de las ' + nf(R.PV.n) + ' vaquillonas con tacto preñada en los últimos 3 años que ya tendrían que haber parido, ' + nf(R.PV.nos) + ' no parieron como vaquillona (abortaron, se vendieron, murieron o volvieron a servicio): ' + nf(R.PV.p * 100, 1) + '%, que son ' + nf(R.qd) + ' de las ' + nf(R.qp) + ' preñadas de hoy.') +
+        ' Salen (descarte habitual): vacas con al menos un parto vendidas o muertas, cada año sobre la vaca masa de ese mismo año, promediado: ' + anios + '. Así, si el tambo viene creciendo, el descarte no queda chico. ' +
+        'Crecer 5% o 10%: a las que salen se suma ese % de la vaca masa de los últimos 12 meses.</p></details></section>';
     }
     function vaqHTML() {
       if (DB.fuente !== 'syscaw' || !DB.hist) return '';
@@ -4148,20 +4173,12 @@
           : dn >= tl.length - 1 ? { c: 'mal', t: 'Tendencia', x: 'el rodeo en ordeñe viene bajando: ' + dn + ' de las últimas ' + tl.length + ' estaciones por debajo del año anterior (' + pc(md) + ' en promedio).' }
           : { c: 'eq', t: 'Tendencia', x: 'el rodeo en ordeñe viene estable: las últimas ' + tl.length + ' estaciones, cerca del año anterior.' });
       }
-      // 4) reposición: vacas adultas que salen por año contra las vaquillonas preñadas que hay hoy en el programa
-      var d0 = dh && dh > A.addDays(ref, -730) ? dh : A.addDays(ref, -730), dias = A.diffDays(ref, d0), nb = 0;
-      if (dias >= 330) {
-        (DB.bajas || []).forEach(function (b) {
-          if (!b.bFecha || b.bFecha <= d0 || b.bFecha > ref) return;
-          var h = DB.hist[b.key], adulta = h && h.pa ? h.pa.some(function (pp) { return pp[0] <= b.bFecha; }) : (b.cat === 'vaca' || b.cat === 'seca');
-          if (adulta) nb++;
-        });
-        var nec = Math.round(nb / dias * 365), Q = DB.animales.filter(function (a) { return a.cat === 'vaquillona'; }), qp0 = Q.filter(function (a) { return a.estado === 'prenada'; }).length, qn = Q.length - qp0, qp = qp0 - Math.round(qp0 * perdVaq(ref).p);
-        if (nec > 0) {
-          var falta = nec - qp, otras = qn ? ' Hay además ' + nf(qn) + (qn === 1 ? ' vaquillona sin preñar.' : ' vaquillonas sin preñar.') : '';
-          L.push(falta > 0 ? { c: 'mal', t: 'Reposición', x: 'salen unas ' + nf(nec) + ' vacas por año. Con las vaquillonas que hay hoy en el programa (' + nf(qp0) + (qp0 === 1 ? ' preñada' : ' preñadas') + (qp0 !== qp ? ', ' + nf(qp) + ' descontando la pérdida habitual' : '') + '), ' + (falta === 1 ? 'falta 1.' : 'faltan ' + nf(falta) + '.') + otras }
-            : { c: 'ok', t: 'Reposición', x: 'salen unas ' + nf(nec) + ' vacas por año y hay ' + nf(qp0) + ' vaquillonas preñadas' + (qp0 !== qp ? ' (' + nf(qp) + ' descontando la pérdida habitual)' : '') + ': alcanzan.' + otras });
-        }
+      // 4) reposición: la misma cuenta que la tarjeta Reposición proyectada (para mantener el rodeo)
+      var RP = repoCalc(ref);
+      if (RP && RP.nec > 0) {
+        var falta = RP.nec - RP.qa, otras = RP.qn ? ' Hay además ' + nf(RP.qn) + (RP.qn === 1 ? ' vaquillona sin preñar.' : ' vaquillonas sin preñar.') : '', dsc = RP.qd ? ', ' + nf(RP.qa) + ' descontando la pérdida habitual' : '';
+        L.push(falta > 0 ? { c: 'mal', t: 'Reposición', x: 'salen unas ' + nf(RP.nec) + ' vacas por año. Con las vaquillonas que hay hoy en el programa (' + nf(RP.qp) + (RP.qp === 1 ? ' preñada' : ' preñadas') + dsc + '), ' + (falta === 1 ? 'falta 1.' : 'faltan ' + nf(falta) + '.') + otras }
+          : { c: 'ok', t: 'Reposición', x: 'salen unas ' + nf(RP.nec) + ' vacas por año y hay ' + nf(RP.qp) + ' vaquillonas preñadas' + (RP.qd ? ' (' + nf(RP.qa) + ' descontando la pérdida habitual)' : '') + ': alcanzan.' + otras });
       }
       // 5) vacas en ordeñe con muchos días de paridas y sin preñez confirmada
       var vac = DB.animales.filter(function (a) { return (a.cat === 'vaca' || !a.cat) && a.estado !== 'prenada' && !a.rech && a.pFecha && A.diffDays(ref, a.pFecha) > 200; });
@@ -4178,7 +4195,7 @@
       // sin dato clave: en la imagen repetiría la primera frase
       return '<section class="card lect"><h2>Lectura del tambo</h2><p class="lsub">Solo preñeces confirmadas por tacto</p>' +
         L.map(function (l) { return '<div class="lln"><i class="ldot ' + l.c + '"></i><p><b>' + esc(l.t) + ':</b> ' + esc(l.x) + '</p></div>'; }).join('') +
-        '<details class="nota"><summary>Cómo se calcula</summary><p class="cap">Estaciones: verano dic–feb, otoño mar–may, invierno jun–ago, primavera sep–nov. Partos: preñeces confirmadas por tacto, contra los partos reales de la misma estación del año anterior (si la estación todavía no está toda confirmada, se dice cuántos hay hasta ahora). Ordeñe: el mismo cálculo de "Rodeo por mes", promedio de la estación, contra el promedio real de la misma estación del año anterior. Tendencia: cada una de las últimas estaciones contra la misma del año anterior. Reposición: vacas con al menos un parto vendidas o muertas en los últimos 2 años, llevado a un año, contra las vaquillonas preñadas que figuran hoy en el programa, menos la pérdida habitual hasta el parto (la misma cuenta que la tarjeta Reposición proyectada). Verde: mejor que el año anterior o alcanza; rojo: peor o falta; amarillo: para mirar; gris: parecido.</p></details></section>';
+        '<details class="nota"><summary>Cómo se calcula</summary><p class="cap">Estaciones: verano dic–feb, otoño mar–may, invierno jun–ago, primavera sep–nov. Partos: preñeces confirmadas por tacto, contra los partos reales de la misma estación del año anterior (si la estación todavía no está toda confirmada, se dice cuántos hay hasta ahora). Ordeñe: el mismo cálculo de "Rodeo por mes", promedio de la estación, contra el promedio real de la misma estación del año anterior. Tendencia: cada una de las últimas estaciones contra la misma del año anterior. Reposición: vacas con al menos un parto vendidas o muertas, cada año sobre la vaca masa de ese año (últimos 2 años, promediado) y llevado a la vaca masa de los últimos 12 meses, contra las vaquillonas preñadas que figuran hoy en el programa, menos la pérdida habitual hasta el parto (la misma cuenta que la tarjeta Reposición proyectada). Verde: mejor que el año anterior o alcanza; rojo: peor o falta; amarillo: para mirar; gris: parecido.</p></details></section>';
     }
     // mosaico de Rodeo, Tareas y Leche (nov 2026): cuadros grandes con un ícono de línea acorde al título;
     // cada cuadro abre su propia pantalla con Volver
@@ -9239,6 +9256,7 @@
       var row = e.target.closest('[data-rp]');
       if (row) { openFicha(row.getAttribute('data-rp')); return; }
       var el;
+      if ((el = e.target.closest('[data-repcre]'))) { state.repCre = +el.dataset.repcre; render(); return; }
       if ((el = e.target.closest('[data-vmes]'))) { state.vaqMes = state.vaqMes === el.dataset.vmes ? null : el.dataset.vmes; render(); return; }
       if ((el = e.target.closest('[data-cal]'))) { var nc = +el.dataset.cal; state.cicloAl = state.cicloAl === nc ? null : nc; render(); return; }
       if ((el = e.target.closest('[data-sg]'))) { el.parentNode.classList.toggle('abierto'); return; }
