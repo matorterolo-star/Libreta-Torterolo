@@ -3463,7 +3463,12 @@
     function ordStats12(fin) {
       var ry = +fin.slice(0, 4), rm = +fin.slice(5, 7), vs = [], pico = null;
       for (var i = 0; i < 12; i++) { var mm = rm - i, yy = ry; while (mm < 1) { mm += 12; yy--; } var v = voMes(yy + '-' + pad2(mm)); if (v) { vs.push(v); if (!pico || v > pico.v) pico = { v: v, m: mm, y: yy }; } }
-      return vs.length >= 6 ? { avg: vs.reduce(function (a, b) { return a + b; }, 0) / vs.length, pico: pico } : null;
+      if (vs.length < 6) return null;
+      // máximo de un día (5/12/2026): el día con más vacas en ordeñe de los últimos 12 meses, con partos, secados y bajas
+      var dia = null;
+      try { var Mk = []; for (var j = 0; j < 12; j++) { var m2 = rm - j, y2 = ry; while (m2 < 1) { m2 += 12; y2--; } if (!DB.desdeHist || y2 + '-' + pad2(m2) >= DB.desdeHist.slice(0, 7)) Mk.push({ key: y2 + '-' + pad2(m2) }); } var X = vovsMeses(Mk); X.mx.forEach(function (v) { if (v != null && (dia == null || v > dia)) dia = v; }); } catch (e) {}
+      if (dia != null && dia < pico.v) dia = Math.round(pico.v);
+      return { avg: vs.reduce(function (a, b) { return a + b; }, 0) / vs.length, pico: pico, dia: dia };
     }
     function repoCalc(ref) {
       var dh = DB.desdeHist || null, vm = vmProm12(ref);
@@ -3496,9 +3501,9 @@
       var bal = falta > 0 ? '<b style="color:var(--vacia)">Para ' + meta + ' ' + (falta === 1 ? 'falta 1 vaquillona' : 'faltan ' + nf(falta) + ' vaquillonas') + '</b>'
         : '<b style="color:var(--prenada)">Alcanzan para ' + meta + (falta < 0 ? ': ' + (falta === -1 ? 'sobra 1' : 'sobran ' + nf(-falta)) : '') + '</b>';
       var OS = ordStats12(ref), fx = 1 + cre / 100, vO = function (c) { return OS ? nf(Math.round(OS.avg * (1 + c / 100))) : null; };
-      var bot = '<div class="secreg"><div class="rcut">' + [[0, 'Mantener'], [5, 'Crecer 5%'], [10, 'Crecer 10%']].map(function (x) { return '<button class="fchip" data-repcre="' + x[0] + '" aria-pressed="' + (cre === x[0]) + '" style="line-height:1.15">' + x[1] + (OS ? '<br><b style="font-size:12.5px;font-weight:600">' + vO(x[0]) + ' en ordeñe</b>' : '') + '</button>'; }).join('') + '</div></div>';
+      var bot = '<div class="secreg"><div class="rcut">' + [[0, 'Mantener'], [5, 'Crecer 5%'], [10, 'Crecer 10%']].map(function (x) { return '<button class="fchip" data-repcre="' + x[0] + '" aria-pressed="' + (cre === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div></div>';
       var proy = '<div class="gfila"><span>Vaca masa</span><b>' + nf(Math.round(R.vm * fx)) + '</b></div>' +
-        (OS ? '<div class="gfila"><span>En ordeñe, promedio</span><b>' + nf(Math.round(OS.avg * fx)) + '</b></div><div class="gfila"><span>En ordeñe, en el pico</span><b>' + nf(Math.round(OS.pico.v * fx)) + '</b></div>' : '');
+        (OS ? '<div class="gfila"><span>En ordeñe, promedio</span><b>' + nf(Math.round(OS.avg * fx)) + '</b></div><div class="gfila"><span>En ordeñe, mes pico (promedio)</span><b>' + nf(Math.round(OS.pico.v * fx)) + '</b></div>' + (OS.dia != null ? '<div class="gfila"><span>En ordeñe, máximo de un día</span><b>' + nf(Math.round(OS.dia * fx)) + '</b></div>' : '') : '');
       var anios = R.W.map(function (w, i) { return (i ? 'el año anterior ' : 'los últimos 12 meses ') + nf(w.n) + ' de ' + nf(Math.round(w.vm)) + ' (' + nf(w.p, 1) + '%)'; }).join(' y ');
       return '<section class="card"><h2>Reposición proyectada</h2>' + bot +
         '<div class="kpis kpis2"><div class="tp"><span>Entran</span><b>' + nf(pR, 1) + '%</b><span>' + nf(R.qp) + (R.qp === 1 ? ' preñada' : ' preñadas') + (R.qd ? ' − ' + nf(R.qd) + ' pérdida' : '') + '</span></div>' +
@@ -3508,7 +3513,7 @@
         '<details class="nota"><summary>Cómo se calcula</summary><p class="cap">Vaca masa: promedio de vacas en ordeñe + secas de los últimos 12 meses (' + nf(Math.round(R.vm)) + '). Todos los % son sobre ese número. ' +
         'Entran: vaquillonas preñadas por tacto que figuran hoy en el programa (las servidas sin tacto y las vacías no cuentan), menos la pérdida histórica hasta el parto: ' + (R.PV.poco ? 'no se descuenta nada, porque hay pocas vaquillonas con tacto preñada y parto vencido para calcularla (' + nf(R.PV.n) + ', hacen falta 15).' : 'de las ' + nf(R.PV.n) + ' vaquillonas con tacto preñada en los últimos 3 años que ya tendrían que haber parido, ' + nf(R.PV.nos) + ' no parieron como vaquillona (abortaron, se vendieron, murieron o volvieron a servicio): ' + nf(R.PV.p * 100, 1) + '%, que son ' + nf(R.qd) + ' de las ' + nf(R.qp) + ' preñadas de hoy.') +
         ' Salen (descarte habitual): vacas con al menos un parto vendidas o muertas, cada año sobre la vaca masa de ese mismo año, promediado: ' + anios + '. Así, si el tambo viene creciendo, el descarte no queda chico. ' +
-        'Crecer 5% o 10%: a las que salen se suma ese % de la vaca masa de los últimos 12 meses. Vacas en ordeñe con cada meta: el promedio y el mes de más vacas en ordeñe (el pico) de los últimos 12 meses' + (OS ? ' (' + nf(Math.round(OS.avg)) + ' y ' + nf(OS.pico.v) + ')' : '') + ', con el mismo crecimiento: se mantiene la relación entre vacas en ordeñe y vaca masa del último año.</p></details></section>';
+        'Crecer 5% o 10%: a las que salen se suma ese % de la vaca masa de los últimos 12 meses. Vacas en ordeñe con cada meta: el promedio, el mes de más vacas en ordeñe (su promedio) y el día con más vacas en ordeñe de los últimos 12 meses' + (OS ? ' (' + nf(Math.round(OS.avg)) + ', ' + nf(Math.round(OS.pico.v)) + (OS.dia != null ? ' y ' + nf(OS.dia) : '') + ')' : '') + ', con el mismo crecimiento: se mantiene la relación entre vacas en ordeñe y vaca masa del último año.</p></details></section>';
     }
     function vaqHTML() {
       if (DB.fuente !== 'syscaw' || !DB.hist) return '';
@@ -6703,16 +6708,18 @@
         var p = pa[k], np = pa[k + 1], seco = p[5] || (np ? A.addDays(np[0], -A.SECADO) : null);
         return seco && seco <= D ? 'S' : 'O';
       };
-      var vo = [], vs = [], vm = [], ref = DB.fecha || today();
+      var vo = [], vs = [], vm = [], mx = [], ref = DB.fecha || today();
       M.forEach(function (m) {
-        var y = +m.key.slice(0, 4), mm = +m.key.slice(5, 7), dias = new Date(y, mm, 0).getDate(), o = 0, s = 0, x0 = 0, n = 0;
+        var y = +m.key.slice(0, 4), mm = +m.key.slice(5, 7), dias = new Date(y, mm, 0).getDate(), o = 0, s = 0, x0 = 0, n = 0, mxd = 0;
         for (var dd = 1; dd <= dias; dd++) {
           var D = m.key + '-' + pad2(dd); if (D > ref) break; n++;
+          var o0 = o;
           L.forEach(function (x) { if (!x.h.pa.length || !enSel(unidadEn(x, D))) return; var e = estado(x, D); if (e === 'O') o++; else if (e === 'S') s++; else if (e === 'M') x0++; });
+          if (o - o0 > mxd) mxd = o - o0;
         }
-        vo.push(n ? o / n : null); vs.push(n ? s / n : null); vm.push(n ? (o + s + x0) / n : null);
+        vo.push(n ? o / n : null); vs.push(n ? s / n : null); vm.push(n ? (o + s + x0) / n : null); mx.push(n ? mxd : null);
       });
-      return { vo: vo, vs: vs, vm: vm };
+      return { vo: vo, vs: vs, vm: vm, mx: mx };
     }
     function infDatos(modo) {
       var M = infMeses(modo), desde = M[0].key + '-01', hasta = M[11].key + '-31', L = infLista();
