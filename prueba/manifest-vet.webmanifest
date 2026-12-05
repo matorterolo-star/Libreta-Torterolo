@@ -27,32 +27,5 @@
       "type": "image/png",
       "purpose": "maskable"
     }
-  ],
-  "share_target": {
-    "action": "./?compartido=1",
-    "method": "POST",
-    "enctype": "multipart/form-data",
-    "params": {
-      "files": [
-        {
-          "name": "archivo",
-          "accept": [
-            "application/zip",
-            "application/x-zip-compressed",
-            "application/x-zip",
-            "application/octet-stream",
-            "application/vnd.rar",
-            "application/x-rar-compressed",
-            "application/x-rar",
-            ".zip",
-            ".rar",
-            ".mdb",
-            ".bak",
-            ".fdb",
-            ".dpb"
-          ]
-        }
-      ]
-    }
-  }
+  ]
 }

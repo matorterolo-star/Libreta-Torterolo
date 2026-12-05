@@ -9450,23 +9450,6 @@
       if (cambio) { saveTambos(); savePerfil(); render(); }
     });
     vetDeHash();
-    // archivo que llegó con "Compartir → Libreta" (Android): se carga como si se hubiera elegido en "Cargar respaldo"
-    function leerCompartido() {
-      if (!/[?&]compartido=1/.test(location.search) || !root.caches) return;
-      try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
-      state.inicio = false;
-      var cc;
-      caches.open('libreta-compartido').then(function (c) { cc = c; return c.match('./archivo-compartido'); }).then(function (r) {
-        if (!r) { toast('No me llegó ningún archivo. Probá compartirlo de nuevo.'); return; }
-        var nom = 'respaldo.zip'; try { nom = decodeURIComponent(r.headers.get('x-nombre') || nom); } catch (e) {}
-        return r.blob().then(function (b) {
-          cc.delete('./archivo-compartido');
-          var f; try { f = new File([b], nom); } catch (e) { f = b; f.name = nom; }
-          return listo.then(function () { state.destino = tamboAct() ? null : 'nuevo'; return handleFile(f); });
-        });
-      }).catch(function () { toast('No pude abrir el archivo compartido.'); });
-    }
-    leerCompartido();
     if (!leerLibreta()) { leerActivacion(); leerPrecarga(); listo.then(function () { setTimeout(actualizarDesdeLink, 800); }); }
     listo.then(function () { setTimeout(revisarBloqueos, 400); });
     listo.then(function () { setTimeout(sanFetch, 600); });
