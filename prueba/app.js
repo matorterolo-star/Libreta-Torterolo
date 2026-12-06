@@ -1950,7 +1950,8 @@
       '.evtipos{flex-wrap:wrap}.evrap{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 0}.evrap .fchip{min-height:36px;padding:5px 12px;font-size:13.5px}' +
       '.evk{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:var(--navy);color:#fff;border-radius:14px;padding:12px 8px;margin:6px 0 10px;text-align:center}' +
       '.evk b{display:block;font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}.evk small{display:block;font-size:11.5px;letter-spacing:.03em;color:var(--gold);font-weight:700;margin-top:3px}' +
-      '.evk div:first-child b{font-size:28px}.evtb{margin:4px 0 12px}.evtb td:first-child,.evtb th:first-child{text-align:left}.evtb td small{color:var(--muted);font-weight:600}' +
+      '.evk div:first-child b,.evk>button:first-child b{font-size:28px}.evk>button{background:none;border:0;color:inherit;font:inherit;padding:4px 0;border-radius:10px;cursor:pointer}.evk>button[aria-pressed=true]{background:rgba(255,255,255,.14)}.evk>button.off{opacity:.45}.evfil{margin:-4px 0 8px;font-size:13.5px;color:var(--muted)}' +
+      '.evtb{margin:4px 0 12px}.evtb td:first-child,.evtb th:first-child{text-align:left}.evtb td small{color:var(--muted);font-weight:600}' +
       '.evbar{display:inline-block;height:6px;border-radius:3px;background:var(--gold);vertical-align:middle;margin-right:6px;opacity:.85}' +
       '.evdet td{text-align:left;font-size:14px;padding:8px 4px}.evdet th{text-align:left;font-size:12.5px;color:var(--muted)}.evdet td:first-child b{font-size:15px}.evdet tr[data-rp]{cursor:pointer}.evdet td small{color:var(--muted)}' +
       '.evvac{margin:10px 0 4px;color:var(--muted);font-size:14.5px}' +
@@ -1986,8 +1987,19 @@
       var cab = '<div class="evcab"><div><h3>' + nomT + '</h3><small>Del ' + A.fmt(F[0]) + ' al ' + A.fmt(F[1]) + '</small></div>' + (L.length ? '<button class="evxls" data-a="evxls" aria-label="Bajar Excel con el listado" title="Excel con el listado">' + EV_XLS + '</button>' : '') + '</div>';
       if (!L.length) return h + cab + '<p class="evvac">No hay ' + nomT.toLowerCase() + ' registrados en este período' + (tipo === 'trat' || tipo === 'secado' ? '. Si el tambo no anota estos eventos en el programa, no aparecen.' : '.') + '</p></section>';
       var R = evResumen(tipo, L);
-      h += cab + '<div class="evk">' + R.k.map(function (q) { return '<div><b>' + (typeof q[1] === 'number' ? nf(q[1]) : esc(String(q[1]))) + '</b><small>' + q[0] + '</small></div>'; }).join('') + '</div>';
-      R.t.forEach(function (tb) {
+      // filtro por categoría (6/12/2026): en servicios, celos y partos, tocar Vacas o Vaquillonas en los números de arriba
+      // filtra el resumen, la lista y el Excel; tocar el total (o Animales) vuelve a todo. Los números de arriba quedan del total.
+      var fcat = (tipo === 'serv' || tipo === 'celo' || tipo === 'parto') ? state.evCat || null : null;
+      if (fcat) { L = L.filter(function (o) { return fcat === 'vq' ? o.vq : !o.vq; }); state.evL.L = L; state.evL.cat = fcat; } else state.evL.cat = null;
+      var Rt = fcat ? evResumen(tipo, L) : R;
+      h += cab + '<div class="evk' + (fcat !== null || tipo === 'serv' || tipo === 'celo' || tipo === 'parto' ? ' evkf' : '') + '">' + R.k.map(function (q) {
+        var kc = q[0] === 'Vacas' ? 'v' : q[0] === 'Vaquillonas' ? 'vq' : '', puede = tipo === 'serv' || tipo === 'celo' || tipo === 'parto';
+        var inner = '<b>' + (typeof q[1] === 'number' ? nf(q[1]) : esc(String(q[1]))) + '</b><small>' + q[0] + '</small>';
+        if (!puede || q[0] === 'Hembras') return '<div>' + inner + '</div>';
+        return '<button data-evcat="' + kc + '" aria-pressed="' + (fcat ? fcat === kc : false) + '"' + (fcat && fcat !== kc ? ' class="off"' : '') + '>' + inner + '</button>';
+      }).join('') + '</div>' + (fcat ? '<p class="evfil">Solo ' + (fcat === 'vq' ? 'vaquillonas' : 'vacas') + ': ' + nf(L.length) + ' ' + nomT.toLowerCase() + '. <button class="lnk" data-evcat="">Ver todo</button></p>' : '');
+      if (!L.length) return h + '</section>';
+      Rt.t.forEach(function (tb) {
         var mx = Math.max.apply(null, tb[1].map(function (f) { return typeof f[1] === 'number' ? f[1] : 0; }).concat([1]));
         h += '<div class="evbloq">' + (tb[0] ? '<h4>' + esc(tb[0]) + '</h4>' : '') + '<table class="tbl evtb"><tbody>' + tb[1].map(function (f) {
           var num = typeof f[1] === 'number';
@@ -2007,7 +2019,7 @@
       var E = state.evL; if (!E || !E.L.length) return;
       var C = evCols(E.tipo, true), head = ['Caravana', 'Fecha'].concat(C.map(function (c) { return c[0]; }));
       var fila = function (o) { return [/^\d+$/.test(o.rp) ? +o.rp : o.rp, A.fmt(o.f)].concat(C.map(function (c) { var v = c[1](o); return v == null ? '' : v; })); };
-      var nomT = EV_T.filter(function (x) { return x[0] === E.tipo; })[0][1];
+      var nomT = EV_T.filter(function (x) { return x[0] === E.tipo; })[0][1] + (E.cat ? (E.cat === 'vq' ? ' de vaquillonas' : ' de vacas') : '');
       var anchos = [10, 11].concat(C.map(function (c) { return /Toro|Motivo|Tratamiento|Droga|Inseminador|Resultado|Caravana hembra/.test(c[0]) ? 20 : 9; }));
       var enc = { hoja: nomT, titulo: nomT, crit: 'Del ' + A.fmt(E.d0) + ' al ' + A.fmt(E.d1), anchos: anchos, tambo: PERFIL.nombre || 'Tambo', fecha: A.fmt(today()), n: E.L.length, head: head, filas: E.L.map(fila) };
       var nombre = (nomT + ' ' + (PERFIL.nombre || '') + ' ' + E.d0 + ' a ' + E.d1).replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim() + '.xlsx', buf = xlsxConEncabezado(enc);
@@ -9393,7 +9405,7 @@
       // como si se hubiera abierto la app: sin sección abierta, tarjetas plegadas, Rodeo en Todas y Buscar vacío
       if ((el = e.target.closest('[data-t]'))) {
         state.msec = {}; state.desp = {}; state.rindVer = null; state.rindLac = null; state.cat = 'todas';
-        state.q = ''; state.filtro = 'todas'; state.n = 60; FICHA_AB = {};
+        state.q = ''; state.filtro = 'todas'; state.n = 60; state.evCat = null; FICHA_AB = {};
         setTab(el.dataset.t); return;
       }
       if ((el = e.target.closest('[data-voy]'))) { state.voyLista = el.dataset.voy; render(); window.scrollTo(0, 0); return; }
@@ -9419,7 +9431,8 @@
       if ((el = e.target.closest('[data-icm]'))) { var mm = (state.insCalM || insFechas()[1].slice(0, 7)).split('-').map(Number), dt = new Date(mm[0], mm[1] - 1 + (+el.dataset.icm), 1, 12); state.insCalM = A.ymd(dt).slice(0, 7); render(); return; }
       if ((el = e.target.closest('[data-icd]'))) { var kd = state.insCal === 'd0' ? 'insD0' : 'insD1'; state[kd] = el.dataset.icd; setP(kd.toLowerCase(), el.dataset.icd); if (state.insCal === 'd0') { state.insCal = 'd1'; state.insCalM = insFechas()[1].slice(0, 7); } else state.insCal = null; render(); return; }
       if ((e.target.id === 'evd0' || e.target.id === 'evd1') && e.target.showPicker) { try { e.target.showPicker(); } catch (x) {} return; }
-      if ((el = e.target.closest('[data-evt]'))) { state.evTipo = el.dataset.evt; setP('evtipo', state.evTipo); state.evVer = false; render(); return; }
+      if ((el = e.target.closest('[data-evt]'))) { state.evTipo = el.dataset.evt; setP('evtipo', state.evTipo); state.evVer = false; state.evCat = null; render(); return; }
+      if ((el = e.target.closest('[data-evcat]'))) { state.evCat = el.dataset.evcat || null; render(); return; }
       if ((el = e.target.closest('[data-evr]'))) { var er = DB.fecha || today(); state.evD1 = er; state.evD0 = A.addDays(er, -(+el.dataset.evr)); setP('evd0', state.evD0); setP('evd1', state.evD1); render(); return; }
       if ((el = e.target.closest('[data-insel]'))) { state.insSel = el.dataset.insel; render(); return; }
       if ((el = e.target.closest('[data-gcr]'))) { state.gCr = +el.dataset.gcr; setP('gcr', el.dataset.gcr); render(); return; }
