@@ -4046,11 +4046,12 @@
         fs.forEach(function (f) { if (!f || f < d0 || f > d1 || !enSel(unidadEn(x, f))) return; var kk = x.a.rp + '|' + f; if (vistos[kk]) return; vistos[kk] = 1; R.abo[mi(f)]++; });
         if (!x.h.ev) return;
         A.servDet(x.h, esPren, esVacia, d0, d1, ref).forEach(function (s) {
-          if (!s.f || s.f < d0 || s.f > d1 || !s.lac || !enSel(unidadEn(x, s.f))) return;
+          if (!s.f || s.f < d0 || s.f > d1 || !enSel(unidadEn(x, s.f))) return;
+          // vaquillonas (6/12/2026): preñadas por mes del servicio que preñó, igual que las vacas (antes contaba tactos y mezclaba dos camadas)
+          if (!s.lac) { if (s.r === 'ok') R.prq[mi(s.f)]++; return; }
           var i = mi(s.f); R.sv[i]++; if (s.r === 'ok') R.ok[i]++; else if (s.r === 'mal') R.mal[i]++; else R.pend[i]++;
         });
       });
-      var vq = {}; evCalc('tacto', d0, d1).forEach(function (o) { if (!o.vq || !o.pren || vq[o.rp]) return; vq[o.rp] = 1; R.prq[mi(o.f)]++; });
       evCalc('baja', d0, d1).forEach(function (o) {
         var i = mi(o.f);
         if (o.cat === 'vaca' || o.cat === 'seca') { if (o.tb === 'Venta') R.vend[i]++; else if (o.tb === 'Muerte') R.muer[i]++; else R.otr[i]++; }
@@ -4139,7 +4140,7 @@
           Z.map(function (q) { return '<i class="' + q[1] + '" style="width:' + (q[0] / mx * 100).toFixed(1) + '%"></i>'; }).join('') + '<em style="left:' + pos.toFixed(1) + '%"></em></span></div>';
       });
       var vm = Math.round(R.VM), con = sum(R.ok) + sum(R.mal);
-      var nota = '<p class="cap">VM: vaca masa promedio (ordeñe + secas) de ' + per.toLowerCase() + ': ' + nf(vm) + '. Vacas preñadas: servicios de vacas que preñaron, por mes de servicio. Concepción: ' + nf(sum(R.ok)) + ' preñeces en ' + nf(con) + ' servicios con resultado (los que todavía no tienen tacto no cuentan). Mastitis: primer caso de cada vaca en su lactancia, sobre las vacas en ordeñe promedio. "Sin registros": el tambo no anotó ninguno en ' + SRC() + '.' + (R.curso ? ' Año en curso: los partos y las bajas se comparan contra la vaca masa de los meses que van, así que suben a medida que pasa el año.' : '') + '</p>';
+      var nota = '<p class="cap">VM: vaca masa promedio (ordeñe + secas) de ' + per.toLowerCase() + ': ' + nf(vm) + '. Vacas y vaquillonas preñadas: servicios que preñaron, por mes del servicio. Concepción: ' + nf(sum(R.ok)) + ' preñeces en ' + nf(con) + ' servicios con resultado (los que todavía no tienen tacto no cuentan). Mastitis: primer caso de cada vaca en su lactancia, sobre las vacas en ordeñe promedio. "Sin registros": el tambo no anotó ninguno en ' + SRC() + '.' + (R.curso ? ' Año en curso: los partos y las bajas se comparan contra la vaca masa de los meses que van, así que suben a medida que pasa el año.' : '') + '</p>';
       CLAVE['Monitoreo del año'] = 'En ordeñe / vaca masa ' + monFmt(I.vovm) + ' · Concepción ' + monFmt(I.con);
       return '<section class="card"><h2>Monitoreo del año</h2>' + chips +
         '<p class="monnota">' + per + '</p><div class="monsem">' + sem + '</div>' +
@@ -4163,7 +4164,7 @@
         ['Vacas en ordeñe'].concat(r0(R.vo), [avg(R.vo)]), ['Vacas secas'].concat(r0(R.vs), [avg(R.vs)]), ['Vaca masa'].concat(r0(R.vm), [avg(R.vm)]),
         ['Partos de vacas'].concat(R.pv, [sum(R.pv)]), ['Partos de vaquillonas'].concat(R.pq, [sum(R.pq)]),
         ['Servicios de vacas'].concat(R.sv, [sum(R.sv)]), ['Servicios que preñaron'].concat(R.ok, [sum(R.ok)]), ['Concepción %'].concat(conc, [R.I.con != null ? Math.round(R.I.con * 10) / 10 : '']),
-        ['Abortos'].concat(R.abo, [sum(R.abo)]), ['Vaquillonas preñadas'].concat(R.prq, [sum(R.prq)]),
+        ['Abortos'].concat(R.abo, [sum(R.abo)]), ['Vaquillonas que preñaron'].concat(R.prq, [sum(R.prq)]),
         ['Vacas vendidas'].concat(R.vend, [sum(R.vend)]), ['Vacas muertas'].concat(R.muer, [sum(R.muer)]),
         ['Mastitis, casos'].concat(R.mas, [sum(R.mas)]), ['Mastitis, primeros casos'].concat(R.mas1, [sum(R.mas1)]), ['Uterinas'].concat(R.ute, [sum(R.ute)]), ['Podales'].concat(R.pod, [sum(R.pod)]),
         ['Terneras nacidas'].concat(R.th, [sum(R.th)]), ['Terneras muertas en la cría'].concat(R.tm, [sum(R.tm)])
