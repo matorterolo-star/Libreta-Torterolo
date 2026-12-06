@@ -1982,7 +1982,7 @@
       var cuenta = function (t, LL) { return t === 'parto' ? LL.filter(function (o) { return !o.ab; }).length : LL.length; };
       h += '<div class="inscard"><h4>Período</h4>' + per + '</div><div class="evgrid">' + EV_T.map(function (x) {
         var n = cuenta(x[0], x[0] === tipo ? L : evCalc(x[0], F[0], F[1]));
-        return '<button class="evcel" data-evt="' + x[0] + '" aria-pressed="' + (tipo === x[0]) + '"><b>' + nf(n) + '</b><small>' + x[1] + '</small></button>';
+        return '<button class="evcel" data-evt="' + x[0] + '" aria-pressed="' + (tipo === x[0]) + '"><b data-nk="evc|' + x[0] + '" data-nv="' + n + '">' + nf(n) + '</b><small>' + x[1] + '</small></button>';
       }).join('') + '</div>';
       var cab = '<div class="evcab"><div><h3>' + nomT + '</h3><small>Del ' + A.fmt(F[0]) + ' al ' + A.fmt(F[1]) + '</small></div>' + (L.length ? '<button class="evxls" data-a="evxls" aria-label="Bajar Excel con el listado" title="Excel con el listado">' + EV_XLS + '</button>' : '') + '</div>';
       if (!L.length) return h + cab + '<p class="evvac">No hay ' + nomT.toLowerCase() + ' registrados en este período' + (tipo === 'trat' || tipo === 'secado' ? '. Si el tambo no anota estos eventos en el programa, no aparecen.' : '.') + '</p></section>';
@@ -1992,9 +1992,9 @@
       var fcat = (tipo === 'serv' || tipo === 'celo' || tipo === 'parto') ? state.evCat || null : null;
       if (fcat) { L = L.filter(function (o) { return fcat === 'vq' ? o.vq : !o.vq; }); state.evL.L = L; state.evL.cat = fcat; } else state.evL.cat = null;
       var Rt = fcat ? evResumen(tipo, L) : R;
-      h += cab + '<div class="evk' + (fcat !== null || tipo === 'serv' || tipo === 'celo' || tipo === 'parto' ? ' evkf' : '') + '">' + R.k.map(function (q) {
+      h += cab + '<div class="evk' + (fcat !== null || tipo === 'serv' || tipo === 'celo' || tipo === 'parto' ? ' evkf' : '') + '">' + R.k.map(function (q, qi) {
         var kc = q[0] === 'Vacas' ? 'v' : q[0] === 'Vaquillonas' ? 'vq' : '', puede = tipo === 'serv' || tipo === 'celo' || tipo === 'parto';
-        var inner = '<b>' + (typeof q[1] === 'number' ? nf(q[1]) : esc(String(q[1]))) + '</b><small>' + q[0] + '</small>';
+        var inner = '<b' + (typeof q[1] === 'number' ? ' data-nk="evk|' + qi + '" data-nv="' + q[1] + '"' : '') + '>' + (typeof q[1] === 'number' ? nf(q[1]) : esc(String(q[1]))) + '</b><small>' + q[0] + '</small>';
         if (!puede || q[0] === 'Hembras') return '<div>' + inner + '</div>';
         return '<button data-evcat="' + kc + '" aria-pressed="' + (fcat ? fcat === kc : false) + '"' + (fcat && fcat !== kc ? ' class="off"' : '') + '>' + inner + '</button>';
       }).join('') + '</div>' + (fcat ? '<p class="evfil">Solo ' + (fcat === 'vq' ? 'vaquillonas' : 'vacas') + ': ' + nf(L.length) + ' ' + nomT.toLowerCase() + '. <button class="lnk" data-evcat="">Ver todo</button></p>' : '');
@@ -2003,7 +2003,8 @@
         var mx = Math.max.apply(null, tb[1].map(function (f) { return typeof f[1] === 'number' ? f[1] : 0; }).concat([1]));
         h += '<div class="evbloq">' + (tb[0] ? '<h4>' + esc(tb[0]) + '</h4>' : '') + '<table class="tbl evtb"><tbody>' + tb[1].map(function (f) {
           var num = typeof f[1] === 'number';
-          return '<tr><td>' + esc(f[0]) + '</td><td>' + (num ? '<span class="evbar" style="width:' + Math.round(f[1] / mx * 60) + 'px"></span>' + nf(f[1]) + (tb[2] ? ' <small>' + pct(f[1], tb[2]) + '</small>' : '') : esc(String(f[1]))) + '</td></tr>';
+          var ky = esc(tb[0] + '|' + f[0]);
+          return '<tr><td>' + esc(f[0]) + '</td><td>' + (num ? '<span class="evbar" data-bk="evb|' + ky + '" style="width:' + Math.round(f[1] / mx * 60) + 'px"></span><span data-nk="evt|' + ky + '" data-nv="' + f[1] + '">' + nf(f[1]) + '</span>' + (tb[2] ? ' <small data-nk="evp|' + ky + '" data-nv="' + (f[1] / tb[2] * 100) + '" data-nd="1" data-ns="%">' + pct(f[1], tb[2]) + '</small>' : '') : esc(String(f[1]))) + '</td></tr>';
         }).join('') + (tb[3] ? '<tr><td colspan="2"><small>y ' + tb[3] + ' más (en el Excel)</small></td></tr>' : '') + '</tbody></table></div>';
       });
       if (tipo === 'secado' && L.some(function (o) { return o.dps == null && o.dpsp != null; })) h += '<p class="cap">* Días al parto probable (vacas que todavía no parieron).</p>';
@@ -2133,8 +2134,8 @@
         // año pasado: a) barra gris angosta detrás, b) rayita sobre la barra, c) puntos unidos por una línea
         if (tA) {
           var ha = tA[i] * k, ya = base - ha, tt = '<title>' + m.label + ' ' + (m.anio - 1) + ': ' + tA[i] + ' partos</title>';
-          if (PM_DIS === 'a' && tA[i]) s += '<rect class="mant" x="' + (x - 3).toFixed(1) + '" y="' + ya.toFixed(1) + '" width="' + (bw + 6).toFixed(1) + '" height="' + ha.toFixed(1) + '" rx="2">' + tt + '</rect>';
-          if (PM_DIS === 'd' && tA[i]) s += '<rect class="mant" x="' + xl.toFixed(1) + '" y="' + ya.toFixed(1) + '" width="' + (x - xl - 1).toFixed(1) + '" height="' + ha.toFixed(1) + '">' + tt + '</rect>';
+          if (PM_DIS === 'a' && tA[i]) s += '<rect class="mant" data-bgrow="1" data-bk="pm|a|' + m.anio + m.label + '" x="' + (x - 3).toFixed(1) + '" y="' + ya.toFixed(1) + '" width="' + (bw + 6).toFixed(1) + '" height="' + ha.toFixed(1) + '" rx="2">' + tt + '</rect>';
+          if (PM_DIS === 'd' && tA[i]) s += '<rect class="mant" data-bgrow="1" data-bk="pm|a|' + m.anio + m.label + '" x="' + xl.toFixed(1) + '" y="' + ya.toFixed(1) + '" width="' + (x - xl - 1).toFixed(1) + '" height="' + ha.toFixed(1) + '">' + tt + '</rect>';
           if (PM_DIS === 'd') s += '<text class="mantv" x="' + (xl + BW / 2).toFixed(1) + '" y="' + (H + 13) + '" text-anchor="middle">' + (tA[i] || '–') + '</text>';
           if (PM_DIS === 'b') lin.push('<line class="mantl" x1="' + (x - 3).toFixed(1) + '" x2="' + (x + bw + 3).toFixed(1) + '" y1="' + ya.toFixed(1) + '" y2="' + ya.toFixed(1) + '">' + tt + '</line>');
           if (PM_DIS === 'c') lin.push([x + bw / 2, ya, tt]);
@@ -2145,8 +2146,8 @@
         if (inc) hayInc = true;
         if (tot[i]) {
           var cl = inc ? ' minc' : '', rz = function (y, h) { return inc ? '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" fill="url(#mraya)"/>' : ''; }, hoy = inc ? ' confirmadas hasta hoy (mes incompleto)' : '';
-          if (hv) s += '<rect class="mbv' + cl + '" x="' + x.toFixed(1) + '" y="' + (base - hv).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hv.toFixed(1) + '"><title>' + m.label + ': ' + m.n + ' vacas' + hoy + '</title></rect>' + rz(base - hv, hv);
-          if (hq) s += '<rect class="mbq' + cl + '" x="' + x.toFixed(1) + '" y="' + (base - hv - hq).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hq.toFixed(1) + '"><title>' + m.label + ': ' + mq[i].n + ' vaquillonas' + hoy + '</title></rect>' + rz(base - hv - hq, hq);
+          if (hv) s += '<rect class="mbv' + cl + '" data-bk="pm|v|' + m.anio + m.label + '" x="' + x.toFixed(1) + '" y="' + (base - hv).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hv.toFixed(1) + '"><title>' + m.label + ': ' + m.n + ' vacas' + hoy + '</title></rect>' + rz(base - hv, hv);
+          if (hq) s += '<rect class="mbq' + cl + '" data-bk="pm|q|' + m.anio + m.label + '" x="' + x.toFixed(1) + '" y="' + (base - hv - hq).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hq.toFixed(1) + '"><title>' + m.label + ': ' + mq[i].n + ' vaquillonas' + hoy + '</title></rect>' + rz(base - hv - hq, hq);
           if (!inc) s += numsDentro(x, bw, base, hv, hq, m.n, mq[i].n);
           s += '<text class="mval" x="' + (x + bw / 2).toFixed(1) + '" y="' + (base - hv - hq - 4).toFixed(1) + '" text-anchor="middle">' + tot[i] + '</text>';
         } else s += '<rect class="mzero" x="' + x.toFixed(1) + '" y="' + (H - 28) + '" width="' + bw.toFixed(1) + '" height="2" rx="1"/>';
@@ -3513,12 +3514,12 @@
         : '<b style="color:var(--prenada)">Alcanzan para ' + meta + (falta < 0 ? ': ' + (falta === -1 ? 'sobra 1' : 'sobran ' + nf(-falta)) : '') + '</b>';
       var OS = ordStats12(ref), fx = 1 + cre / 100, vO = function (c) { return OS ? nf(Math.round(OS.avg * (1 + c / 100))) : null; };
       var bot = '<div class="secreg"><div class="rcut">' + [[0, 'Mantener'], [5, 'Crecer 5%'], [10, 'Crecer 10%']].map(function (x) { return '<button class="fchip" data-repcre="' + x[0] + '" aria-pressed="' + (cre === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div></div>';
-      var proy = '<div class="gfila"><span>Vaca masa</span><b>' + nf(Math.round(R.vm * fx)) + '</b></div>' +
-        (OS ? '<div class="gfila"><span>En ordeñe, promedio</span><b>' + nf(Math.round(OS.avg * fx)) + '</b></div><div class="gfila"><span>En ordeñe, mes pico (promedio)</span><b>' + nf(Math.round(OS.pico.v * fx)) + '</b></div>' + (OS.dia != null ? '<div class="gfila"><span>En ordeñe, máximo de un día</span><b>' + nf(Math.round(OS.dia * fx)) + '</b></div>' : '') : '');
+      var proy = '<div class="gfila"><span>Vaca masa</span><b data-nk="rep|vm" data-nv="' + Math.round(R.vm * fx) + '">' + nf(Math.round(R.vm * fx)) + '</b></div>' +
+        (OS ? '<div class="gfila"><span>En ordeñe, promedio</span><b data-nk="rep|avg" data-nv="' + Math.round(OS.avg * fx) + '">' + nf(Math.round(OS.avg * fx)) + '</b></div><div class="gfila"><span>En ordeñe, mes pico (promedio)</span><b data-nk="rep|pico" data-nv="' + Math.round(OS.pico.v * fx) + '">' + nf(Math.round(OS.pico.v * fx)) + '</b></div>' + (OS.dia != null ? '<div class="gfila"><span>En ordeñe, máximo de un día</span><b data-nk="rep|dia" data-nv="' + Math.round(OS.dia * fx) + '">' + nf(Math.round(OS.dia * fx)) + '</b></div>' : '') : '');
       var anios = R.W.map(function (w, i) { return (i ? 'el año anterior ' : 'los últimos 12 meses ') + nf(w.n) + ' de ' + nf(Math.round(w.vm)) + ' (' + nf(w.p, 1) + '%)'; }).join(' y ');
       return '<section class="card"><h2>Reposición proyectada</h2>' + bot +
         '<div class="kpis kpis2"><div class="tp"><span>Entran</span><b>' + nf(pR, 1) + '%</b><span>' + nf(R.qp) + (R.qp === 1 ? ' preñada' : ' preñadas') + (R.qd ? ' − ' + nf(R.qd) + ' pérdida' : '') + '</span></div>' +
-        '<div><span>' + (cre ? 'Hacen falta' : 'Salen (habitual)') + '</span><b>' + nf(pN, 1) + '%</b><span>~' + nf(R.nec) + ' salen' + (cre ? ' + ' + nf(ncre) + ' para crecer' : ' por año') + '</span></div></div>' +
+        '<div><span>' + (cre ? 'Hacen falta' : 'Salen (habitual)') + '</span><b data-nk="rep|pn" data-nv="' + pN + '" data-nd="1" data-ns="%">' + nf(pN, 1) + '%</b><span>~' + nf(R.nec) + ' salen' + (cre ? ' + ' + nf(ncre) + ' para crecer' : ' por año') + '</span></div></div>' +
         '<p class="cap" style="margin:14px 0 0;font-weight:700">' + (cre ? 'Creciendo ' + cre + '%' : 'Manteniendo') + '</p>' + proy +
         '<div class="gfila"><span>Balance</span>' + bal + '</div>' +
         '<details class="nota"><summary>Cómo se calcula</summary><p class="cap">Vaca masa: promedio de vacas en ordeñe + secas de los últimos 12 meses (' + nf(Math.round(R.vm)) + '). Todos los % son sobre ese número. ' +
@@ -4400,10 +4401,10 @@
       if (state.cat === 'todas') return rodeoTodasHTML();
       var L = lista(), r = A.resumen(L, today()), c = r.conteo;
       var seg = ORDEN.filter(function (k) { return c[k]; }).map(function (k) {
-        return '<span class="seg ' + k + '" style="flex:' + c[k] + '" title="' + LABEL[k] + '"></span>';
+        return '<span class="seg ' + k + '" data-bk="est|' + k + '" data-bp="flex" style="flex:' + c[k] + '" title="' + LABEL[k] + '"></span>';
       }).join('');
       var leg = ORDEN.filter(function (k) { return c[k]; }).map(function (k) {
-        return '<button class="lg" data-go="' + k + '"><i class="dot ' + k + '"></i><span class="ln">' + (k === 'prenada' ? 'Preñadas' : k === 'servida' ? 'Servidas' : k === 'vacia' ? 'Vacías' : k === 'otro' ? 'Otros' : (k === 'sin' && (state.cat === 'vaquillona' || state.cat === 'ternera')) ? 'Sin servicio' : LABEL[k]) + '</span><b>' + c[k] + '</b><span class="pc">' + pct(c[k], r.total) + '</span></button>';
+        return '<button class="lg" data-go="' + k + '"><i class="dot ' + k + '"></i><span class="ln">' + (k === 'prenada' ? 'Preñadas' : k === 'servida' ? 'Servidas' : k === 'vacia' ? 'Vacías' : k === 'otro' ? 'Otros' : (k === 'sin' && (state.cat === 'vaquillona' || state.cat === 'ternera')) ? 'Sin servicio' : LABEL[k]) + '</span><b data-nk="est|' + k + '" data-nv="' + c[k] + '">' + c[k] + '</b><span class="pc" data-nk="estp|' + k + '" data-nv="' + (r.total ? c[k] / r.total * 100 : 0) + '" data-nd="1" data-ns="%">' + pct(c[k], r.total) + '</span></button>';
       }).join('');
       var nPc = L.filter(celoDe).length;
       if (nPc) leg += '<button class="lg" data-go="pcelo"><i class="dot prenada"></i><span class="ln">Preñada + celo</span><b>' + nPc + '</b><span class="pc">' + pct(nPc, r.total) + '</span></button>';
@@ -4415,7 +4416,7 @@
       // mismo formato que Todas: grupos con título y tarjetas plegables en una lista
       var grp = function (t, html) { return html ? '<p class="grp">' + t + '</p><div class="glist">' + html + '</div>' : ''; };
       return '<h1 class="ptitle">Rodeo</h1>' + catsHTML() +
-        '<p class="grp">Estado</p><section class="card fijo"><h2>' + nf(r.total) + ' ' + nombreGrupo(r.total) + '</h2><div class="comp" role="img" aria-label="Composición del rodeo por estado">' + seg + '</div><div class="legend">' + leg + '</div></section>' +
+        '<p class="grp">Estado</p><section class="card fijo"><h2><span data-nk="est|tot" data-nv="' + r.total + '">' + nf(r.total) + '</span> ' + nombreGrupo(r.total) + '</h2><div class="comp" role="img" aria-label="Composición del rodeo por estado">' + seg + '</div><div class="legend">' + leg + '</div></section>' +
         grp('El rodeo', (r.leche != null ? '<section class="card"><h2>Producción</h2>' + kv([['Litros por vaca, último control', nf(r.leche, 1) + ' lts'], ['Vacas con control lechero', nf(r.nLeche)], ['Días en lactancia, promedio', r.dLac != null ? nf(r.dLac) : null]]) + '</section>' : '') + rod);
     }
 
@@ -9281,7 +9282,45 @@
       });
       if (ICAR_OK) ICAR_OK.add(DB.hist);
     }
-    function render() {
+    /* ----- números que cuentan (6/12/2026, opción C, solo en algunos lugares) -----
+       Lo marcado con data-nk (número) y data-bk (barra) anima desde el valor anterior cuando cambia dentro de la misma pantalla:
+       Listado de eventos, Estado del rodeo por categoría, Reposición proyectada y Partos por mes. Al entrar a otra pantalla no anima;
+       con "reducir movimiento" del teléfono, nada se anima. */
+    var NPREV = {}, NSCR = null;
+    function animNums() {
+      var main = $('#main'); if (!main) return;
+      var scr = [state.tab, state.rp || '', String((state.msec || {})[state.tab] || ''), state.voy ? 1 : 0, state.ayu || '', state.pobl ? 1 : 0, PERFIL.nombre || '', DB.sel ? DB.sel.join(',') : ''].join('|');
+      var red = false; try { red = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+      var nuevo = scr !== NSCR; NSCR = scr; var P = nuevo ? {} : NPREV, N = {}, quieto = red || nuevo, DUR = 450;
+      var paso = function (fn) { var t0 = performance.now(); (function st(t) { var q = Math.min(1, (t - t0) / DUR), e = 1 - Math.pow(1 - q, 3); fn(e, q >= 1); if (q < 1) requestAnimationFrame(st); })(t0); };
+      Array.prototype.forEach.call(main.querySelectorAll('[data-nk]'), function (el) {
+        var k = el.dataset.nk, v = +el.dataset.nv, p = P['n|' + k]; N['n|' + k] = v;
+        if (quieto || p == null || p === v || isNaN(v) || isNaN(p)) return;
+        var d = +(el.dataset.nd || 0), sf = el.dataset.ns || '', fin = el.textContent;
+        paso(function (e, ult) { el.textContent = ult ? fin : nf(p + (v - p) * e, d) + sf; });
+      });
+      Array.prototype.forEach.call(main.querySelectorAll('[data-bk]'), function (el) {
+        var k = 'b|' + el.dataset.bk, p = P[k];
+        if (el.tagName.toLowerCase() === 'rect') {
+          var cur = { x: +el.getAttribute('x'), y: +el.getAttribute('y'), w: +el.getAttribute('width'), h: +el.getAttribute('height') }; N[k] = cur;
+          if (quieto) return;
+          var fr = p || (el.dataset.bgrow ? { x: cur.x, y: cur.y + cur.h, w: cur.w, h: 0 } : null);
+          if (!fr || (fr.x === cur.x && fr.y === cur.y && fr.w === cur.w && fr.h === cur.h)) return;
+          var set = function (o) { el.setAttribute('x', o.x.toFixed(1)); el.setAttribute('y', o.y.toFixed(1)); el.setAttribute('width', Math.max(0, o.w).toFixed(1)); el.setAttribute('height', Math.max(0, o.h).toFixed(1)); };
+          if (el.ownerSVGElement) el.ownerSVGElement.classList.add('nanim');
+          set(fr); paso(function (e) { set({ x: fr.x + (cur.x - fr.x) * e, y: fr.y + (cur.y - fr.y) * e, w: fr.w + (cur.w - fr.w) * e, h: fr.h + (cur.h - fr.h) * e }); });
+          return;
+        }
+        var fx = el.dataset.bp === 'flex', to = fx ? el.style.flexGrow : el.style.width; N[k] = to;
+        if (quieto) return;
+        var from = p != null ? p : (fx ? '0' : '0px'); if (from === to) return;
+        el.style.transition = 'none'; if (fx) el.style.flexGrow = from; else el.style.width = from; void el.offsetWidth;
+        el.style.transition = (fx ? 'flex-grow' : 'width') + ' .45s cubic-bezier(.2,.8,.2,1)'; if (fx) el.style.flexGrow = to; else el.style.width = to;
+      });
+      NPREV = N;
+    }
+    function render() { renderBase(); try { animNums(); } catch (e) {} }
+    function renderBase() {
       icarCt();
       try { var tv = esVet(); document.documentElement.classList.toggle('tvet', tv); var mt = document.querySelector('meta[name=theme-color]'); if (mt) mt.content = tv ? '#2B3034' : '#12274A'; } catch (e) {}
       if (suspendido()) {

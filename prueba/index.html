@@ -325,7 +325,7 @@ main{padding-top:16px;padding-bottom:calc(92px + env(safe-area-inset-bottom,0px)
 .dot{width:12px;height:12px;border-radius:50%}
 .lg b{font-variant-numeric:tabular-nums}
 .pc{color:var(--muted);text-align:right;font-size:14px;font-variant-numeric:tabular-nums}
-.mchart{width:100%;height:auto}
+.mchart{width:100%;height:auto}.mchart.nanim text{animation:nfade .45s ease}@keyframes nfade{from{opacity:0}to{opacity:1}}@media (prefers-reduced-motion:reduce){.mchart.nanim text{animation:none}}
 .mbar{fill:var(--prenada)}.mzero{fill:var(--line)}
 .mbv{fill:var(--navy)}.mbq{fill:var(--gold)}
 .mbv.minc,.mbq.minc{opacity:.55}.mrz{fill:#fff;opacity:.6}
