@@ -9389,7 +9389,13 @@
       if ((el = e.target.closest('[data-sg]'))) { el.parentNode.classList.toggle('abierto'); return; }
       if ((el = e.target.closest('[data-lvge]'))) { var lc = el.closest('.lvcard'); if (lc) lc.classList.toggle('gexp'); return; }
       if ((el = e.target.closest('[data-ps]'))) { state.pobSort = el.dataset.ps; render(); return; }
-      if ((el = e.target.closest('[data-t]'))) { setTab(el.dataset.t); return; }
+      // barra de abajo (6/12/2026): al entrar a un menú (o volver a tocar el que está abierto) se ve su inicio,
+      // como si se hubiera abierto la app: sin sección abierta, tarjetas plegadas, Rodeo en Todas y Buscar vacío
+      if ((el = e.target.closest('[data-t]'))) {
+        state.msec = {}; state.desp = {}; state.rindVer = null; state.rindLac = null; state.cat = 'todas';
+        state.q = ''; state.filtro = 'todas'; state.n = 60; FICHA_AB = {};
+        setTab(el.dataset.t); return;
+      }
       if ((el = e.target.closest('[data-voy]'))) { state.voyLista = el.dataset.voy; render(); window.scrollTo(0, 0); return; }
       if ((el = e.target.closest('[data-pan]'))) {
         var pa = el.dataset.pan;
