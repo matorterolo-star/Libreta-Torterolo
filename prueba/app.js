@@ -4122,7 +4122,7 @@
     }
     function monFmt(v) { return v == null ? '–' : nf(v, v < 10 ? 1 : 0) + '%'; }
     function monitoreoHTML() {
-      if (DB.fuente !== 'syscaw' || !DB.hist) return '';
+      if (!esVet() || DB.fuente !== 'syscaw' || !DB.hist) return '';
       monCSS(); evCSS();
       var Ys = monAnios(), y = Ys.indexOf(state.monY) >= 0 ? state.monY : Ys[0], R = monCalc(y), I = R.I, sum = R.sum;
       if (!R.VM) return '';
@@ -5571,7 +5571,7 @@
     }
     // marca de lo que solo ve el veterinario (opción A, nov 2026): etiqueta VET al lado del título; no sale en las imágenes
     var VTAG = '<span class="vtag">VET</span>';
-    function soloVetCard(k) { return k === 'Lectura del tambo' || k === 'Proyección de guachera' || k === 'Tactos de la zafra' || k === 'Celos perdidos' || k === 'Reposición proyectada'; }
+    function soloVetCard(k) { return k === 'Lectura del tambo' || k === 'Proyección de guachera' || k === 'Tactos de la zafra' || k === 'Celos perdidos' || k === 'Reposición proyectada' || k === 'Monitoreo del año'; }
     // qué hay adentro de cada tarjeta o lista: una línea gris debajo del título
     var DESC = {
       'Monitoreo del año': 'Indicadores del año con meta y alerta, y mes a mes', 'Partos': 'Vacas y vaquillonas, mes a mes', 'Salidas tempranas': 'Vendidas o muertas antes de los 60 días de paridas', 'Celos perdidos': 'Ciclo normal y celos no detectados entre servicios', 'Vacas por año': 'Ordeñe y vaca masa promedio, año a año', 'Calendario sanitario': 'El plan del año, mes a mes', 'sancal': 'El plan del año, mes a mes', 'Producción': 'Litros por vaca y días en leche del último control', 'Por rodeo': 'Animales y preñadas en cada rodeo', 'Reproducción de vaquillonas': 'Concepción, preñez y servicios por zafra', 'Reposición proyectada': 'Vaquillonas preñadas contra el descarte habitual', 'Ordeñe y secas': 'Cómo vinieron los últimos 12 meses',
