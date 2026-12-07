@@ -5412,6 +5412,21 @@
         : '<button class="btn primary big" data-a="shtodo">Compartir imagen</button>') + '<button class="btn" data-a="xcancel">Cancelar</button>';
       $('#sheetX').hidden = false;
     }
+    // fuente de los datos para el pie de la imagen: el programa del tambo, o el resumen de la población
+    var SH_PROG = { fosapp: 'FOSAPP', sigea: 'Macoel', dhm: 'DHM', delpro: 'DelPro', syscaw: 'SysCaw' };
+    function shFuente() {
+      if (SHX && SHX.fuente) return SHX.fuente;
+      return SH_PROG[DB.origen] || 'SysCaw';
+    }
+    function pobFuente() {
+      var F = POB && POB.filas ? POB.filas.filter(function (x) { return !x.sin && !x.error; }) : [], ids = {}, c = {};
+      F.forEach(function (f) { if (ids[f.id]) return; ids[f.id] = 1; var o = SH_PROG[f.origen] || 'SysCaw'; c[o] = (c[o] || 0) + 1; });
+      var ks = Object.keys(c).sort(function (a, b) { return c[b] - c[a]; }), n = Object.keys(ids).length;
+      if (!n) return 'Población de tambos';
+      if (ks.length === 1) return n + ' tambos con ' + ks[0];
+      var p = ks.map(function (k) { return c[k] + ' ' + k; });
+      return n + ' tambos: ' + p.slice(0, -1).join(', ') + ' y ' + p[p.length - 1];
+    }
     // arma una "hoja" para la imagen: encabezado, título, contexto, dato clave, contenido y firma
     function shHoja(titulo, ctx, clave, nodo, alto) {
       var conNom = shNombre(), w = document.createElement('div');
@@ -5423,7 +5438,7 @@
         (ctx ? '<div style="font-size:14px;color:#5C656C;font-weight:600;margin-top:2px">' + esc(ctx) + '</div>' : '') +
         (clave ? '<div style="margin:8px 0 0;font-size:14px;font-weight:400;color:#1F2427;line-height:1.45">' + clave.split('\n').map(esc).join('<br>') + '</div>' : '') +
         '<div class="shbody" style="margin-top:8px"></div></div>' +
-        '<div style="text-align:center;font-size:12px;color:#5C656C;margin-top:10px">Libreta de vacas · Dr. Mauro Torterolo · ' + A.fmt(today()) + '</div>';
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;font-size:12px;color:#5C656C"><span style="background:#2B3034;color:#fff;border-radius:6px;padding:3px 9px;font-size:11px;line-height:1.35">Fuente: <span style="color:#3DD6C9;font-weight:700">' + esc(shFuente()) + '</span></span><span style="text-align:right">Dr. Mauro Torterolo · ' + A.fmt(today()) + '</span></div>';
       w.querySelector('.shbody').appendChild(nodo);
       return w;
     }
@@ -9589,8 +9604,8 @@
         if (nav) nav.hidden = true;
         main.innerHTML = pobHTML();
         // el tambo en la población: cada tarjeta se comparte como imagen, con el nombre del tambo elegido
-        if (state.pobVista === 'msj') { SHX = { nombre: 'Población de tambos', fecha: today() }; vetCompartir(main); }
-        if (state.pobVista === 'tambo' && POB && POB.filas) { var fx = POB.filas.filter(function (x) { return pobKey(x) === state.pobTb; })[0] || POB.filas.filter(function (x) { return !x.sin && !x.error; }).sort(function (a, b) { return a.nombre.localeCompare(b.nombre, 'es'); })[0]; if (fx) SHX = { nombre: fx.nombre, fecha: fx.ref }; vetCompartir(main); }
+        if (state.pobVista === 'msj') { SHX = { nombre: 'Población de tambos', fecha: today(), fuente: pobFuente() }; vetCompartir(main); }
+        if (state.pobVista === 'tambo' && POB && POB.filas) { var fx = POB.filas.filter(function (x) { return pobKey(x) === state.pobTb; })[0] || POB.filas.filter(function (x) { return !x.sin && !x.error; }).sort(function (a, b) { return a.nombre.localeCompare(b.nombre, 'es'); })[0]; if (fx) SHX = { nombre: fx.nombre, fecha: fx.ref, fuente: SH_PROG[fx.origen] || 'SysCaw' }; vetCompartir(main); }
         return;
       }
       if (state.rp) {
