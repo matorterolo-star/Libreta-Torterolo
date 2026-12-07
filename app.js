@@ -1236,13 +1236,12 @@
       $('#btnIdsB').hidden = !(!esOperario() && DB.idsMano);
       $('#btnArch').hidden = $('#btnLnk').hidden; // el mismo tambo que va por link puede ir por archivo // FOSAPP, DHM y DelPro: solo por link
       $('#btnGh').hidden = !esVet(); $('#btnGh').textContent = ghToken() ? 'Permiso de GitHub para links: cargado (cambiar)' : 'Cargar permiso de GitHub para links';
-      $('#btnInf').hidden = !(esVet() && DB.hist && DB.animales.length);
       // productor con un tambo de FOSAPP que le llegó por link: no carga archivos ni códigos; los datos le llegan por el link
       var porLink = !esVet() && tamboAct() && tamboAct().lnkIn;
       $('#btnLnkBuscar').hidden = !porLink;
       $('#btnCambiar').hidden = !esVet() && (DB.origen === 'dhm' || DB.origen === 'delpro') && !(tamboAct() && tamboAct().arch); // DHM y DelPro: solo los carga el veterinario, salvo que le llegue por archivo // DHM y DelPro: solo los carga el veterinario
       $('#btnCambiar').textContent = DB.origen === 'fosapp' && !esVet() ? 'Actualizar este tambo (cargar el respaldo de FOSAPP)' : 'Actualizar este tambo (cargar respaldo)';
-      ['#btnPob', '#btnBase', '#btnBaseIn', '#btnVetClave'].forEach(function (s) { $(s).hidden = !esVet(); });
+      ['#btnPob', '#btnBase', '#btnNFos', '#btnBaseIn', '#btnVetClave'].forEach(function (s) { $(s).hidden = !esVet(); });
       $('#sheet .sheet-card').classList.toggle('vet', esVet());
       $('#sheet .sheet-card').classList.toggle('fos', esVet() && externo(DB.origen)); // FOSAPP: el veterinario le pone el nombre al tambo
       Array.prototype.forEach.call(document.querySelectorAll('#sheet .sg'), function (g, i) { g.classList.remove('abierto'); });
@@ -1292,6 +1291,7 @@
 
     /* ----- navegación ----- */
     function setTab(t) {
+      if (t === 'buscar') state.bInf = false; // Buscar abre siempre en caravanas
       state.tab = t; state.rp = null; state.informe = false; state.pobl = false; state.voy = false; state.voyLista = null; state.ayu = false;
       try { if (location.hash) location.hash = ''; } catch (e) {}
       render(); window.scrollTo(0, 0);
@@ -1467,6 +1467,95 @@
     }
 
     /* ----- pestaña Buscar ----- */
+    /* ----- Buscar › Informes (5/12/2026, opción A): buscador por palabras de tarjetas, listas e informes de la libreta -----
+       El índice se arma con lo que la app muestra de verdad (los mismos títulos y descripciones de cada tarjeta, en el modo en
+       que se está: las tarjetas VET solo aparecen en modo veterinario), más algunas palabras de uso común para cada una. */
+    var MOSCAP = null, INFIDX = null;
+    var INF_SIN = {
+      'Reposición proyectada': 'descarte reemplazo reposicion crecer crecimiento vaquillonas preñadas', 'Lectura del tambo': 'resumen opinion proyeccion semaforo',
+      'Para secar': 'secado secar secas', 'Yo te ayudo': 'programar secados preparto almanaque tandas', 'Voy mañana': 'visita tacto tocar liberar',
+      'Monitoreo del año': 'monitoreo anual fosapp indicadores metas alerta semaforo abortos bajas podales uterinas mastitis', 'Tasas cada 21 días': 'tasa preñez servicio concepcion ciclos 21', 'Reproducción por lactancia': 'primiparas multiparas lactancia', 'Evolución': 'zafras comparar años historia',
+      'Tactos de la zafra': 'tacto diagnostico preñez', 'Celos perdidos': 'celo detección', 'Partos por mes': 'paricion partos', 'Rodeo por mes': 'ordeñe secas preparto proyeccion',
+      'Proyección de guachera': 'terneras guachera crianza sexado', 'Ordeñe y secas': 'bajas vendidas muertas descarte ventas', 'Salidas tempranas': 'bajas muertas vendidas',
+      'Vacas por año': 'crecimiento vaca masa', 'Índice del tambo': 'mejores peores ranking top medalla', 'Condición corporal': 'cc estado corporal flaca gorda',
+      'Mastitis': 'mastitis tratamientos ubre clinica', 'Siempre abajo': 'leche baja malas producción', 'Curva de lactancia': 'leche dias en leche',
+      'Para tactar · vacas': 'tacto tactar diagnostico', 'Para tactar · vaquillonas': 'tacto tactar diagnostico', 'Para venta': 'venta descarte vender',
+      'Partos atrasados': 'atrasado vencido', 'Próximos partos': 'partos parto', 'Listado de parches': 'parches excel', 'Listado de animales': 'excel lista', 'Lista para revisación': 'excel tacto imprimir',
+      'Informes': 'toros toro semen pajuelas inseminador inseminadores sexado consumo', 'Calendario sanitario': 'vacunas sanidad plan sanitario', 'Sanidad': 'vacunas sanidad plan sanitario',
+      'Reproducción de vaquillonas': 'vaquillonas concepcion servicios', 'Inseminadores': 'pago liquidacion inseminador'
+    };
+    function normInf(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+    function infIndice() {
+      var ck = (PERFIL.nombre || '') + '|' + (DB.cargada || DB.fecha || '') + '|' + DB.animales.length + '|' + esVet();
+      if (INFIDX && INFIDX.k === ck) return INFIDX.L;
+      var L = [], vis = {}, TABN = { rodeo: 'Rodeo', leche: 'Leche', tareas: 'Tareas' };
+      var keep = { msec: state.msec, cat: state.cat, desp: state.desp, secarLista: state.secarLista };
+      var add = function (o) { var id = o.tab + '|' + (o.sec || '') + '|' + (o.cat || '') + '|' + o.key; if (vis[id] || !o.t) return; vis[id] = 1; o.tabN = TABN[o.tab]; o.h = normInf(o.t + ' ' + (o.d || '') + ' ' + (o.sec || '') + ' ' + (INF_SIN[o.key] || INF_SIN[o.t] || '') + ' ' + (o.sec && INF_SIN[o.sec] && o.kind === 'sec' ? INF_SIN[o.sec] : '')); L.push(o); };
+      var leer = function (html, tab, sec, cat) {
+        var d = document.createElement('div'); d.innerHTML = html;
+        Array.prototype.forEach.call(d.querySelectorAll('h2'), function (h) {
+          var s = h.closest('section'), sh = h.closest('.sechead'), lr = h.closest('.lrow');
+          if (s && (s.classList.contains('fijo') || s.querySelector('h2') !== h)) return;
+          var tx = h.textContent.replace(/\bVET\b/g, '').replace(/\s+/g, ' ').trim(), key = tx.split(' · ')[0].trim();
+          if (sh) add({ kind: 'desp', key: sh.dataset.desp, t: tx, d: descDe(sh.dataset.desp), tab: tab, sec: sec, cat: cat, vet: /VET/.test(h.textContent) });
+          else if (lr) { var sm = lr.querySelector('small'); add({ kind: 'lrow', key: lr.dataset.a, t: tx, d: sm ? sm.textContent : '', tab: tab, sec: sec, cat: cat }); }
+          else if (s) add({ kind: 'card', key: key, t: key, d: descDe(key), tab: tab, sec: sec, cat: cat, vet: esVet() && soloVetCard(key) });
+        });
+        Array.prototype.forEach.call(d.querySelectorAll('button.voyent'), function (b) { var bb = b.querySelector('b'), sm = b.querySelector('small'); add({ kind: 'act', key: b.dataset.a, t: bb ? bb.textContent.replace(/\bVET\b/g, '').trim() : '', d: sm ? sm.textContent : '', tab: tab, vet: /VET/.test(b.textContent) }); });
+      };
+      try {
+        ['rodeo', 'leche', 'tareas'].forEach(function (tab) {
+          MOSCAP = {}; state.cat = 'todas';
+          var html = '';
+          try { html = tab === 'rodeo' ? rodeoTodasHTML() : tab === 'leche' ? lecheHTML() : tareasHTML(); } catch (e) {}
+          leer(html, tab, null, tab === 'rodeo' ? 'todas' : null);
+          (MOSCAP[tab] || []).forEach(function (g) {
+            add({ kind: 'sec', key: g[0], t: g[0], d: (MS_DESC[g[0]] || ''), tab: tab, sec: g[0], cat: tab === 'rodeo' ? 'todas' : null, vet: g[0] === 'Informes' });
+            if (g[1] && g[1] !== 'x') leer(g[1], tab, g[0], tab === 'rodeo' ? 'todas' : null);
+          });
+        });
+        MOSCAP = null;
+        var gr = grupos();
+        ['vaca', 'seca', 'vaquillona'].forEach(function (c) { if (!gr[c]) return; state.cat = c; try { leer(rodeoHTML(), 'rodeo', null, c); } catch (e) {} });
+      } finally { MOSCAP = null; state.msec = keep.msec; state.cat = keep.cat; state.desp = keep.desp; state.secarLista = keep.secarLista; }
+      // en las categorías (En ordeñe, Vaquillonas…) la tarjeta dice dónde está
+      L.forEach(function (o) { if (o.tab === 'rodeo' && o.cat && o.cat !== 'todas') o.where = GL[o.cat]; else if (o.sec && o.kind !== 'sec') o.where = o.sec; });
+      INFIDX = { k: ck, L: L };
+      return L;
+    }
+    function infBuscar(q) {
+      var tk = normInf(q).split(/\s+/).filter(Boolean); if (!tk.length) return [];
+      return infIndice().map(function (o, i) {
+        if (!tk.every(function (w) { return o.h.indexOf(w) >= 0; })) return null;
+        var tn = normInf(o.t), sc = tk.every(function (w) { return tn.indexOf(w) === 0; }) ? 0 : tk.every(function (w) { return tn.indexOf(w) >= 0; }) ? 1 : 2;
+        return { o: o, i: i, sc: sc + (o.kind === 'sec' ? 0.5 : 0) };
+      }).filter(Boolean).sort(function (a, b) { return a.sc - b.sc || a.i - b.i; });
+    }
+    function infResultadosHTML() {
+      var q = (state.qi || '').trim();
+      if (!q) return '<p class="hint">Escribí una palabra: secar, descarte, toros, mastitis, tacto, guachera…</p>';
+      var R = infBuscar(q);
+      if (!R.length) return '<p class="hint">No hay tarjetas ni listas con "' + esc(q) + '". Probá con otra palabra.</p>';
+      return '<h2 class="h">' + R.length + (R.length === 1 ? ' resultado' : ' resultados') + '</h2>' + R.slice(0, 30).map(function (r) {
+        var o = r.o;
+        return '<button class="irow" data-inf="' + r.i + '"><span class="pttl"><b>' + esc(o.t) + (o.vet ? ' ' + VTAG : '') + '</b><small>' + esc(o.d || (o.kind === 'sec' ? 'Sección' : '')) + '</small></span><span class="itag">' + o.tabN + (o.where ? ' › ' + esc(o.where) : '') + '</span></button>';
+      }).join('');
+    }
+    function infIr(i) {
+      var o = (INFIDX && INFIDX.L || [])[i]; if (!o) return;
+      state.msec = state.msec || {}; state.desp = state.desp || {};
+      if (o.tab === 'rodeo') state.cat = o.cat || 'todas';
+      state.msec[o.tab] = o.sec || null; state.rindVer = null;
+      if (o.kind === 'card') FICHA_AB[o.key] = 1;
+      if (o.kind === 'desp') state.desp[o.key] = true;
+      setTab(o.tab);
+      var el = null;
+      if (o.kind === 'act') { el = document.querySelector('[data-a="' + o.key + '"]'); if (el) el.click(); return; }
+      if (o.kind === 'desp') el = document.querySelector('[data-desp="' + o.key + '"]');
+      else if (o.kind === 'lrow') el = document.querySelector('.lrow[data-a="' + o.key + '"]');
+      else if (o.kind === 'card') el = Array.prototype.filter.call(document.querySelectorAll('section h2'), function (h) { return h.textContent.indexOf(o.key) === 0; })[0];
+      if (el) { var s = el.closest('section') || el; s.scrollIntoView({ block: 'start' }); s.classList.add('iflash'); setTimeout(function () { s.classList.remove('iflash'); }, 1600); }
+    }
     function buscarHTML() {
       var L = lista(), c = A.conteo(L), nDesc = L.filter(function (a) { return a.rech; }).length;
       var fl = [['todas', 'Todas', L.length]];
@@ -1482,16 +1571,22 @@
         if (nTop) fl.push(['itop', 'Top 10%', nTop]);
         if (nPeor) fl.push(['ipeor', 'Peores 10%', nPeor]);
       }
-      return '<div class="searchbox"><label class="sr" for="q">Caravana, nombre o ID electrónico (últimos 8 números)</label>' +
+      var inf = !!state.bInf && !esOperario();
+      var binf = esOperario() ? '' : '<button type="button" class="binf" data-a="binf" aria-pressed="' + inf + '" aria-label="Buscar informes"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 3v5h5M9 13h6M9 17h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><small>Informes</small></button>';
+      if (inf) return '<div class="searchbox sbinf"><label class="sr" for="q">Tarjeta, informe o lista</label><span class="qwrap">' +
+        '<svg class="mag" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>' +
+        '<input id="q" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Tarjeta, informe o lista" inputmode="text" value="' + esc(state.qi || '') + '"></span>' + binf + '</div><div id="results"></div>';
+      return '<div class="searchbox sbinf"><label class="sr" for="q">Caravana, nombre o ID electrónico (últimos 8 números)</label><span class="qwrap">' +
         '<svg class="mag" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>' +
         '<input id="q" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Caravana, nombre o ID" style="padding-right:72px" ' + tecladoAttr() + ' value="' + esc(state.q) + '">' +
-        '<button type="button" class="kbtog" id="kbtog" aria-label="Cambiar teclado" style="position:absolute;right:12px;top:50%;transform:translateY(-62%);min-width:52px;height:38px;padding:0 10px;border:0;border-radius:10px;background:var(--bg);color:var(--muted);font:700 14px var(--sans);letter-spacing:.04em;margin:0">' + (tecladoNum() ? 'ABC' : '123') + '</button></div>' + catsHTML() +
+        '<button type="button" class="kbtog" id="kbtog" aria-label="Cambiar teclado" style="position:absolute;right:12px;top:50%;transform:translateY(-62%);min-width:52px;height:38px;padding:0 10px;border:0;border-radius:10px;background:var(--bg);color:var(--muted);font:700 14px var(--sans);letter-spacing:.04em;margin:0">' + (tecladoNum() ? 'ABC' : '123') + '</button></span>' + binf + '</div>' + catsHTML() +
         '<div class="filters" role="group" aria-label="Filtrar por estado">' + fl.map(function (f) {
           return '<button class="fchip ' + f[0] + '" data-f="' + f[0] + '" aria-pressed="' + (state.filtro === f[0]) + '">' + f[1] + ' <b>' + f[2] + '</b></button>';
         }).join('') + '</div><div id="results"></div>';
     }
     function updateResults() {
       var box = $('#results'); if (!box) return;
+      if (state.bInf && !esOperario()) { box.innerHTML = infResultadosHTML(); return; }
       var q = state.q.trim(), f = state.filtro, html = '', list;
       if (q) {
         // busca dentro de la categoría elegida; si no está, avisa en qué otra categoría aparece
@@ -1855,7 +1950,8 @@
       '.evtipos{flex-wrap:wrap}.evrap{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 0}.evrap .fchip{min-height:36px;padding:5px 12px;font-size:13.5px}' +
       '.evk{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:var(--navy);color:#fff;border-radius:14px;padding:12px 8px;margin:6px 0 10px;text-align:center}' +
       '.evk b{display:block;font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}.evk small{display:block;font-size:11.5px;letter-spacing:.03em;color:var(--gold);font-weight:700;margin-top:3px}' +
-      '.evk div:first-child b{font-size:28px}.evtb{margin:4px 0 12px}.evtb td:first-child,.evtb th:first-child{text-align:left}.evtb td small{color:var(--muted);font-weight:600}' +
+      '.evk div:first-child b,.evk>button:first-child b{font-size:28px}.evk>button{background:none;border:0;color:inherit;font:inherit;padding:4px 0;border-radius:10px;cursor:pointer}.evk>button[aria-pressed=true]{background:rgba(255,255,255,.14)}.evk>button.off{opacity:.45}.evfil{margin:-4px 0 8px;font-size:13.5px;color:var(--muted)}' +
+      '.evtb{margin:4px 0 12px}.evtb td:first-child,.evtb th:first-child{text-align:left}.evtb td small{color:var(--muted);font-weight:600}' +
       '.evbar{display:inline-block;height:6px;border-radius:3px;background:var(--gold);vertical-align:middle;margin-right:6px;opacity:.85}' +
       '.evdet td{text-align:left;font-size:14px;padding:8px 4px}.evdet th{text-align:left;font-size:12.5px;color:var(--muted)}.evdet td:first-child b{font-size:15px}.evdet tr[data-rp]{cursor:pointer}.evdet td small{color:var(--muted)}' +
       '.evvac{margin:10px 0 4px;color:var(--muted);font-size:14.5px}' +
@@ -1886,17 +1982,29 @@
       var cuenta = function (t, LL) { return t === 'parto' ? LL.filter(function (o) { return !o.ab; }).length : LL.length; };
       h += '<div class="inscard"><h4>Período</h4>' + per + '</div><div class="evgrid">' + EV_T.map(function (x) {
         var n = cuenta(x[0], x[0] === tipo ? L : evCalc(x[0], F[0], F[1]));
-        return '<button class="evcel" data-evt="' + x[0] + '" aria-pressed="' + (tipo === x[0]) + '"><b>' + nf(n) + '</b><small>' + x[1] + '</small></button>';
+        return '<button class="evcel" data-evt="' + x[0] + '" aria-pressed="' + (tipo === x[0]) + '"><b data-nk="evc|' + x[0] + '" data-nv="' + n + '">' + nf(n) + '</b><small>' + x[1] + '</small></button>';
       }).join('') + '</div>';
       var cab = '<div class="evcab"><div><h3>' + nomT + '</h3><small>Del ' + A.fmt(F[0]) + ' al ' + A.fmt(F[1]) + '</small></div>' + (L.length ? '<button class="evxls" data-a="evxls" aria-label="Bajar Excel con el listado" title="Excel con el listado">' + EV_XLS + '</button>' : '') + '</div>';
       if (!L.length) return h + cab + '<p class="evvac">No hay ' + nomT.toLowerCase() + ' registrados en este período' + (tipo === 'trat' || tipo === 'secado' ? '. Si el tambo no anota estos eventos en el programa, no aparecen.' : '.') + '</p></section>';
       var R = evResumen(tipo, L);
-      h += cab + '<div class="evk">' + R.k.map(function (q) { return '<div><b>' + (typeof q[1] === 'number' ? nf(q[1]) : esc(String(q[1]))) + '</b><small>' + q[0] + '</small></div>'; }).join('') + '</div>';
-      R.t.forEach(function (tb) {
+      // filtro por categoría (6/12/2026): en servicios, celos y partos, tocar Vacas o Vaquillonas en los números de arriba
+      // filtra el resumen, la lista y el Excel; tocar el total (o Animales) vuelve a todo. Los números de arriba quedan del total.
+      var fcat = (tipo === 'serv' || tipo === 'celo' || tipo === 'parto') ? state.evCat || null : null;
+      if (fcat) { L = L.filter(function (o) { return fcat === 'vq' ? o.vq : !o.vq; }); state.evL.L = L; state.evL.cat = fcat; } else state.evL.cat = null;
+      var Rt = fcat ? evResumen(tipo, L) : R;
+      h += cab + '<div class="evk' + (fcat !== null || tipo === 'serv' || tipo === 'celo' || tipo === 'parto' ? ' evkf' : '') + '">' + R.k.map(function (q, qi) {
+        var kc = q[0] === 'Vacas' ? 'v' : q[0] === 'Vaquillonas' ? 'vq' : '', puede = tipo === 'serv' || tipo === 'celo' || tipo === 'parto';
+        var inner = '<b' + (typeof q[1] === 'number' ? ' data-nk="evk|' + qi + '" data-nv="' + q[1] + '"' : '') + '>' + (typeof q[1] === 'number' ? nf(q[1]) : esc(String(q[1]))) + '</b><small>' + q[0] + '</small>';
+        if (!puede || q[0] === 'Hembras') return '<div>' + inner + '</div>';
+        return '<button data-evcat="' + kc + '" aria-pressed="' + (fcat ? fcat === kc : false) + '"' + (fcat && fcat !== kc ? ' class="off"' : '') + '>' + inner + '</button>';
+      }).join('') + '</div>' + (fcat ? '<p class="evfil">Solo ' + (fcat === 'vq' ? 'vaquillonas' : 'vacas') + ': ' + nf(L.length) + ' ' + nomT.toLowerCase() + '. <button class="lnk" data-evcat="">Ver todo</button></p>' : '');
+      if (!L.length) return h + '</section>';
+      Rt.t.forEach(function (tb) {
         var mx = Math.max.apply(null, tb[1].map(function (f) { return typeof f[1] === 'number' ? f[1] : 0; }).concat([1]));
         h += '<div class="evbloq">' + (tb[0] ? '<h4>' + esc(tb[0]) + '</h4>' : '') + '<table class="tbl evtb"><tbody>' + tb[1].map(function (f) {
           var num = typeof f[1] === 'number';
-          return '<tr><td>' + esc(f[0]) + '</td><td>' + (num ? '<span class="evbar" style="width:' + Math.round(f[1] / mx * 60) + 'px"></span>' + nf(f[1]) + (tb[2] ? ' <small>' + pct(f[1], tb[2]) + '</small>' : '') : esc(String(f[1]))) + '</td></tr>';
+          var ky = esc(tb[0] + '|' + f[0]);
+          return '<tr><td>' + esc(f[0]) + '</td><td>' + (num ? '<span class="evbar" data-bk="evb|' + ky + '" style="width:' + Math.round(f[1] / mx * 60) + 'px"></span><span data-nk="evt|' + ky + '" data-nv="' + f[1] + '">' + nf(f[1]) + '</span>' + (tb[2] ? ' <small data-nk="evp|' + ky + '" data-nv="' + (f[1] / tb[2] * 100) + '" data-nd="1" data-ns="%">' + pct(f[1], tb[2]) + '</small>' : '') : esc(String(f[1]))) + '</td></tr>';
         }).join('') + (tb[3] ? '<tr><td colspan="2"><small>y ' + tb[3] + ' más (en el Excel)</small></td></tr>' : '') + '</tbody></table></div>';
       });
       if (tipo === 'secado' && L.some(function (o) { return o.dps == null && o.dpsp != null; })) h += '<p class="cap">* Días al parto probable (vacas que todavía no parieron).</p>';
@@ -1912,7 +2020,7 @@
       var E = state.evL; if (!E || !E.L.length) return;
       var C = evCols(E.tipo, true), head = ['Caravana', 'Fecha'].concat(C.map(function (c) { return c[0]; }));
       var fila = function (o) { return [/^\d+$/.test(o.rp) ? +o.rp : o.rp, A.fmt(o.f)].concat(C.map(function (c) { var v = c[1](o); return v == null ? '' : v; })); };
-      var nomT = EV_T.filter(function (x) { return x[0] === E.tipo; })[0][1];
+      var nomT = EV_T.filter(function (x) { return x[0] === E.tipo; })[0][1] + (E.cat ? (E.cat === 'vq' ? ' de vaquillonas' : ' de vacas') : '');
       var anchos = [10, 11].concat(C.map(function (c) { return /Toro|Motivo|Tratamiento|Droga|Inseminador|Resultado|Caravana hembra/.test(c[0]) ? 20 : 9; }));
       var enc = { hoja: nomT, titulo: nomT, crit: 'Del ' + A.fmt(E.d0) + ' al ' + A.fmt(E.d1), anchos: anchos, tambo: PERFIL.nombre || 'Tambo', fecha: A.fmt(today()), n: E.L.length, head: head, filas: E.L.map(fila) };
       var nombre = (nomT + ' ' + (PERFIL.nombre || '') + ' ' + E.d0 + ' a ' + E.d1).replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim() + '.xlsx', buf = xlsxConEncabezado(enc);
@@ -2026,8 +2134,8 @@
         // año pasado: a) barra gris angosta detrás, b) rayita sobre la barra, c) puntos unidos por una línea
         if (tA) {
           var ha = tA[i] * k, ya = base - ha, tt = '<title>' + m.label + ' ' + (m.anio - 1) + ': ' + tA[i] + ' partos</title>';
-          if (PM_DIS === 'a' && tA[i]) s += '<rect class="mant" x="' + (x - 3).toFixed(1) + '" y="' + ya.toFixed(1) + '" width="' + (bw + 6).toFixed(1) + '" height="' + ha.toFixed(1) + '" rx="2">' + tt + '</rect>';
-          if (PM_DIS === 'd' && tA[i]) s += '<rect class="mant" x="' + xl.toFixed(1) + '" y="' + ya.toFixed(1) + '" width="' + (x - xl - 1).toFixed(1) + '" height="' + ha.toFixed(1) + '">' + tt + '</rect>';
+          if (PM_DIS === 'a' && tA[i]) s += '<rect class="mant" data-bgrow="1" data-bk="pm|a|' + m.anio + m.label + '" x="' + (x - 3).toFixed(1) + '" y="' + ya.toFixed(1) + '" width="' + (bw + 6).toFixed(1) + '" height="' + ha.toFixed(1) + '" rx="2">' + tt + '</rect>';
+          if (PM_DIS === 'd' && tA[i]) s += '<rect class="mant" data-bgrow="1" data-bk="pm|a|' + m.anio + m.label + '" x="' + xl.toFixed(1) + '" y="' + ya.toFixed(1) + '" width="' + (x - xl - 1).toFixed(1) + '" height="' + ha.toFixed(1) + '">' + tt + '</rect>';
           if (PM_DIS === 'd') s += '<text class="mantv" x="' + (xl + BW / 2).toFixed(1) + '" y="' + (H + 13) + '" text-anchor="middle">' + (tA[i] || '–') + '</text>';
           if (PM_DIS === 'b') lin.push('<line class="mantl" x1="' + (x - 3).toFixed(1) + '" x2="' + (x + bw + 3).toFixed(1) + '" y1="' + ya.toFixed(1) + '" y2="' + ya.toFixed(1) + '">' + tt + '</line>');
           if (PM_DIS === 'c') lin.push([x + bw / 2, ya, tt]);
@@ -2038,8 +2146,8 @@
         if (inc) hayInc = true;
         if (tot[i]) {
           var cl = inc ? ' minc' : '', rz = function (y, h) { return inc ? '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" fill="url(#mraya)"/>' : ''; }, hoy = inc ? ' confirmadas hasta hoy (mes incompleto)' : '';
-          if (hv) s += '<rect class="mbv' + cl + '" x="' + x.toFixed(1) + '" y="' + (base - hv).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hv.toFixed(1) + '"><title>' + m.label + ': ' + m.n + ' vacas' + hoy + '</title></rect>' + rz(base - hv, hv);
-          if (hq) s += '<rect class="mbq' + cl + '" x="' + x.toFixed(1) + '" y="' + (base - hv - hq).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hq.toFixed(1) + '"><title>' + m.label + ': ' + mq[i].n + ' vaquillonas' + hoy + '</title></rect>' + rz(base - hv - hq, hq);
+          if (hv) s += '<rect class="mbv' + cl + '" data-bk="pm|v|' + m.anio + m.label + '" x="' + x.toFixed(1) + '" y="' + (base - hv).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hv.toFixed(1) + '"><title>' + m.label + ': ' + m.n + ' vacas' + hoy + '</title></rect>' + rz(base - hv, hv);
+          if (hq) s += '<rect class="mbq' + cl + '" data-bk="pm|q|' + m.anio + m.label + '" x="' + x.toFixed(1) + '" y="' + (base - hv - hq).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hq.toFixed(1) + '"><title>' + m.label + ': ' + mq[i].n + ' vaquillonas' + hoy + '</title></rect>' + rz(base - hv - hq, hq);
           if (!inc) s += numsDentro(x, bw, base, hv, hq, m.n, mq[i].n);
           s += '<text class="mval" x="' + (x + bw / 2).toFixed(1) + '" y="' + (base - hv - hq - 4).toFixed(1) + '" text-anchor="middle">' + tot[i] + '</text>';
         } else s += '<rect class="mzero" x="' + x.toFixed(1) + '" y="' + (H - 28) + '" width="' + bw.toFixed(1) + '" height="2" rx="1"/>';
@@ -3322,6 +3430,103 @@
         big.map(function (t) { var b = t.b; return '<tr><td>' + (t.otros ? '<i>' + esc(t.k) + '</i>' : '<b>' + esc(t.k) + '</b>') + '</td><td>' + t.n + '</td><td>' + p(b.s1ok, b.s1ok + b.s1mal) + '<small>' + b.s1ok + '/' + (b.s1ok + b.s1mal) + '</small></td><td>' + p(b.ok, b.ok + b.mal) + '<small>' + b.ok + '/' + (b.ok + b.mal) + '</small></td><td>' + p(b.ok + b.pend, t.n) + '</td></tr>'; }).join('') +
         '</tbody></table>' + (campo === 'ins' ? '<p class="cap">Con pocos servicios (menos de 20) la diferencia entre toros o inseminadores puede ser casualidad.</p>' : '');
     }
+    // pérdida histórica de preñeces de vaquillonas (5/12/2026): vaquillonas con tacto preñada (antes de su primer parto) en los
+    // últimos 3 años que ya tendrían que haber parido (300 días después del tacto): cuántas no llegaron a parir como vaquillona
+    // (abortaron, se vendieron, murieron o volvieron a servicio). Con menos de 15 casos no se descuenta nada.
+    function perdVaq(ref) {
+      var desde = A.addDays(ref, -3 * 365), n = 0, nos = 0;
+      var an = DB.animales.map(function (a) { return DB.hist[a.rp]; }).concat((DB.bajas || []).map(function (b) { return DB.hist[b.key]; }));
+      an.forEach(function (h) {
+        if (!h || !h.ta) return;
+        var p1 = h.pa && h.pa.length ? h.pa[0][0] : '9999', pn = (h.pa || []).filter(function (p) { return !/^A/.test(p[2] || ''); }), pn1 = pn.length ? pn[0][0] : null;
+        var t = h.ta.filter(function (x) { return esPren(x[1]) && x[0] < p1 && x[0] >= desde; })[0];
+        if (!t || A.diffDays(ref, t[0]) < 300) return;
+        n++;
+        if (!(pn1 && pn1 > t[0] && A.diffDays(pn1, t[0]) <= 300)) nos++;
+      });
+      return n >= 15 ? { n: n, nos: nos, p: nos / n } : { n: n, nos: nos, p: 0, poco: true };
+    }
+    // Reposición proyectada (5/12/2026, solo modo veterinario, opción A). Una sola cuenta para esta tarjeta y para la Reposición
+    // de Lectura del tambo (no se pueden contradecir):
+    // · vaca masa: promedio (ordeñe + secas) de los últimos 12 meses.
+    // · descarte habitual: en cada uno de los últimos 2 años (ventanas de 12 meses), vacas con al menos un parto vendidas o
+    //   muertas sobre la vaca masa de ese mismo año; se promedian los %. Así, si el tambo creció, el descarte no queda chico.
+    // · entran: vaquillonas preñadas por tacto, menos la pérdida histórica hasta el parto (perdVaq).
+    // · meta: mantener, crecer 5% o crecer 10% (botones arriba): hacen falta las que salen + el crecimiento sobre la vaca masa.
+    function vmProm12(fin) {
+      var ry = +fin.slice(0, 4), rm = +fin.slice(5, 7), vs = [];
+      for (var i = 0; i < 12; i++) { var mm = rm - i, yy = ry; while (mm < 1) { mm += 12; yy--; } var v = vmMes(yy + '-' + pad2(mm)); if (v) vs.push(v); }
+      return vs.length >= 6 ? vs.reduce(function (a, b) { return a + b; }, 0) / vs.length : null;
+    }
+    // vacas en ordeñe de un mes (misma fuente que vmMes): para proyectar el ordeñe con cada meta de crecimiento
+    function voMes(key) {
+      var H = DB.vovsH;
+      if (H && H.u && H.desde) {
+        var i = (+key.slice(0, 4) - +H.desde.slice(0, 4)) * 12 + (+key.slice(5, 7) - +H.desde.slice(5, 7)), s = null;
+        if (i >= 0) Object.keys(H.u).forEach(function (u) {
+          if (DB.sel && DB.sel.length && DB.sel.indexOf(+u) < 0 && DB.sel.indexOf(u) < 0) return;
+          var x = H.u[u][i]; if (x && x[0] != null) s = (s || 0) + x[0];
+        });
+        if (s) return s;
+      }
+      if (DB.desdeHist && key + '-01' < DB.desdeHist) return null;
+      return vovsMeses([{ key: key }]).vo[0];
+    }
+    function ordStats12(fin) {
+      var ry = +fin.slice(0, 4), rm = +fin.slice(5, 7), vs = [], pico = null;
+      for (var i = 0; i < 12; i++) { var mm = rm - i, yy = ry; while (mm < 1) { mm += 12; yy--; } var v = voMes(yy + '-' + pad2(mm)); if (v) { vs.push(v); if (!pico || v > pico.v) pico = { v: v, m: mm, y: yy }; } }
+      if (vs.length < 6) return null;
+      // máximo de un día (5/12/2026): el día con más vacas en ordeñe de los últimos 12 meses, con partos, secados y bajas
+      var dia = null;
+      try { var Mk = []; for (var j = 0; j < 12; j++) { var m2 = rm - j, y2 = ry; while (m2 < 1) { m2 += 12; y2--; } if (!DB.desdeHist || y2 + '-' + pad2(m2) >= DB.desdeHist.slice(0, 7)) Mk.push({ key: y2 + '-' + pad2(m2) }); } var X = vovsMeses(Mk); X.mx.forEach(function (v) { if (v != null && (dia == null || v > dia)) dia = v; }); } catch (e) {}
+      if (dia != null && dia < pico.v) dia = Math.round(pico.v);
+      return { avg: vs.reduce(function (a, b) { return a + b; }, 0) / vs.length, pico: pico, dia: dia };
+    }
+    function repoCalc(ref) {
+      var dh = DB.desdeHist || null, vm = vmProm12(ref);
+      if (!vm || vm < 10) return null;
+      var W = [];
+      for (var k = 0; k < 2; k++) {
+        var f1 = A.addDays(ref, -365 * k), f0 = A.addDays(f1, -365);
+        if (dh && A.diffDays(dh, f0) > 35) break; // sin historia para ese año
+        var vk = k ? vmProm12(f1) : vm; if (!vk) break;
+        var nb = 0;
+        (DB.bajas || []).forEach(function (b) {
+          if (!b.bFecha || b.bFecha <= f0 || b.bFecha > f1) return;
+          var h = DB.hist[b.key], adulta = h && h.pa ? h.pa.some(function (pp) { return pp[0] <= b.bFecha; }) : (b.cat === 'vaca' || b.cat === 'seca');
+          if (adulta) nb++;
+        });
+        W.push({ n: nb, vm: vk, p: nb / vk * 100 });
+      }
+      if (!W.length) return null;
+      var pD = W.reduce(function (a, w) { return a + w.p; }, 0) / W.length, nec = Math.round(pD / 100 * vm);
+      var Q = DB.animales.filter(function (a) { return a.cat === 'vaquillona'; }), qp = Q.filter(function (a) { return a.estado === 'prenada'; }).length;
+      var PV = perdVaq(ref), qd = Math.round(qp * PV.p);
+      return { vm: vm, W: W, pD: pD, nec: nec, qp: qp, qd: qd, qa: qp - qd, qn: Q.length - qp, PV: PV };
+    }
+    function reposicionHTML() {
+      if (!esVet()) return '';
+      var ref = DB.fecha || today(), R = repoCalc(ref);
+      if (!R || (!R.nec && !R.qp)) return '';
+      var cre = state.repCre || 0, ncre = Math.round(cre / 100 * R.vm), need = R.nec + ncre, falta = need - R.qa, pR = R.qa / R.vm * 100, pN = need / R.vm * 100;
+      var meta = cre ? 'crecer ' + cre + '%' : 'mantener el rodeo';
+      var bal = falta > 0 ? '<b style="color:var(--vacia)">Para ' + meta + ' ' + (falta === 1 ? 'falta 1 vaquillona' : 'faltan ' + nf(falta) + ' vaquillonas') + '</b>'
+        : '<b style="color:var(--prenada)">Alcanzan para ' + meta + (falta < 0 ? ': ' + (falta === -1 ? 'sobra 1' : 'sobran ' + nf(-falta)) : '') + '</b>';
+      var OS = ordStats12(ref), fx = 1 + cre / 100, vO = function (c) { return OS ? nf(Math.round(OS.avg * (1 + c / 100))) : null; };
+      var bot = '<div class="secreg"><div class="rcut">' + [[0, 'Mantener'], [5, 'Crecer 5%'], [10, 'Crecer 10%']].map(function (x) { return '<button class="fchip" data-repcre="' + x[0] + '" aria-pressed="' + (cre === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div></div>';
+      var proy = '<div class="gfila"><span>Vaca masa</span><b data-nk="rep|vm" data-nv="' + Math.round(R.vm * fx) + '">' + nf(Math.round(R.vm * fx)) + '</b></div>' +
+        (OS ? '<div class="gfila"><span>En ordeñe, promedio</span><b data-nk="rep|avg" data-nv="' + Math.round(OS.avg * fx) + '">' + nf(Math.round(OS.avg * fx)) + '</b></div><div class="gfila"><span>En ordeñe, mes pico (promedio)</span><b data-nk="rep|pico" data-nv="' + Math.round(OS.pico.v * fx) + '">' + nf(Math.round(OS.pico.v * fx)) + '</b></div>' + (OS.dia != null ? '<div class="gfila"><span>En ordeñe, máximo de un día</span><b data-nk="rep|dia" data-nv="' + Math.round(OS.dia * fx) + '">' + nf(Math.round(OS.dia * fx)) + '</b></div>' : '') : '');
+      var anios = R.W.map(function (w, i) { return (i ? 'el año anterior ' : 'los últimos 12 meses ') + nf(w.n) + ' de ' + nf(Math.round(w.vm)) + ' (' + nf(w.p, 1) + '%)'; }).join(' y ');
+      return '<section class="card"><h2>Reposición proyectada</h2>' + bot +
+        '<div class="kpis kpis2"><div class="tp"><span>Entran</span><b>' + nf(pR, 1) + '%</b><span>' + nf(R.qp) + (R.qp === 1 ? ' preñada' : ' preñadas') + (R.qd ? ' − ' + nf(R.qd) + ' pérdida' : '') + '</span></div>' +
+        '<div><span>' + (cre ? 'Hacen falta' : 'Salen (habitual)') + '</span><b data-nk="rep|pn" data-nv="' + pN + '" data-nd="1" data-ns="%">' + nf(pN, 1) + '%</b><span>~' + nf(R.nec) + ' salen' + (cre ? ' + ' + nf(ncre) + ' para crecer' : ' por año') + '</span></div></div>' +
+        '<p class="cap" style="margin:14px 0 0;font-weight:700">' + (cre ? 'Creciendo ' + cre + '%' : 'Manteniendo') + '</p>' + proy +
+        '<div class="gfila"><span>Balance</span>' + bal + '</div>' +
+        '<details class="nota"><summary>Cómo se calcula</summary><p class="cap">Vaca masa: promedio de vacas en ordeñe + secas de los últimos 12 meses (' + nf(Math.round(R.vm)) + '). Todos los % son sobre ese número. ' +
+        'Entran: vaquillonas preñadas por tacto que figuran hoy en el programa (las servidas sin tacto y las vacías no cuentan), menos la pérdida histórica hasta el parto: ' + (R.PV.poco ? 'no se descuenta nada, porque hay pocas vaquillonas con tacto preñada y parto vencido para calcularla (' + nf(R.PV.n) + ', hacen falta 15).' : 'de las ' + nf(R.PV.n) + ' vaquillonas con tacto preñada en los últimos 3 años que ya tendrían que haber parido, ' + nf(R.PV.nos) + ' no parieron como vaquillona (abortaron, se vendieron, murieron o volvieron a servicio): ' + nf(R.PV.p * 100, 1) + '%, que son ' + nf(R.qd) + ' de las ' + nf(R.qp) + ' preñadas de hoy.') +
+        ' Salen (descarte habitual): vacas con al menos un parto vendidas o muertas, cada año sobre la vaca masa de ese mismo año, promediado: ' + anios + '. Así, si el tambo viene creciendo, el descarte no queda chico. ' +
+        'Crecer 5% o 10%: a las que salen se suma ese % de la vaca masa de los últimos 12 meses. Vacas en ordeñe con cada meta: el promedio, el mes de más vacas en ordeñe (su promedio) y el día con más vacas en ordeñe de los últimos 12 meses' + (OS ? ' (' + nf(Math.round(OS.avg)) + ', ' + nf(Math.round(OS.pico.v)) + (OS.dia != null ? ' y ' + nf(OS.dia) : '') + ')' : '') + ', con el mismo crecimiento: se mantiene la relación entre vacas en ordeñe y vaca masa del último año.</p></details></section>';
+    }
     function vaqHTML() {
       if (DB.fuente !== 'syscaw' || !DB.hist) return '';
       var ref = DB.fecha || today(), y = +ref.slice(0, 4); if (ref.slice(5) < '05-01') y--;
@@ -3799,6 +4004,192 @@
         (filas ? '<details class="nota"><summary>Ver las ' + R.sal.length + ' vacas</summary><table class="tbl"><thead><tr><th>Caravana</th><th>Parto</th><th>Días</th><th>Salida</th></tr></thead><tbody>' + filas + '</tbody></table></details>' : '') +
         '<details class="nota"><summary>Cómo se calcula</summary><p class="cap">Partos de vacas y vaquillonas del ' + A.fmt(A.addDays(desde, 1)) + ' al ' + A.fmt(hasta) + ' (12 meses que terminan ' + SALT.dias + ' días antes del ' + SRCbase() + ' del ' + A.fmt(ref) + ', para que todas hayan cumplido los ' + SALT.dias + ' días), sin abortos. Cuenta las que se vendieron o murieron antes de cumplir ' + SALT.dias + ' días de paridas. Referencia: hasta ' + SALT.ok + '% está bien, entre ' + SALT.ok + ' y ' + SALT.mal + '% hay que mirarlo, más de ' + SALT.mal + '% es un problema del período de transición (preparto, parto y arranque de la lactancia). 1ª = primípara.</p></details></section>';
     }
+    /* ----- Monitoreo del año (6/12/2026): lo que hace el Monitoreo anual de FOSAPP, para todos los programas -----
+       Arriba el semáforo del año (metas y alertas de FOSAPP; vaquillonas preñadas/VM 30% y mastitis 25% las fijó Mauro;
+       la alerta sigue la regla de FOSAPP: 80% de la meta si más alto es mejor, 1,3 veces si más bajo es mejor).
+       Abajo, mes a mes: ordeñe y secas, partos, concepción por mes de servicio y mastitis. Año calendario; el año en curso
+       llega hasta el mes del respaldo. Lo que el tambo nunca anota (uterinas, podales, mastitis) sale "sin registros", no 0%. */
+    var MON_IND = [
+      { k: 'vovm', g: 'Rodeo', t: 'En ordeñe / vaca masa', m: 85, a: 68, up: 1 },
+      { k: 'pv', g: 'Rodeo', t: 'Partos de vacas / VM', m: 70, a: 56, up: 1 },
+      { k: 'pq', g: 'Rodeo', t: 'Partos de vaquillonas / VM', m: 25, a: 20, up: 1 },
+      { k: 'baj', g: 'Rodeo', t: 'Bajas de vacas / VM', m: 20, a: 26, up: 0 },
+      { k: 'prv', g: 'Reproducción', t: 'Vacas preñadas / VM', m: 75, a: 60, up: 1 },
+      { k: 'prq', g: 'Reproducción', t: 'Vaquillonas preñadas / VM', m: 30, a: 24, up: 1 },
+      { k: 'con', g: 'Reproducción', t: 'Concepción', m: 40, a: 32, up: 1 },
+      { k: 'abo', g: 'Reproducción', t: 'Abortos / VM', m: 5, a: 6.5, up: 0 },
+      { k: 'mas', g: 'Sanidad', t: 'Mastitis, primeros casos / VO', m: 25, a: 32.5, up: 0 },
+      { k: 'ute', g: 'Sanidad', t: 'Uterinas / VM', m: 3, a: 3.9, up: 0 },
+      { k: 'pod', g: 'Sanidad', t: 'Podales / VM', m: 7, a: 9.1, up: 0 },
+      { k: 'cri', g: 'Sanidad', t: 'Mortandad en la cría', m: 7, a: 9.1, up: 0 }
+    ];
+    var MONC = { k: null };
+    function monAnios() {
+      var ref = DB.fecha || today(), y = +ref.slice(0, 4), d = (DB.desdeHist || A.addDays(ref, -730)).slice(0, 10), out = [y];
+      for (var j = 1; j <= 3; j++) if (d <= (y - j) + '-01-31') out.push(y - j);
+      return out;
+    }
+    function monEstado(ind, v) { if (v == null) return ''; return ind.up ? (v >= ind.m ? 'ok' : v >= ind.a ? 'at' : 'mal') : (v <= ind.m ? 'ok' : v <= ind.a ? 'at' : 'mal'); }
+    function monCalc(y) {
+      var ref = DB.fecha || today(), k = (DB.guardada || 0) + '|' + (DB.sel ? DB.sel.join(',') : '') + '|' + DB.animales.length + '|' + y + '|' + ref;
+      if (MONC.k === k) return MONC.r;
+      var mMax = +ref.slice(0, 4) > y ? 12 : +ref.slice(5, 7), M = [];
+      for (var i = 1; i <= mMax; i++) M.push({ key: y + '-' + pad2(i), label: A.MESES[i - 1], anio: y });
+      var d0 = y + '-01-01', fM = finMes(M[M.length - 1].key), d1 = fM < ref ? fM : ref;
+      var z = function () { return M.map(function () { return 0; }); }, mi = function (f) { return +f.slice(5, 7) - 1; };
+      var R = { y: y, M: M, d0: d0, d1: d1, curso: d1 < y + '-12-31', vo: [], vs: [], vm: [], pv: z(), pq: z(), sv: z(), ok: z(), mal: z(), pend: z(), prq: z(), abo: z(), vend: z(), muer: z(), otr: z(), mas: z(), mas1: z(), ute: z(), pod: z(), th: z(), tm: z() };
+      M.forEach(function (m) { var o = voMes(m.key), v = vmMes(m.key); R.vo.push(o); R.vm.push(v); R.vs.push(o != null && v != null ? Math.max(0, v - o) : null); });
+      evCalc('parto', d0, d1).forEach(function (o) { if (o.ab) return; var i = mi(o.f); if (o.vq) R.pq[i]++; else R.pv[i]++; o.cr.forEach(function (c) { if (c === 'H') R.th[i]++; }); });
+      var vistos = {};
+      infLista().forEach(function (x) {
+        var fs = (x.h.ab || []).concat((x.h.pa || []).filter(function (p) { return /^A/.test(p[2] || ''); }).map(function (p) { return p[0]; }));
+        fs.forEach(function (f) { if (!f || f < d0 || f > d1 || !enSel(unidadEn(x, f))) return; var kk = x.a.rp + '|' + f; if (vistos[kk]) return; vistos[kk] = 1; R.abo[mi(f)]++; });
+        if (!x.h.ev) return;
+        A.servDet(x.h, esPren, esVacia, d0, d1, ref).forEach(function (s) {
+          if (!s.f || s.f < d0 || s.f > d1 || !enSel(unidadEn(x, s.f))) return;
+          // vaquillonas (6/12/2026): preñadas por mes del servicio que preñó, igual que las vacas (antes contaba tactos y mezclaba dos camadas)
+          if (!s.lac) { if (s.r === 'ok') R.prq[mi(s.f)]++; return; }
+          var i = mi(s.f); R.sv[i]++; if (s.r === 'ok') R.ok[i]++; else if (s.r === 'mal') R.mal[i]++; else R.pend[i]++;
+        });
+      });
+      evCalc('baja', d0, d1).forEach(function (o) {
+        var i = mi(o.f);
+        if (o.cat === 'vaca' || o.cat === 'seca') { if (o.tb === 'Venta') R.vend[i]++; else if (o.tb === 'Muerte') R.muer[i]++; else R.otr[i]++; }
+        else if (o.cat === 'ternera' && o.tb === 'Muerte') R.tm[i]++;
+      });
+      // mastitis: primer caso de la vaca en esa lactancia (mira también los casos del año anterior de la misma lactancia)
+      var prev = {}, dia = {}, pod = {}, ute = {};
+      evCalc('trat', (y - 1) + '-01-01', d1).forEach(function (o) {
+        var lk = o.rp + '|' + (o.dpp != null ? A.addDays(o.f, -o.dpp) : 'vq'), en = o.f >= d0, i = en ? mi(o.f) : -1;
+        if (o.tp === 'Mastitis') {
+          if (dia[o.rp + '|' + o.f]) return; dia[o.rp + '|' + o.f] = 1;
+          if (en) { R.mas[i]++; if (!prev[lk]) R.mas1[i]++; } prev[lk] = 1; return;
+        }
+        if (!en) return;
+        if (o.tp === 'Patas') { if (!pod[lk]) { pod[lk] = 1; R.pod[i]++; } return; }
+        if (/uter|metri|endomet|piometr|reten|placent|loquio/i.test(o.tp + ' ' + (o.det || ''))) { if (!ute[lk]) { ute[lk] = 1; R.ute[i]++; } }
+      });
+      var sum = function (a) { return a.reduce(function (s, v) { return s + (v || 0); }, 0); }, avg = function (a) { var v = a.filter(function (x) { return x != null; }); return v.length ? sum(v) / v.length : null; };
+      var VM = avg(R.vm), VO = avg(R.vo), p = function (n, d) { return d ? n / d * 100 : null; }, I = {};
+      var ok = sum(R.ok), mal = sum(R.mal);
+      I.vovm = VO != null && VM ? VO / VM * 100 : null;
+      I.pv = p(sum(R.pv), VM); I.pq = p(sum(R.pq), VM); I.baj = p(sum(R.vend) + sum(R.muer) + sum(R.otr), VM);
+      I.prv = p(ok, VM); I.prq = p(sum(R.prq), VM); I.con = ok + mal >= 20 ? ok / (ok + mal) * 100 : null;
+      I.abo = p(sum(R.abo), VM);
+      I.mas = sum(R.mas) ? p(sum(R.mas1), VO) : null;
+      I.ute = sum(R.ute) ? p(sum(R.ute), VM) : null; I.pod = sum(R.pod) ? p(sum(R.pod), VM) : null;
+      I.cri = sum(R.th) ? p(sum(R.tm), sum(R.th)) : null;
+      R.VM = VM; R.VO = VO; R.I = I; R.sum = sum;
+      MONC = { k: k, r: R };
+      return R;
+    }
+    function monCSS() { if (document.getElementById('monCss')) return; var st = document.createElement('style'); st.id = 'monCss'; st.textContent =
+      '.monsem{margin:4px 0 6px}.monsem h4{margin:14px 0 0;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}.monsem h4:first-child{margin-top:4px}' +
+      '.monir{display:grid;grid-template-columns:minmax(0,1fr) 58px 84px;gap:8px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}.monsem h4+.monir{border-top:0}' +
+      '.monir>span{font-size:14px;line-height:1.25}.monir>span small{display:block;color:var(--muted);font-size:11.5px;margin-top:1px}.monir>b{font-size:18px;text-align:right;font-variant-numeric:tabular-nums}.monir>b.sr{color:var(--muted);font-weight:600}' +
+      '.monbar{position:relative;display:flex;height:8px}.monbar i{height:8px}.monbar i:first-child{border-radius:4px 0 0 4px}.monbar i:last-child{border-radius:0 4px 4px 0}' +
+      '.monbar .zok{background:rgba(22,121,74,.32)}.monbar .zat{background:rgba(201,162,39,.42)}.monbar .zmal{background:rgba(179,38,30,.32)}' +
+      '.monbar em{position:absolute;top:-4px;width:3px;height:16px;margin-left:-1.5px;border-radius:2px;background:var(--ink)}.monsr{font-size:11.5px;color:var(--muted);text-align:center}' +
+      '.monnota{font-size:12.5px;color:var(--muted);margin:2px 0 0}.monh3{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:18px 0 2px}.monh3 h3{margin:0;font-size:16px}.monh3 small{color:var(--muted);font-size:12.5px}' +
+      '.mchart .mcok{fill:var(--prenada)}.mchart .mcat{fill:var(--muted)}.mchart .mcmal{fill:var(--vacia)}.mchart .mmeta{stroke:var(--gold);stroke-width:1.4;stroke-dasharray:4 3}.mchart .mst{fill:var(--muted);font-size:10px}' +
+      '.monxls{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:16px 0 0;padding-top:12px;border-top:1px solid var(--line)}.monxls span{font-size:14px;color:var(--muted)}';
+      document.head.appendChild(st); }
+    // barras apiladas mes a mes (mismo dibujo y clases que el resto de los gráficos de la libreta)
+    function monBarras(M, A1, A2, c1, c2, tops, aria) {
+      var W = 340, H = 150, padx = 6, gap = 5, bw = (W - padx * 2 - gap * 11) / 12, s = '', mx = 0;
+      A1.forEach(function (v, i) { mx = Math.max(mx, (v || 0) + (A2 ? A2[i] || 0 : 0)); }); var kk = (H - 46) / (mx || 1);
+      M.forEach(function (mo, i) {
+        var x = padx + i * (bw + gap), base = H - 22, a = Math.round(A1[i] || 0), b = A2 ? Math.round(A2[i] || 0) : 0;
+        if (a) s += '<rect class="' + c1 + '" x="' + x.toFixed(1) + '" y="' + (base - a * kk).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + (a * kk).toFixed(1) + '" rx="2"/>';
+        if (b) s += '<rect class="' + c2 + '" x="' + x.toFixed(1) + '" y="' + (base - (a + b) * kk).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + (b * kk).toFixed(1) + '" rx="2"/>';
+        if (tops && a + b) s += '<text class="mval" x="' + (x + bw / 2).toFixed(1) + '" y="' + (base - (a + b) * kk - 4).toFixed(1) + '" text-anchor="middle">' + (a + b) + '</text>';
+        if (!a && !b) s += '<rect class="mzero" x="' + x.toFixed(1) + '" y="' + (base - 2) + '" width="' + bw.toFixed(1) + '" height="2" rx="1"/>';
+        s += '<text class="mlbl" x="' + (x + bw / 2).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + mo.label + '</text>';
+      });
+      return '<svg class="mchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + aria + '">' + s + '</svg>';
+    }
+    // concepción por mes de servicio: color según meta/alerta; "s/t" si más del 10% de los servicios del mes no tiene tacto todavía
+    function monConc(R) {
+      var W = 340, H = 150, padx = 6, gap = 5, bw = (W - padx * 2 - gap * 11) / 12, base = H - 22, kk = (H - 46) / 70, s = '', ind = MON_IND[6];
+      s += '<line class="mmeta" x1="0" x2="' + W + '" y1="' + (base - ind.m * kk).toFixed(1) + '" y2="' + (base - ind.m * kk).toFixed(1) + '"/>';
+      R.M.forEach(function (mo, i) {
+        var x = padx + i * (bw + gap), ok = R.ok[i], dr = ok + R.mal[i], tot = R.sv[i];
+        if (tot >= 10 && R.pend[i] > tot * 0.1) s += '<text class="mst" x="' + (x + bw / 2).toFixed(1) + '" y="' + (base - 5) + '" text-anchor="middle">s/t</text>';
+        else if (dr >= 10) { var v = Math.min(70, ok / dr * 100), e = monEstado(ind, v); s += '<rect class="' + (e === 'ok' ? 'mcok' : e === 'at' ? 'mcat' : 'mcmal') + '" x="' + x.toFixed(1) + '" y="' + (base - v * kk).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + (v * kk).toFixed(1) + '" rx="2"/><text class="mval" x="' + (x + bw / 2).toFixed(1) + '" y="' + (base - v * kk - 4).toFixed(1) + '" text-anchor="middle">' + Math.round(ok / dr * 100) + '</text>'; }
+        else s += '<rect class="mzero" x="' + x.toFixed(1) + '" y="' + (base - 2) + '" width="' + bw.toFixed(1) + '" height="2" rx="1"/>';
+        s += '<text class="mlbl" x="' + (x + bw / 2).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + mo.label + '</text>';
+      });
+      return '<svg class="mchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Concepción por mes de servicio">' + s + '</svg>';
+    }
+    function monFmt(v) { return v == null ? '–' : nf(v, v < 10 ? 1 : 0) + '%'; }
+    function monitoreoHTML() {
+      if (!esVet() || DB.fuente !== 'syscaw' || !DB.hist) return '';
+      monCSS(); evCSS();
+      var Ys = monAnios(), y = Ys.indexOf(state.monY) >= 0 ? state.monY : Ys[0], R = monCalc(y), I = R.I, sum = R.sum;
+      if (!R.VM) return '';
+      var chips = Ys.length > 1 ? '<div class="filters" style="margin:0 0 8px">' + Ys.map(function (a) { return '<button class="fchip" data-mony="' + a + '" aria-pressed="' + (a === y) + '">' + a + (a === Ys[0] && R.curso && a === y ? ' (en curso)' : '') + '</button>'; }).join('') + '</div>' : '';
+      var ult = R.M[R.M.length - 1].label, per = 'Enero a ' + ult + ' ' + y + (R.curso ? ', en curso' : '');
+      var g = '', sem = '';
+      MON_IND.forEach(function (ind) {
+        if (ind.g !== g) { g = ind.g; sem += '<h4>' + g + '</h4>'; }
+        var v = I[ind.k], sub = 'meta ' + nf(ind.m, 1) + '% · alerta ' + nf(ind.a, 1) + '%';
+        if (v == null) { sem += '<div class="monir"><span>' + ind.t + '<small>' + sub + '</small></span><b class="sr">–</b><span class="monsr">sin registros</span></div>'; return; }
+        var mx = ind.up ? ind.m * 1.3 : ind.a * 1.3, Z = ind.up ? [[ind.a, 'zmal'], [ind.m - ind.a, 'zat'], [mx - ind.m, 'zok']] : [[ind.m, 'zok'], [ind.a - ind.m, 'zat'], [mx - ind.a, 'zmal']];
+        var pos = Math.min(98, Math.max(2, v / mx * 100));
+        sem += '<div class="monir"><span>' + ind.t + '<small>' + sub + '</small></span><b data-nk="mon|' + ind.k + '" data-nv="' + v + '" data-nd="' + (v < 10 ? 1 : 0) + '" data-ns="%">' + monFmt(v) + '</b><span class="monbar" role="img" aria-label="' + (monEstado(ind, v) === 'ok' ? 'En meta' : monEstado(ind, v) === 'at' ? 'Entre meta y alerta' : 'Fuera de la alerta') + '">' +
+          Z.map(function (q) { return '<i class="' + q[1] + '" style="width:' + (q[0] / mx * 100).toFixed(1) + '%"></i>'; }).join('') + '<em style="left:' + pos.toFixed(1) + '%"></em></span></div>';
+      });
+      var vm = Math.round(R.VM), con = sum(R.ok) + sum(R.mal);
+      var nota = '<p class="cap">VM: vaca masa promedio (ordeñe + secas) de ' + per.toLowerCase() + ': ' + nf(vm) + '. Vacas y vaquillonas preñadas: servicios que preñaron, por mes del servicio. Concepción: ' + nf(sum(R.ok)) + ' preñeces en ' + nf(con) + ' servicios con resultado (los que todavía no tienen tacto no cuentan). Mastitis: primer caso de cada vaca en su lactancia, sobre las vacas en ordeñe promedio. "Sin registros": el tambo no anotó ninguno en ' + SRC() + '.' + (R.curso ? ' Año en curso: los partos y las bajas se comparan contra la vaca masa de los meses que van, así que suben a medida que pasa el año.' : '') + '</p>';
+      CLAVE['Monitoreo del año'] = 'En ordeñe / vaca masa ' + monFmt(I.vovm) + ' · Concepción ' + monFmt(I.con);
+      return '<section class="card"><h2>Monitoreo del año</h2>' + chips +
+        '<p class="monnota">' + per + '</p><div class="monsem">' + sem + '</div>' +
+        '<div class="monh3"><h3>Vacas en ordeñe y secas</h3><small>' + monFmt(I.vovm) + ' en ordeñe</small></div>' +
+        '<div class="mleg"><span><i class="pord"></i>En ordeñe</span><span><i class="psec"></i>Secas</span></div>' + monBarras(R.M, R.vo, R.vs, 'pord', 'psec', false, 'Vacas en ordeñe y secas por mes') +
+        '<div class="monh3"><h3>Partos</h3><small>' + nf(sum(R.pv)) + ' de vacas · ' + nf(sum(R.pq)) + ' de vaquillonas</small></div>' +
+        '<div class="mleg"><span><i class="mbv"></i>Vacas</span><span><i class="mbq"></i>Vaquillonas</span></div>' + monBarras(R.M, R.pv, R.pq, 'mbv', 'mbq', true, 'Partos por mes') +
+        '<div class="monh3"><h3>Concepción por mes de servicio</h3><small>meta 40%</small></div>' +
+        '<div class="mleg"><span><i style="background:var(--prenada)"></i>En meta</span><span><i style="background:var(--muted)"></i>Entre alerta y meta</span><span><i style="background:var(--vacia)"></i>Bajo la alerta</span></div>' + monConc(R) +
+        '<p class="cap">Solo meses con 10 servicios o más. s/t: más del 10% de los servicios del mes todavía sin tacto.</p>' +
+        '<div class="monh3"><h3>Mastitis clínica</h3><small>' + nf(sum(R.mas)) + ' casos · ' + nf(sum(R.mas1)) + ' primeros</small></div>' +
+        (sum(R.mas) ? '<div class="mleg"><span><i class="mbv"></i>Primeros casos</span><span><i class="psec"></i>Repetidos</span></div>' + monBarras(R.M, R.mas1, R.mas.map(function (v, i) { return v - R.mas1[i]; }), 'mbv', 'psec', true, 'Casos de mastitis por mes') : '<p class="cap">Sin casos de mastitis anotados en ' + SRC() + ' este año.</p>') +
+        '<div class="monxls"><span>Tabla mes a mes</span><button class="evxls" data-a="monxls" aria-label="Bajar Excel del monitoreo" title="Excel del monitoreo">' + EV_XLS + '</button></div>' +
+        nota + '</section>';
+    }
+    function monExcel() {
+      var Ys = monAnios(), y = Ys.indexOf(state.monY) >= 0 ? state.monY : Ys[0], R = monCalc(y), sum = R.sum, avg = function (a) { var v = a.filter(function (x) { return x != null; }); return v.length ? Math.round(sum(v) / v.length) : ''; };
+      var r0 = function (a) { return a.map(function (v) { return v == null ? '' : Math.round(v); }); };
+      var conc = R.M.map(function (m, i) { var d = R.ok[i] + R.mal[i]; return R.sv[i] >= 10 && R.pend[i] > R.sv[i] * 0.1 ? 's/t' : d >= 10 ? Math.round(R.ok[i] / d * 1000) / 10 : ''; });
+      var F = [
+        ['Vacas en ordeñe'].concat(r0(R.vo), [avg(R.vo)]), ['Vacas secas'].concat(r0(R.vs), [avg(R.vs)]), ['Vaca masa'].concat(r0(R.vm), [avg(R.vm)]),
+        ['Partos de vacas'].concat(R.pv, [sum(R.pv)]), ['Partos de vaquillonas'].concat(R.pq, [sum(R.pq)]),
+        ['Servicios de vacas'].concat(R.sv, [sum(R.sv)]), ['Servicios que preñaron'].concat(R.ok, [sum(R.ok)]), ['Concepción %'].concat(conc, [R.I.con != null ? Math.round(R.I.con * 10) / 10 : '']),
+        ['Abortos'].concat(R.abo, [sum(R.abo)]), ['Vaquillonas que preñaron'].concat(R.prq, [sum(R.prq)]),
+        ['Vacas vendidas'].concat(R.vend, [sum(R.vend)]), ['Vacas muertas'].concat(R.muer, [sum(R.muer)]),
+        ['Mastitis, casos'].concat(R.mas, [sum(R.mas)]), ['Mastitis, primeros casos'].concat(R.mas1, [sum(R.mas1)]), ['Uterinas'].concat(R.ute, [sum(R.ute)]), ['Podales'].concat(R.pod, [sum(R.pod)]),
+        ['Terneras nacidas'].concat(R.th, [sum(R.th)]), ['Terneras muertas en la cría'].concat(R.tm, [sum(R.tm)])
+      ];
+      var nc = R.M.length + 2, pad = function (r) { while (r.length < nc) r.push(''); return r; };
+      F.push(pad([])); F.push(pad(['Indicador del año', 'Valor', 'Meta', 'Alerta', 'Estado']));
+      var nInd = F.length;
+      MON_IND.forEach(function (ind) { var v = R.I[ind.k], e = monEstado(ind, v); F.push(pad([ind.t, v == null ? 'sin registros' : Math.round(v * 10) / 10, ind.m, ind.a, e === 'ok' ? 'En meta' : e === 'at' ? 'Entre meta y alerta' : e === 'mal' ? 'Fuera de la alerta' : ''])); });
+      var head = ['Dato'].concat(R.M.map(function (m) { return m.label + ' ' + String(y).slice(2); }), [y === Ys[0] && R.curso ? 'Total / prom.' : 'Total / prom.']);
+      var est = function (i, c, v) {
+        if (i === nInd - 1) return 5;
+        if (i >= nInd && c >= 1 && c <= 4) { var ind = MON_IND[i - nInd], e = monEstado(ind, R.I[ind.k]); return e === 'ok' ? 11 : e === 'at' ? 12 : e === 'mal' ? 13 : null; }
+        return null;
+      };
+      var tit = 'Monitoreo ' + y, nombre = (tit + ' ' + (PERFIL.nombre || '')).replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim() + '.xlsx';
+      var enc = { hoja: tit, titulo: 'Monitoreo del año ' + y, crit: 'Enero a ' + R.M[R.M.length - 1].label + ' ' + y + (R.curso ? ' (en curso)' : '') + ' · metas de FOSAPP', anchos: [26].concat(R.M.map(function () { return 7; }), [11]), tambo: PERFIL.nombre || 'Tambo', fecha: A.fmt(today()), n: null, head: head, filas: F, horizontal: true, estilo: est };
+      var buf = xlsxConEncabezado(enc), file = null; try { file = new File([buf], nombre, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }); } catch (e) {}
+      state.xout = { wb: null, blob: new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), file: file, csv: null, nombre: nombre };
+      var puedeComp = !!(navigator.share && file);
+      $('#sheetXTitle').textContent = 'Monitoreo del año ' + y;
+      $('#xopts').innerHTML = '<p class="cap">Archivo: ' + esc(nombre) + '</p>';
+      $('#xbtns').innerHTML = (puedeComp ? '<button class="btn primary big" data-a="xshare">Compartir Excel (WhatsApp, mail…)</button>' : '') +
+        '<button class="btn' + (puedeComp ? '' : ' primary big') + '" data-a="xsave">Guardar Excel en el teléfono</button><button class="btn" data-a="xcancel">Cerrar</button>';
+      $('#sheetX').hidden = false;
+    }
     function vovsHTML() {
       if (DB.fuente !== 'syscaw' || !DB.hist) return '';
       var G = rangoVO(), M = G.M, fin = G.fin, minMes = G.minMes, maxMes = G.maxMes, y = G.y, m = G.m;
@@ -4104,20 +4495,12 @@
           : dn >= tl.length - 1 ? { c: 'mal', t: 'Tendencia', x: 'el rodeo en ordeñe viene bajando: ' + dn + ' de las últimas ' + tl.length + ' estaciones por debajo del año anterior (' + pc(md) + ' en promedio).' }
           : { c: 'eq', t: 'Tendencia', x: 'el rodeo en ordeñe viene estable: las últimas ' + tl.length + ' estaciones, cerca del año anterior.' });
       }
-      // 4) reposición: vacas adultas que salen por año contra las vaquillonas preñadas que hay hoy en el programa
-      var d0 = dh && dh > A.addDays(ref, -730) ? dh : A.addDays(ref, -730), dias = A.diffDays(ref, d0), nb = 0;
-      if (dias >= 330) {
-        (DB.bajas || []).forEach(function (b) {
-          if (!b.bFecha || b.bFecha <= d0 || b.bFecha > ref) return;
-          var h = DB.hist[b.key], adulta = h && h.pa ? h.pa.some(function (pp) { return pp[0] <= b.bFecha; }) : (b.cat === 'vaca' || b.cat === 'seca');
-          if (adulta) nb++;
-        });
-        var nec = Math.round(nb / dias * 365), Q = DB.animales.filter(function (a) { return a.cat === 'vaquillona'; }), qp = Q.filter(function (a) { return a.estado === 'prenada'; }).length, qn = Q.length - qp;
-        if (nec > 0) {
-          var falta = nec - qp, otras = qn ? ' Hay además ' + nf(qn) + (qn === 1 ? ' vaquillona sin preñar.' : ' vaquillonas sin preñar.') : '';
-          L.push(falta > 0 ? { c: 'mal', t: 'Reposición', x: 'salen unas ' + nf(nec) + ' vacas por año. Con las vaquillonas que hay hoy en el programa (' + nf(qp) + (qp === 1 ? ' preñada' : ' preñadas') + '), ' + (falta === 1 ? 'falta 1.' : 'faltan ' + nf(falta) + '.') + otras }
-            : { c: 'ok', t: 'Reposición', x: 'salen unas ' + nf(nec) + ' vacas por año y hay ' + nf(qp) + ' vaquillonas preñadas: alcanzan.' + otras });
-        }
+      // 4) reposición: la misma cuenta que la tarjeta Reposición proyectada (para mantener el rodeo)
+      var RP = repoCalc(ref);
+      if (RP && RP.nec > 0) {
+        var falta = RP.nec - RP.qa, otras = RP.qn ? ' Hay además ' + nf(RP.qn) + (RP.qn === 1 ? ' vaquillona sin preñar.' : ' vaquillonas sin preñar.') : '', dsc = RP.qd ? ', ' + nf(RP.qa) + ' descontando la pérdida habitual' : '';
+        L.push(falta > 0 ? { c: 'mal', t: 'Reposición', x: 'salen unas ' + nf(RP.nec) + ' vacas por año. Con las vaquillonas que hay hoy en el programa (' + nf(RP.qp) + (RP.qp === 1 ? ' preñada' : ' preñadas') + dsc + '), ' + (falta === 1 ? 'falta 1.' : 'faltan ' + nf(falta) + '.') + otras }
+          : { c: 'ok', t: 'Reposición', x: 'salen unas ' + nf(RP.nec) + ' vacas por año y hay ' + nf(RP.qp) + ' vaquillonas preñadas' + (RP.qd ? ' (' + nf(RP.qa) + ' descontando la pérdida habitual)' : '') + ': alcanzan.' + otras });
       }
       // 5) vacas en ordeñe con muchos días de paridas y sin preñez confirmada
       var vac = DB.animales.filter(function (a) { return (a.cat === 'vaca' || !a.cat) && a.estado !== 'prenada' && !a.rech && a.pFecha && A.diffDays(ref, a.pFecha) > 200; });
@@ -4134,7 +4517,7 @@
       // sin dato clave: en la imagen repetiría la primera frase
       return '<section class="card lect"><h2>Lectura del tambo</h2><p class="lsub">Solo preñeces confirmadas por tacto</p>' +
         L.map(function (l) { return '<div class="lln"><i class="ldot ' + l.c + '"></i><p><b>' + esc(l.t) + ':</b> ' + esc(l.x) + '</p></div>'; }).join('') +
-        '<details class="nota"><summary>Cómo se calcula</summary><p class="cap">Estaciones: verano dic–feb, otoño mar–may, invierno jun–ago, primavera sep–nov. Partos: preñeces confirmadas por tacto, contra los partos reales de la misma estación del año anterior (si la estación todavía no está toda confirmada, se dice cuántos hay hasta ahora). Ordeñe: el mismo cálculo de "Rodeo por mes", promedio de la estación, contra el promedio real de la misma estación del año anterior. Tendencia: cada una de las últimas estaciones contra la misma del año anterior. Reposición: vacas con al menos un parto vendidas o muertas en los últimos 2 años, llevado a un año, contra las vaquillonas preñadas que figuran hoy en el programa. Verde: mejor que el año anterior o alcanza; rojo: peor o falta; amarillo: para mirar; gris: parecido.</p></details></section>';
+        '<details class="nota"><summary>Cómo se calcula</summary><p class="cap">Estaciones: verano dic–feb, otoño mar–may, invierno jun–ago, primavera sep–nov. Partos: preñeces confirmadas por tacto, contra los partos reales de la misma estación del año anterior (si la estación todavía no está toda confirmada, se dice cuántos hay hasta ahora). Ordeñe: el mismo cálculo de "Rodeo por mes", promedio de la estación, contra el promedio real de la misma estación del año anterior. Tendencia: cada una de las últimas estaciones contra la misma del año anterior. Reposición: vacas con al menos un parto vendidas o muertas, cada año sobre la vaca masa de ese año (últimos 2 años, promediado) y llevado a la vaca masa de los últimos 12 meses, contra las vaquillonas preñadas que figuran hoy en el programa, menos la pérdida habitual hasta el parto (la misma cuenta que la tarjeta Reposición proyectada). Verde: mejor que el año anterior o alcanza; rojo: peor o falta; amarillo: para mirar; gris: parecido.</p></details></section>';
     }
     // mosaico de Rodeo, Tareas y Leche (nov 2026): cuadros grandes con un ícono de línea acorde al título;
     // cada cuadro abre su propia pantalla con Volver
@@ -4143,6 +4526,7 @@
       'Reproducción': ['', '<g transform="translate(-1 2)"><path d="M5.2 7.5C3.2 6 1.2 6.4.6 8c1.2 1.6 3 2.2 4.8 1.8M14.8 7.5c2-1.5 4-1.1 4.6.5-1.2 1.6-3 2.2-4.8 1.8"/><path d="M5 7.8c0-2.4 2.2-4 5-4s5 1.6 5 4c0 2.6-1 5.2-1.6 8.2-.4 2-1.3 3.3-3.4 3.3s-3-1.3-3.4-3.3C6 13 5 10.4 5 7.8z"/><ellipse cx="10" cy="18.6" rx="3.6" ry="2.4"/></g><g transform="translate(20 2)"><path d="M5.2 7.5C3.2 6 1.2 6.4.6 8c1.2 1.6 3 2.2 4.8 1.8M14.8 7.5c2-1.5 4-1.1 4.6.5-1.2 1.6-3 2.2-4.8 1.8"/><path d="M5 7.8c0-2.4 2.2-4 5-4s5 1.6 5 4c0 2.6-1 5.2-1.6 8.2-.4 2-1.3 3.3-3.4 3.3s-3-1.3-3.4-3.3C6 13 5 10.4 5 7.8z"/><ellipse cx="10" cy="18.6" rx="3.6" ry="2.4"/></g>', '-1 1 41 23', 52],
       'Lo que viene': ['', '<rect x="4" y="6" width="20" height="18" rx="2.5"/><path d="M4 11h20M9 3.5v4M19 3.5v4M8.5 15h2M8.5 19.5h2M13 15h2"/><circle cx="18" cy="18" r="2.6"/>'],
       'El rodeo': ['', '<path d="M4 24h20M7.5 24v-8M14 24V6M20.5 24v-11"/>'],
+      'Vaquillonas': ['', '<path d="M14 3.5l8.5 5.5v15.5h-17V9z"/><circle cx="14" cy="10.5" r="1.8"/><path d="M9.5 16.5h9M9.5 20.5h6"/>'],
       'Informes': ['', '<path d="M7 3.5h10l5 5v16H7z"/><path d="M17 3.5v5h5M11 20.5v-3.5M14.5 20.5v-7M18 20.5v-5"/>'],
       'Para hacer': ['', '<rect x="5" y="5" width="18" height="20" rx="2.5"/><path d="M10.5 3.5h7v3h-7zM9 12l1.6 1.6L13.5 11M9 18.5l1.6 1.6 2.9-2.6M16 12.5h3.5M16 19h3.5"/>'],
       'Listas para llevar': ['', '<rect x="4" y="4" width="17" height="20" rx="2"/><path d="M4 9.5h17M4 14.5h17M10.5 9.5V24M22 16v8M19 21l3 3 3-3"/>'],
@@ -4153,19 +4537,20 @@
       'Mastitis': ['', '<path d="M14 3.5s-7.5 8.6-7.5 14a7.5 7.5 0 0 0 15 0c0-5.4-7.5-14-7.5-14z"/><path d="M14 13v8M10 17h8"/>'],
       'Siempre abajo': ['', '<circle cx="14" cy="14" r="9.5"/><path d="M17 10.8c-.5-1-1.6-1.6-3-1.6-1.7 0-3 .9-3 2.2 0 2.9 6 1.5 6 4.6 0 1.3-1.3 2.2-3 2.2-1.4 0-2.6-.6-3.1-1.7M14 7.2v13.6M4.5 4.5l19 19"/>'],
       'Las vacas': ['', '<path d="M6 10h16l-2 14H8zM6 10c0-3 3.5-5 8-5s8 2 8 5M14 13.5s-2.5 3-2.5 4.6a2.5 2.5 0 0 0 5 0c0-1.6-2.5-4.6-2.5-4.6z"/>'] };
-    var MS_DESC = { 'Lo que pasó': 'Partos, ordeñe y secas, salidas', 'Reproducción': 'Tasas cada 21 días, por lactancia y evolución', 'Lo que viene': 'Partos, rodeo y guachera', 'El rodeo': 'Vacas por año, índice, condición', 'Informes': 'Toros, semen, inseminadores y evolución',
+    var MS_DESC = { 'Lo que pasó': 'Partos, ordeñe y secas, salidas', 'Reproducción': 'Tasas cada 21 días, por lactancia y evolución', 'Lo que viene': 'Partos, rodeo y guachera', 'El rodeo': 'Vacas por año, índice, condición', 'Informes': 'Toros, semen, inseminadores y evolución', 'Vaquillonas': 'Reproducción y reposición',
       'Para hacer': 'Tactar, secar y partos', 'Listas para llevar': 'Listados y planillas en Excel', 'Gestión': 'Venta e inseminadores', 'Sanidad': 'Plan sanitario del tambo',
       'Control': 'Último control, curva y vacas por debajo', 'Evolución': 'Últimos 12 meses y curva de lactancia', 'Las vacas': 'Por lactancia, por lote, las que más bajaron', 'Mastitis': 'Casos, metas y días en leche', 'Siempre abajo': 'Bajas en la mayoría de sus lactancias' };
     // G: [título, html, crudo] (crudo = el html ya trae su propio título)
     function mosaicoHTML(tab, G) {
       G = G.filter(function (g) { return g[1]; }); state.msec = state.msec || {};
+      if (MOSCAP) { MOSCAP[tab] = G; return ''; }
       var sel = G.filter(function (g) { return g[0] === state.msec[tab]; })[0];
       if (sel) return (sel[3] || '<button class="rvolver" data-msec="' + tab + '|"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver</button>') +
         (sel[2] ? sel[1] : '<p class="grp">' + sel[0] + '</p><div class="glist">' + sel[1] + '</div>');
       state.msec[tab] = null;
       return '<div class="mosaico">' + G.map(function (g) {
         var ic = MS_IC[g[0]] || ['', ''];
-        return '<button class="mtile" data-msec="' + tab + '|' + g[0] + '"><svg class="' + ic[0] + '" viewBox="' + (ic[2] || '0 0 28 28') + '" width="' + (ic[3] || 30) + '" height="' + (ic[3] ? 32 : 30) + '" aria-hidden="true">' + ic[1] + '</svg><span><b>' + g[0] + (g[0] === 'Informes' ? ' ' + VTAG : '') + '</b><small>' + ((g[0] === 'Lo que viene' && !esVet() ? 'Partos y rodeo que se vienen' : MS_DESC[g[0]]) || '') + '</small></span></button>';
+        return '<button class="mtile" data-msec="' + tab + '|' + g[0] + '"><svg class="' + ic[0] + '" viewBox="' + (ic[2] || '0 0 28 28') + '" width="' + (ic[3] || 30) + '" height="' + (ic[3] ? 32 : 30) + '" aria-hidden="true">' + ic[1] + '</svg><span><b>' + g[0] + (g[0] === 'Informes' ? ' ' + VTAG : '') + '</b><small>' + ((g[0] === 'Lo que viene' && !esVet() ? 'Partos y rodeo que se vienen' : g[0] === 'Vaquillonas' && !esVet() ? 'Reproducción de la zafra' : MS_DESC[g[0]]) || '') + '</small></span></button>';
       }).join('') + '</div>';
     }
     function rodeoTodasHTML() {
@@ -4188,10 +4573,12 @@
       // orden: lo que pasó (partos, ordeñe y secas), lo que viene (partos, rodeo), y después índice, reproducción y línea de vida
       // agrupadas por tema; un grupo sin tarjetas no muestra su título
       // mosaico: cuatro cuadros que abren su propia pantalla con Volver; un tema sin tarjetas no aparece
-      var G = [['Lo que pasó', partosOcHTML() + vovsHTML() + salTempHTML()],
+      var G = [['Lo que pasó', partosOcHTML() + vovsHTML() + salTempHTML() + monitoreoHTML()],
         ['Reproducción', repHTML() + lacZafHTML() + evoHTML() + (prenOK() ? tactosZafraHTML() + celosPerdidosHTML() : '')],
         ['Lo que viene', lecturaHTML() + probables + proyHTML() + guacheraHTML()],
         ['El rodeo', vacasAnioHTML() + idxCardHTML() + (prenOK() ? ccRodeoHTML() : '') + vidaHTML()],
+        // Vaquillonas (6/12/2026, opción A): su reproducción y la reposición proyectada, que antes solo se veían dentro de la categoría
+        ['Vaquillonas', vaqHTML() + (function () { try { return reposicionHTML(); } catch (e) { return ''; } })()],
         ['Informes', state.msec && state.msec.rodeo === 'Informes' ? infHTML() : (esVet() && !esOperario() && DB.hist ? 'x' : ''), true]];
       return '<h1 class="ptitle">Rodeo</h1>' + catsHTML() + mosaicoHTML('rodeo', G);
     }
@@ -4200,10 +4587,10 @@
       if (state.cat === 'todas') return rodeoTodasHTML();
       var L = lista(), r = A.resumen(L, today()), c = r.conteo;
       var seg = ORDEN.filter(function (k) { return c[k]; }).map(function (k) {
-        return '<span class="seg ' + k + '" style="flex:' + c[k] + '" title="' + LABEL[k] + '"></span>';
+        return '<span class="seg ' + k + '" data-bk="est|' + k + '" data-bp="flex" style="flex:' + c[k] + '" title="' + LABEL[k] + '"></span>';
       }).join('');
       var leg = ORDEN.filter(function (k) { return c[k]; }).map(function (k) {
-        return '<button class="lg" data-go="' + k + '"><i class="dot ' + k + '"></i><span class="ln">' + (k === 'prenada' ? 'Preñadas' : k === 'servida' ? 'Servidas' : k === 'vacia' ? 'Vacías' : k === 'otro' ? 'Otros' : (k === 'sin' && (state.cat === 'vaquillona' || state.cat === 'ternera')) ? 'Sin servicio' : LABEL[k]) + '</span><b>' + c[k] + '</b><span class="pc">' + pct(c[k], r.total) + '</span></button>';
+        return '<button class="lg" data-go="' + k + '"><i class="dot ' + k + '"></i><span class="ln">' + (k === 'prenada' ? 'Preñadas' : k === 'servida' ? 'Servidas' : k === 'vacia' ? 'Vacías' : k === 'otro' ? 'Otros' : (k === 'sin' && (state.cat === 'vaquillona' || state.cat === 'ternera')) ? 'Sin servicio' : LABEL[k]) + '</span><b data-nk="est|' + k + '" data-nv="' + c[k] + '">' + c[k] + '</b><span class="pc" data-nk="estp|' + k + '" data-nv="' + (r.total ? c[k] / r.total * 100 : 0) + '" data-nd="1" data-ns="%">' + pct(c[k], r.total) + '</span></button>';
       }).join('');
       var nPc = L.filter(celoDe).length;
       if (nPc) leg += '<button class="lg" data-go="pcelo"><i class="dot prenada"></i><span class="ln">Preñada + celo</span><b>' + nPc + '</b><span class="pc">' + pct(nPc, r.total) + '</span></button>';
@@ -4215,8 +4602,7 @@
       // mismo formato que Todas: grupos con título y tarjetas plegables en una lista
       var grp = function (t, html) { return html ? '<p class="grp">' + t + '</p><div class="glist">' + html + '</div>' : ''; };
       return '<h1 class="ptitle">Rodeo</h1>' + catsHTML() +
-        '<p class="grp">Estado</p><section class="card fijo"><h2>' + nf(r.total) + ' ' + nombreGrupo(r.total) + '</h2><div class="comp" role="img" aria-label="Composición del rodeo por estado">' + seg + '</div><div class="legend">' + leg + '</div></section>' +
-        (state.cat === 'vaquillona' ? grp('Reproducción', vaqHTML()) : '') +
+        '<p class="grp">Estado</p><section class="card fijo"><h2><span data-nk="est|tot" data-nv="' + r.total + '">' + nf(r.total) + '</span> ' + nombreGrupo(r.total) + '</h2><div class="comp" role="img" aria-label="Composición del rodeo por estado">' + seg + '</div><div class="legend">' + leg + '</div></section>' +
         grp('El rodeo', (r.leche != null ? '<section class="card"><h2>Producción</h2>' + kv([['Litros por vaca, último control', nf(r.leche, 1) + ' lts'], ['Vacas con control lechero', nf(r.nLeche)], ['Días en lactancia, promedio', r.dLac != null ? nf(r.dLac) : null]]) + '</section>' : '') + rod);
     }
 
@@ -5201,10 +5587,10 @@
     }
     // marca de lo que solo ve el veterinario (opción A, nov 2026): etiqueta VET al lado del título; no sale en las imágenes
     var VTAG = '<span class="vtag">VET</span>';
-    function soloVetCard(k) { return k === 'Lectura del tambo' || k === 'Proyección de guachera' || k === 'Tactos de la zafra' || k === 'Celos perdidos'; }
+    function soloVetCard(k) { return k === 'Lectura del tambo' || k === 'Proyección de guachera' || k === 'Tactos de la zafra' || k === 'Celos perdidos' || k === 'Reposición proyectada' || k === 'Monitoreo del año'; }
     // qué hay adentro de cada tarjeta o lista: una línea gris debajo del título
     var DESC = {
-      'Partos': 'Vacas y vaquillonas, mes a mes', 'Salidas tempranas': 'Vendidas o muertas antes de los 60 días de paridas', 'Celos perdidos': 'Ciclo normal y celos no detectados entre servicios', 'Vacas por año': 'Ordeñe y vaca masa promedio, año a año', 'Calendario sanitario': 'El plan del año, mes a mes', 'sancal': 'El plan del año, mes a mes', 'Producción': 'Litros por vaca y días en leche del último control', 'Por rodeo': 'Animales y preñadas en cada rodeo', 'Reproducción de vaquillonas': 'Concepción, preñez y servicios por zafra', 'Ordeñe y secas': 'Cómo vinieron los últimos 12 meses',
+      'Monitoreo del año': 'Indicadores del año con meta y alerta, y mes a mes', 'Partos': 'Vacas y vaquillonas, mes a mes', 'Salidas tempranas': 'Vendidas o muertas antes de los 60 días de paridas', 'Celos perdidos': 'Ciclo normal y celos no detectados entre servicios', 'Vacas por año': 'Ordeñe y vaca masa promedio, año a año', 'Calendario sanitario': 'El plan del año, mes a mes', 'sancal': 'El plan del año, mes a mes', 'Producción': 'Litros por vaca y días en leche del último control', 'Por rodeo': 'Animales y preñadas en cada rodeo', 'Reproducción de vaquillonas': 'Concepción, preñez y servicios por zafra', 'Reposición proyectada': 'Vaquillonas preñadas contra el descarte habitual', 'Ordeñe y secas': 'Cómo vinieron los últimos 12 meses',
       'Lectura del tambo': 'Lo que dicen los números, en palabras', 'Proyección de guachera': 'Terneras en la guachera, semana a semana', 'Partos por mes': 'Los partos que se vienen', 'Rodeo por mes': 'Ordeñe, secas y preparto que se vienen',
       'Tasas cada 21 días': 'Servicio y concepción de cada ciclo', 'Reproducción por lactancia': 'Servidas, concepción y preñez de 1ª a 4ª+', 'Evolución': 'La zafra en curso y las cerradas, lado a lado', 'Tactos de la zafra': 'Preñez de cada tacto de la temporada',
       'Índice del tambo': 'Las mejores y las peores vacas', 'Condición corporal': 'Al secado, al parto, a los 30 días y en la lactancia',
@@ -6536,16 +6922,18 @@
         var p = pa[k], np = pa[k + 1], seco = p[5] || (np ? A.addDays(np[0], -A.SECADO) : null);
         return seco && seco <= D ? 'S' : 'O';
       };
-      var vo = [], vs = [], vm = [], ref = DB.fecha || today();
+      var vo = [], vs = [], vm = [], mx = [], ref = DB.fecha || today();
       M.forEach(function (m) {
-        var y = +m.key.slice(0, 4), mm = +m.key.slice(5, 7), dias = new Date(y, mm, 0).getDate(), o = 0, s = 0, x0 = 0, n = 0;
+        var y = +m.key.slice(0, 4), mm = +m.key.slice(5, 7), dias = new Date(y, mm, 0).getDate(), o = 0, s = 0, x0 = 0, n = 0, mxd = 0;
         for (var dd = 1; dd <= dias; dd++) {
           var D = m.key + '-' + pad2(dd); if (D > ref) break; n++;
+          var o0 = o;
           L.forEach(function (x) { if (!x.h.pa.length || !enSel(unidadEn(x, D))) return; var e = estado(x, D); if (e === 'O') o++; else if (e === 'S') s++; else if (e === 'M') x0++; });
+          if (o - o0 > mxd) mxd = o - o0;
         }
-        vo.push(n ? o / n : null); vs.push(n ? s / n : null); vm.push(n ? (o + s + x0) / n : null);
+        vo.push(n ? o / n : null); vs.push(n ? s / n : null); vm.push(n ? (o + s + x0) / n : null); mx.push(n ? mxd : null);
       });
-      return { vo: vo, vs: vs, vm: vm };
+      return { vo: vo, vs: vs, vm: vm, mx: mx };
     }
     function infDatos(modo) {
       var M = infMeses(modo), desde = M[0].key + '-01', hasta = M[11].key + '-31', L = infLista();
@@ -8205,6 +8593,24 @@
         else fin(blob, '.json');
       }, function () { toast('No pude preparar la copia.'); });
     }
+    /* el tambo abierto, en el formato de FOSAPP, para cargarlo en la Nueva FOSAPP (Tambos → Cargar respaldo). Solo veterinario.
+       Si en la libreta hay unidades elegidas, van todas las del respaldo (la app las separa) */
+    function pasarNuevaFosapp() {
+      closeSheet();
+      if (!DB || !(DB.todos || DB.animales || []).length) { toast('No hay un tambo abierto.'); return; }
+      toast('Preparando el tambo para la Nueva FOSAPP…');
+      var conv = root.AFosapp ? Promise.resolve() : new Promise(function (ok, mal) { var s = document.createElement('script'); s.src = 'afosapp.js?v=1'; s.onload = ok; s.onerror = function () { mal(new Error('no se pudo descargar el conversor (hace falta internet la primera vez)')); }; document.head.appendChild(s); });
+      Promise.all([cargarSqlJs(), cargarXlsx(), conv]).then(function (r) {
+        return r[0]({ locateFile: function () { return 'sql-wasm.wasm?v=1'; } }).then(function (SQL) {
+          var t = tamboAct(), x = root.AFosapp.respaldo(DB, SQL, r[1], { nombre: (t && t.nombre) || DB.tambo || 'Tambo' });
+          var b = new Blob([x.bytes], { type: 'application/zip' }), file = null;
+          try { file = new File([b], x.nombre, { type: 'application/zip' }); } catch (e) {}
+          var bajar = function () { var u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = x.nombre; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000); toast('Guardado en Descargas: ' + x.nombre + ' (' + x.animales + ' hembras). En la Nueva FOSAPP: Tambos → Cargar respaldo.'); };
+          if (file && navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file], title: x.nombre }).catch(function (e) { if (!e || e.name !== 'AbortError') bajar(); });
+          else bajar();
+        });
+      }).catch(function (e) { toast('No pude armar el archivo: ' + (e && e.message || e)); });
+    }
     function importarBase(file) {
       if (!file) return;
       file.arrayBuffer().then(function (buf) {
@@ -8825,11 +9231,11 @@
       var rows = [
         linea(1, 'Dr. Mauro Torterolo · Libreta', 2),
         '<row r="2" ht="22" customHeight="1">' + celda(o.titulo, 2, 0, 3) + '</row>',
-        linea(3, o.tambo + ' · ' + o.fecha + ' · ' + o.n + (o.n === 1 ? ' animal' : ' animales'), 4),
+        linea(3, o.tambo + ' · ' + o.fecha + (o.n == null ? '' : ' · ' + o.n + (o.n === 1 ? ' animal' : ' animales')), 4),
         linea(4, o.crit || '', 8, true),
         '<row r="5"/>',
         '<row r="' + H + '" ht="' + alto + '" customHeight="1">' + o.head.map(function (h, c) { return celda(h, H, c, 5); }).join('') + '</row>'
-      ].concat(o.filas.map(function (f, i) { var r = H + 1 + i; return '<row r="' + r + '" ht="18" customHeight="1">' + f.map(function (v, c) { return celda(v, r, c, c === o.anotar ? 7 : 6); }).join('') + '</row>'; }));
+      ].concat(o.filas.map(function (f, i) { var r = H + 1 + i; return '<row r="' + r + '" ht="18" customHeight="1">' + f.map(function (v, c) { return celda(v, r, c, (o.estilo && o.estilo(i, c, v)) || (c === o.anotar ? 7 : 6)); }).join('') + '</row>'; }));
       if (o.grupos) {
         // grupos de caravanas en 4 columnas (casilla + caravana), sin encabezado de columnas
         nc = o.anchos.length; rows = rows.slice(0, 5); rows[3] = linea(4, o.crit || '', 8, true);
@@ -8865,9 +9271,9 @@
         (o.cortes && o.cortes.length ? '<rowBreaks count="' + o.cortes.length + '" manualBreakCount="' + o.cortes.length + '">' + o.cortes.map(function (x) { return '<brk id="' + x + '" max="16383" man="1"/>'; }).join('') + '</rowBreaks>' : '') + '</worksheet>';
       var estilos = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
         '<fonts count="7"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><sz val="9"/><color rgb="FF888780"/><name val="Calibri"/></font><font><b/><sz val="15"/><color rgb="FF3A3F47"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><sz val="11"/><color rgb="FF5F5E5A"/><name val="Calibri"/></font><font><sz val="12"/><name val="Calibri"/></font></fonts>' +
-        '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF3A3F47"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+        '<fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF3A3F47"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFCDEBDA"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF6E7B5"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF3CBC7"/><bgColor indexed="64"/></patternFill></fill></fills>' +
         '<borders count="5"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFD3D1C7"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style="medium"><color rgb="FF2EC4B6"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FF5F5E5A"/></bottom><diagonal/></border><border><left style="thin"><color rgb="FF5F5E5A"/></left><right style="thin"><color rgb="FF5F5E5A"/></right><top style="thin"><color rgb="FF5F5E5A"/></top><bottom style="thin"><color rgb="FF5F5E5A"/></bottom><diagonal/></border></borders>' +
-        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="11">' +
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="14">' +
         '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
         '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
         '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
@@ -8879,6 +9285,9 @@
         '<xf numFmtId="0" fontId="2" fillId="0" borderId="2" xfId="0" applyFont="1" applyBorder="1"/>' +
         '<xf numFmtId="0" fontId="0" fillId="0" borderId="4" xfId="0" applyBorder="1"/>' +
         '<xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center" indent="1"/></xf>' +
+        '<xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>' +
+        '<xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>' +
+        '<xf numFmtId="0" fontId="0" fillId="5" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>' +
         '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
       var hn = X(o.hoja);
       return zipStore([
@@ -9095,7 +9504,45 @@
       });
       if (ICAR_OK) ICAR_OK.add(DB.hist);
     }
-    function render() {
+    /* ----- números que cuentan (6/12/2026, opción C, solo en algunos lugares) -----
+       Lo marcado con data-nk (número) y data-bk (barra) anima desde el valor anterior cuando cambia dentro de la misma pantalla:
+       Listado de eventos, Estado del rodeo por categoría, Reposición proyectada y Partos por mes. Al entrar a otra pantalla no anima;
+       con "reducir movimiento" del teléfono, nada se anima. */
+    var NPREV = {}, NSCR = null;
+    function animNums() {
+      var main = $('#main'); if (!main) return;
+      var scr = [state.tab, state.rp || '', String((state.msec || {})[state.tab] || ''), state.voy ? 1 : 0, state.ayu || '', state.pobl ? 1 : 0, PERFIL.nombre || '', DB.sel ? DB.sel.join(',') : ''].join('|');
+      var red = false; try { red = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+      var nuevo = scr !== NSCR; NSCR = scr; var P = nuevo ? {} : NPREV, N = {}, quieto = red || nuevo, DUR = 450;
+      var paso = function (fn) { var t0 = performance.now(); (function st(t) { var q = Math.min(1, (t - t0) / DUR), e = 1 - Math.pow(1 - q, 3); fn(e, q >= 1); if (q < 1) requestAnimationFrame(st); })(t0); };
+      Array.prototype.forEach.call(main.querySelectorAll('[data-nk]'), function (el) {
+        var k = el.dataset.nk, v = +el.dataset.nv, p = P['n|' + k]; N['n|' + k] = v;
+        if (quieto || p == null || p === v || isNaN(v) || isNaN(p)) return;
+        var d = +(el.dataset.nd || 0), sf = el.dataset.ns || '', fin = el.textContent;
+        paso(function (e, ult) { el.textContent = ult ? fin : nf(p + (v - p) * e, d) + sf; });
+      });
+      Array.prototype.forEach.call(main.querySelectorAll('[data-bk]'), function (el) {
+        var k = 'b|' + el.dataset.bk, p = P[k];
+        if (el.tagName.toLowerCase() === 'rect') {
+          var cur = { x: +el.getAttribute('x'), y: +el.getAttribute('y'), w: +el.getAttribute('width'), h: +el.getAttribute('height') }; N[k] = cur;
+          if (quieto) return;
+          var fr = p || (el.dataset.bgrow ? { x: cur.x, y: cur.y + cur.h, w: cur.w, h: 0 } : null);
+          if (!fr || (fr.x === cur.x && fr.y === cur.y && fr.w === cur.w && fr.h === cur.h)) return;
+          var set = function (o) { el.setAttribute('x', o.x.toFixed(1)); el.setAttribute('y', o.y.toFixed(1)); el.setAttribute('width', Math.max(0, o.w).toFixed(1)); el.setAttribute('height', Math.max(0, o.h).toFixed(1)); };
+          if (el.ownerSVGElement) el.ownerSVGElement.classList.add('nanim');
+          set(fr); paso(function (e) { set({ x: fr.x + (cur.x - fr.x) * e, y: fr.y + (cur.y - fr.y) * e, w: fr.w + (cur.w - fr.w) * e, h: fr.h + (cur.h - fr.h) * e }); });
+          return;
+        }
+        var fx = el.dataset.bp === 'flex', to = fx ? el.style.flexGrow : el.style.width; N[k] = to;
+        if (quieto) return;
+        var from = p != null ? p : (fx ? '0' : '0px'); if (from === to) return;
+        el.style.transition = 'none'; if (fx) el.style.flexGrow = from; else el.style.width = from; void el.offsetWidth;
+        el.style.transition = (fx ? 'flex-grow' : 'width') + ' .45s cubic-bezier(.2,.8,.2,1)'; if (fx) el.style.flexGrow = to; else el.style.width = to;
+      });
+      NPREV = N;
+    }
+    function render() { renderBase(); try { animNums(); } catch (e) {} }
+    function renderBase() {
       icarCt();
       try { var tv = esVet(); document.documentElement.classList.toggle('tvet', tv); var mt = document.querySelector('meta[name=theme-color]'); if (mt) mt.content = tv ? '#2B3034' : '#12274A'; } catch (e) {}
       if (suspendido()) {
@@ -9161,7 +9608,6 @@
         if (state.pobVista === 'tambo' && POB && POB.filas) { var fx = POB.filas.filter(function (x) { return pobKey(x) === state.pobTb; })[0] || POB.filas.filter(function (x) { return !x.sin && !x.error; }).sort(function (a, b) { return a.nombre.localeCompare(b.nombre, 'es'); })[0]; if (fx) SHX = { nombre: fx.nombre, fecha: fx.ref, fuente: SH_PROG[fx.origen] || 'SysCaw' }; vetCompartir(main); }
         return;
       }
-      if (state.informe && esVet()) { main.innerHTML = informeHTML(); return; }
       if (state.rp) {
         var a = byRp(state.rp);
         if (a) { main.innerHTML = fichaHTML(a); plegarFicha(main, true); agruparPlegadas(main); var gl = main.querySelector('.glist'); if (gl) gl.insertAdjacentHTML('beforebegin', '<p class="grp">Historial</p>'); plegarNotas(main);
@@ -9209,12 +9655,20 @@
       var row = e.target.closest('[data-rp]');
       if (row) { openFicha(row.getAttribute('data-rp')); return; }
       var el;
+      if ((el = e.target.closest('[data-repcre]'))) { state.repCre = +el.dataset.repcre; render(); return; }
+      if ((el = e.target.closest('[data-inf]'))) { infIr(+el.dataset.inf); return; }
       if ((el = e.target.closest('[data-vmes]'))) { state.vaqMes = state.vaqMes === el.dataset.vmes ? null : el.dataset.vmes; render(); return; }
       if ((el = e.target.closest('[data-cal]'))) { var nc = +el.dataset.cal; state.cicloAl = state.cicloAl === nc ? null : nc; render(); return; }
       if ((el = e.target.closest('[data-sg]'))) { el.parentNode.classList.toggle('abierto'); return; }
       if ((el = e.target.closest('[data-lvge]'))) { var lc = el.closest('.lvcard'); if (lc) lc.classList.toggle('gexp'); return; }
       if ((el = e.target.closest('[data-ps]'))) { state.pobSort = el.dataset.ps; render(); return; }
-      if ((el = e.target.closest('[data-t]'))) { setTab(el.dataset.t); return; }
+      // barra de abajo (6/12/2026): al entrar a un menú (o volver a tocar el que está abierto) se ve su inicio,
+      // como si se hubiera abierto la app: sin sección abierta, tarjetas plegadas, Rodeo en Todas y Buscar vacío
+      if ((el = e.target.closest('[data-t]'))) {
+        state.msec = {}; state.desp = {}; state.rindVer = null; state.rindLac = null; state.cat = 'todas';
+        state.q = ''; state.filtro = 'todas'; state.n = 60; state.evCat = null; FICHA_AB = {};
+        setTab(el.dataset.t); return;
+      }
       if ((el = e.target.closest('[data-voy]'))) { state.voyLista = el.dataset.voy; render(); window.scrollTo(0, 0); return; }
       if ((el = e.target.closest('[data-pan]'))) {
         var pa = el.dataset.pan;
@@ -9238,7 +9692,9 @@
       if ((el = e.target.closest('[data-icm]'))) { var mm = (state.insCalM || insFechas()[1].slice(0, 7)).split('-').map(Number), dt = new Date(mm[0], mm[1] - 1 + (+el.dataset.icm), 1, 12); state.insCalM = A.ymd(dt).slice(0, 7); render(); return; }
       if ((el = e.target.closest('[data-icd]'))) { var kd = state.insCal === 'd0' ? 'insD0' : 'insD1'; state[kd] = el.dataset.icd; setP(kd.toLowerCase(), el.dataset.icd); if (state.insCal === 'd0') { state.insCal = 'd1'; state.insCalM = insFechas()[1].slice(0, 7); } else state.insCal = null; render(); return; }
       if ((e.target.id === 'evd0' || e.target.id === 'evd1') && e.target.showPicker) { try { e.target.showPicker(); } catch (x) {} return; }
-      if ((el = e.target.closest('[data-evt]'))) { state.evTipo = el.dataset.evt; setP('evtipo', state.evTipo); state.evVer = false; render(); return; }
+      if ((el = e.target.closest('[data-evt]'))) { state.evTipo = el.dataset.evt; setP('evtipo', state.evTipo); state.evVer = false; state.evCat = null; render(); return; }
+      if ((el = e.target.closest('[data-mony]'))) { state.monY = +el.dataset.mony; render(); return; }
+      if ((el = e.target.closest('[data-evcat]'))) { state.evCat = el.dataset.evcat || null; render(); return; }
       if ((el = e.target.closest('[data-evr]'))) { var er = DB.fecha || today(); state.evD1 = er; state.evD0 = A.addDays(er, -(+el.dataset.evr)); setP('evd0', state.evD0); setP('evd1', state.evD1); render(); return; }
       if ((el = e.target.closest('[data-insel]'))) { state.insSel = el.dataset.insel; render(); return; }
       if ((el = e.target.closest('[data-gcr]'))) { state.gCr = +el.dataset.gcr; setP('gcr', el.dataset.gcr); render(); return; }
@@ -9265,6 +9721,7 @@
       if (a === 'load') { state.destino = tamboAct() ? null : 'nuevo'; $('#file').multiple = esVet(); $('#file').click(); }
       else if (a === 'back') back();
       else if (a === 'mas') { state.n += 60; updateResults(); }
+      else if (a === 'binf') { state.bInf = !state.bInf; render(); var qq = $('#q'); if (qq) qq.focus(); }
       else if (a === 'idxmas') { state.idxN = (state.idxN || 40) + 60; render(); }
       else if (a === 'ixtoro') { state.idxToro = b.dataset.tor; render(); }
       else if (a === 'ixtoros') { state.idxToro = null; render(); }
@@ -9348,7 +9805,6 @@
         sanOkGuardar(SO); render();
       }
       else if (a === 'sanir') { state.desp = state.desp || {}; state.desp.sancal = true; state.msec = state.msec || {}; state.msec.tareas = 'Sanidad'; setTab('tareas'); setTimeout(function () { var g = $('#sangrp'); if (g) g.scrollIntoView(); }, 50); }
-      else if (a === 'informe') abrirInforme();
       else if (a === 'poblacion') abrirPoblacion();
       else if (a === 'pobvista') { state.pobVista = b.dataset.pv; render(); window.scrollTo(0, 0); }
       else if (a === 'pobpdf') pdfPob(false);
@@ -9367,6 +9823,7 @@
       else if (a === 'pobdist') { var dk = b.dataset.dk, dg = b.dataset.g || ''; state.pobDist = state.pobDist && state.pobDist.k === dk && state.pobDist.g === dg ? null : { k: dk, g: dg }; render(); }
       else if (a === 'pobir') { state.pobVista = 'rank'; state.pobGr = b.dataset.g || ''; render(); window.scrollTo(0, 0); }
       else if (a === 'base') exportarBase();
+      else if (a === 'nfos') pasarNuevaFosapp();
       else if (a === 'vetclave') copiarClaveVet();
       else if (a === 'basein') { closeSheet(); $('#baseFile').click(); }
       else if (a === 'ayu') { state.ayu = 'menu'; render(); window.scrollTo(0, 0); }
@@ -9377,8 +9834,6 @@
       else if (a === 'voycerrar') { if (state.voyLista) state.voyLista = null; else state.voy = false; render(); window.scrollTo(0, 0); }
       else if (a === 'voyleche') { state.voy = false; state.voyLista = null; setTab('leche'); }
       else if (a === 'voyplanilla') planillaElegir(A.addDays(today(), 1));
-      else if (a === 'infcerrar') { state.informe = false; render(); window.scrollTo(0, 0); }
-      else if (a === 'infpdf') pdfInforme();
       else if (a === 'tnuevo') { closeSheetT(); state.destino = 'nuevo'; $('#file').multiple = esVet(); $('#file').click(); }
       else if (a === 'tcerrar') closeSheetT();
       else if (a === 'unidad') cambiarUnidad();
@@ -9397,6 +9852,7 @@
       else if (a === 'panelimg') compartirPanel();
       else if (a === 'evver') { state.evVer = !state.evVer; render(); }
       else if (a === 'evxls') evExcel();
+      else if (a === 'monxls') monExcel();
       else if (a === 'inscalc') { var F = insFechas(); if (F[0] > F[1]) { toast('La fecha "del" tiene que ser anterior a la fecha "al".'); return; } state.insR = insCalc(F[0], F[1]); state.insR.d0 = F[0]; state.insR.d1 = F[1]; render(); }
       else if (a === 'inswa') insComprobanteWA();
       else if (a === 'instk') insTicket();
@@ -9432,11 +9888,12 @@
       if (e.target.dataset && e.target.dataset.sf && e.target.tagName !== 'SELECT') { sanInput(e.target); return; }
       if (e.target.dataset && e.target.dataset.vn) { var w = parseInt(e.target.value, 10); state.vtaDraft[e.target.dataset.vn] = w > 0 ? w : null; vtaCuenta(); return; }
       if (e.target.dataset && e.target.dataset.xn) { var v = parseInt(e.target.value, 10); state.xf[e.target.dataset.xn] = v > 0 ? v : null; xActualizarCuenta(); return; }
-      if (e.target.id === 'q') { state.q = e.target.value; updateResults(); }
+      if (e.target.id === 'q') { if (state.bInf) state.qi = e.target.value; else state.q = e.target.value; updateResults(); }
       if (e.target.id === 'qTambo') { var k = normNom(e.target.value), vis = 0; document.querySelectorAll('#ilist .itambo').forEach(function (b) { b.hidden = !!k && b.dataset.nom.indexOf(k) < 0; if (!b.hidden) vis++; }); var nd = $('#inada'); if (nd) nd.hidden = vis > 0; var il = $('#ilist'); if (il) il.hidden = !vis; }
     });
     document.addEventListener('keydown', function (e) {
       if (e.target.id === 'q' && e.key === 'Enter') {
+        if (state.bInf) { var ri = infBuscar(state.qi || ''); if (ri.length) { e.target.blur(); infIr(ri[0].i); } return; }
         var res = A.search(lista(), state.q).filter(function (a) { return matchFiltro(a, state.filtro); });
         if (!res.length) res = A.search(DB.animales, state.q);
         if (!res.length) res = A.search(DB.bajas || [], state.q);
