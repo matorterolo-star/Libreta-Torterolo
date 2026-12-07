@@ -1241,7 +1241,7 @@
       $('#btnLnkBuscar').hidden = !porLink;
       $('#btnCambiar').hidden = !esVet() && (DB.origen === 'dhm' || DB.origen === 'delpro') && !(tamboAct() && tamboAct().arch); // DHM y DelPro: solo los carga el veterinario, salvo que le llegue por archivo // DHM y DelPro: solo los carga el veterinario
       $('#btnCambiar').textContent = DB.origen === 'fosapp' && !esVet() ? 'Actualizar este tambo (cargar el respaldo de FOSAPP)' : 'Actualizar este tambo (cargar respaldo)';
-      ['#btnPob', '#btnBase', '#btnBaseIn', '#btnVetClave'].forEach(function (s) { $(s).hidden = !esVet(); });
+      ['#btnPob', '#btnBase', '#btnNFos', '#btnBaseIn', '#btnVetClave'].forEach(function (s) { $(s).hidden = !esVet(); });
       $('#sheet .sheet-card').classList.toggle('vet', esVet());
       $('#sheet .sheet-card').classList.toggle('fos', esVet() && externo(DB.origen)); // FOSAPP: el veterinario le pone el nombre al tambo
       Array.prototype.forEach.call(document.querySelectorAll('#sheet .sg'), function (g, i) { g.classList.remove('abierto'); });
@@ -8578,6 +8578,24 @@
         else fin(blob, '.json');
       }, function () { toast('No pude preparar la copia.'); });
     }
+    /* el tambo abierto, en el formato de FOSAPP, para cargarlo en la Nueva FOSAPP (Tambos → Cargar respaldo). Solo veterinario.
+       Si en la libreta hay unidades elegidas, van todas las del respaldo (la app las separa) */
+    function pasarNuevaFosapp() {
+      closeSheet();
+      if (!DB || !(DB.todos || DB.animales || []).length) { toast('No hay un tambo abierto.'); return; }
+      toast('Preparando el tambo para la Nueva FOSAPP…');
+      var conv = root.AFosapp ? Promise.resolve() : new Promise(function (ok, mal) { var s = document.createElement('script'); s.src = 'afosapp.js?v=1'; s.onload = ok; s.onerror = function () { mal(new Error('no se pudo descargar el conversor (hace falta internet la primera vez)')); }; document.head.appendChild(s); });
+      Promise.all([cargarSqlJs(), cargarXlsx(), conv]).then(function (r) {
+        return r[0]({ locateFile: function () { return 'sql-wasm.wasm?v=1'; } }).then(function (SQL) {
+          var t = tamboAct(), x = root.AFosapp.respaldo(DB, SQL, r[1], { nombre: (t && t.nombre) || DB.tambo || 'Tambo' });
+          var b = new Blob([x.bytes], { type: 'application/zip' }), file = null;
+          try { file = new File([b], x.nombre, { type: 'application/zip' }); } catch (e) {}
+          var bajar = function () { var u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = x.nombre; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000); toast('Guardado en Descargas: ' + x.nombre + ' (' + x.animales + ' hembras). En la Nueva FOSAPP: Tambos → Cargar respaldo.'); };
+          if (file && navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file], title: x.nombre }).catch(function (e) { if (!e || e.name !== 'AbortError') bajar(); });
+          else bajar();
+        });
+      }).catch(function (e) { toast('No pude armar el archivo: ' + (e && e.message || e)); });
+    }
     function importarBase(file) {
       if (!file) return;
       file.arrayBuffer().then(function (buf) {
@@ -9790,6 +9808,7 @@
       else if (a === 'pobdist') { var dk = b.dataset.dk, dg = b.dataset.g || ''; state.pobDist = state.pobDist && state.pobDist.k === dk && state.pobDist.g === dg ? null : { k: dk, g: dg }; render(); }
       else if (a === 'pobir') { state.pobVista = 'rank'; state.pobGr = b.dataset.g || ''; render(); window.scrollTo(0, 0); }
       else if (a === 'base') exportarBase();
+      else if (a === 'nfos') pasarNuevaFosapp();
       else if (a === 'vetclave') copiarClaveVet();
       else if (a === 'basein') { closeSheet(); $('#baseFile').click(); }
       else if (a === 'ayu') { state.ayu = 'menu'; render(); window.scrollTo(0, 0); }
