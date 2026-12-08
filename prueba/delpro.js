@@ -157,6 +157,25 @@
     // la semana en curso solo si tiene al menos 4 días
     if (ctrls.length) { var ult = ctrls[ctrls.length - 1]; if (sem[ult[0]].n < 4) ctrls.pop(); }
 
+    // el mismo animal dos veces: DelPro a veces le da la salida a un animal y lo vuelve a crear con la misma caravana
+    // (p. ej. al pasar la recría al rodeo de ordeñe). Si hay una activa con la misma caravana y la misma fecha de nacimiento
+    // (o el mismo registro oficial o la misma electrónica), la salida no es una baja: la historia vieja se suma a la activa.
+    var activa = {}; Object.keys(A).forEach(function (id) { var a = A[id]; if (a.num && !a.exit && hembra(id) && a.type !== 200) (activa[a.num] = activa[a.num] || []).push(id); });
+    Object.keys(A).forEach(function (id) {
+      var a = A[id]; if (!a.exit || !a.num || !hembra(id) || !activa[a.num]) return;
+      var nueva = activa[a.num].filter(function (j) { var b = A[j];
+        return (a.fn && b.fn && a.fn === b.fn) || (a.reg && a.reg === b.reg && a.reg !== a.num) || (a.tag && a.tag === b.tag); })[0];
+      if (!nueva) return;
+      a.gemela = nueva;
+      var b = A[nueva]; if (!b.fn && a.fn) b.fn = a.fn; if (!b.ped && a.ped) b.ped = a.ped; if (!b.tag && a.tag) b.tag = a.tag;
+      var x = G[id]; if (!x) return; var y = g(nueva);
+      var junta = function (k, clave) { var hay = {}; y[k].forEach(function (e) { hay[clave(e)] = 1; }); x[k].forEach(function (e) { var c = clave(e); if (!hay[c]) { hay[c] = 1; y[k].push(e); } }); };
+      junta('pa', function (e) { return e[0]; }); junta('ev', function (e) { return e[0] + e[1]; }); junta('ta', function (e) { return e[0]; });
+      junta('ab', function (e) { return e; }); junta('sec', function (e) { return e; }); junta('cc', function (e) { return e[0]; });
+      junta('ct', function (e) { return e[0]; }); junta('dia', function (e) { return e[0]; });
+      delete G[id];
+    });
+
     Object.keys(G).forEach(function (id) {
       var x = G[id]; x.pa.sort(cmp); x.ev.sort(cmp); x.ta.sort(cmp); x.ct.sort(cmp); x.ab.sort(); x.sec.sort(); x.cc.sort(cmp);
       // control de la vaca: un dato por mes (la última semana de cada mes), como un control lechero mensual
@@ -184,7 +203,7 @@
     var pa2 = function (P) { return P.filter(function (p) { return !/^A/.test(p[2] || ''); }).map(function (p) { return [p[0], p[5] || null]; }); }, VL = [];
     var rpDe = function (id) { var a = A[id]; return a ? a.num || a.reg || null : null; };
     Object.keys(A).forEach(function (id) {
-      var a = A[id]; if (!hembra(id) || a.type === 200) return;
+      var a = A[id]; if (!hembra(id) || a.type === 200 || a.gemela) return;
       var x = G[id] || vacio, pi = ped[a.ped], ma = null, pd = null;
       if (pi) { ma = rpDe(pi.ma) || null; var b = A[pi.pa]; pd = b ? b.nom || b.bull || b.num || null : null; if (pd && /^unknown/i.test(pd)) pd = null; }
       var rp = a.num || a.reg || a.tag || ('ID ' + id);
