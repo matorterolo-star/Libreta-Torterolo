@@ -1346,7 +1346,7 @@
       var d = A.derive(a, today()), sub = '';
       if (a.estado === 'prenada' && d.partoProb) sub = (d.partoEstimado ? 'Parto estimado ' : 'Parto probable ') + A.fmt(d.partoProb);
       else if (a.estado === 'servida' && a.sFecha) sub = 'Servicio ' + A.fmt(a.sFecha) + (a.toro && !/^celo/i.test(a.toro) ? ' · ' + a.toro : '');
-      else if (a.tFecha) sub = 'Tacto ' + A.fmt(a.tFecha);
+      else if (a.tFecha) sub = (a.result === 'Aborto' ? 'Aborto ' : 'Tacto ') + A.fmt(a.tFecha);
       else if (a.sFecha) sub = (/^celo/i.test(a.toro || '') ? 'Celo ' : 'Servicio ') + A.fmt(a.sFecha);
       return (a.cat && a.cat !== 'vaca' ? '<span class="catlbl">' + CATL[a.cat] + '</span>' + (sub ? ' · ' : '') : '') + (paraVenta(a) ? esc(nf(a.pr[0], 1) + ' lts · ' + nf(delDe(a)) + ' días en leche') + ' <span class="vta">VENTA</span>' : esc(sub) + (a.rech ? ' <span class="dsc">Descarte' + ': ' + esc(a.rechDet || a.rech) + '</span>' : ''));
     }
@@ -4799,6 +4799,8 @@
         var items = [];
         h.ev.forEach(function (e) { if (e[0] >= from && e[0] < to && !(parto && e[0] === from && e[1] === 'C')) items.push({ f: e[0], t: e[1], toro: e[2], ins: e[3] }); });
         h.ta.forEach(function (t) { if (t[0] >= from && t[0] < to) items.push({ f: t[0], t: 'T', c: t[1], dr: t[2] || null }); });
+        // abortos anotados como evento (DelPro, FOSAPP, DHM...): van en el historial con su fecha (dic 2026)
+        (h.ab || []).forEach(function (f) { if (f >= from && f < to) items.push({ f: f, t: 'A' }); });
         items.sort(function (a, b) { return a.f < b.f ? -1 : a.f > b.f ? 1 : (b.t === 'T') - (a.t === 'T'); });
         var conc = next ? next[4] : null, nServ = 0, nServTot = 0;
         items.forEach(function (it) { if (it.t === 'S') { nServTot++; if (!conc || it.f <= conc) nServ++; if (conc && it.f === conc) it.ok = true; } });
@@ -4968,6 +4970,7 @@
           var dpp = s.parto ? A.diffDays(it.f, s.parto[0]) : null, cls, txt;
           if (it.t === 'T') { var tc = tacClass(it.c), nm = codeName(it.c), alr = !tc && tacAlerta(nm); cls = 'tac ' + (tc || (alr ? 'alerta' : '')); txt = 'Tacto: <b' + (alr ? ' class="alr"' : '') + '>' + esc(nm) + '</b>' + (it.dr ? '<span class="trat">' + esc(it.dr) + '</span>' : ''); }
           else if (it.t === 'S') { cls = 'serv' + (it.ok ? ' ok' : ''); txt = '<b>Servicio</b>' + (it.toro ? ' · ' + esc(it.toro) : '') + (it.ins ? ' <small class="insem">' + esc(it.ins) + '</small>' : '') + (it.ok ? '<span class="x">preñó</span>' : ''); }
+          else if (it.t === 'A') { cls = 'abo'; txt = '<b>Aborto</b>'; }
           else { cls = 'celo'; txt = 'Celo'; }
           li.push('<li class="' + cls + '"><span class="f">' + A.fmt(it.f) + '</span><span>' + txt + '</span><span class="d">' + (dpp != null ? dpp + ' dpp' : '') + '</span></li>');
         });
@@ -5326,9 +5329,10 @@
           col = a.estado === 'vacia' ? 'vacia' : a.estado === 'ciclando' ? 'ciclando' : a.estado === 'apta' ? 'apta' : 'sin';
           // casilleros como preñada y servida (opción B, nov 2026): vacía con los días desde el tacto
           var dT = a.tFecha ? A.diffDays(t, a.tFecha) : null;
-          tit = a.estado === 'vacia' && dT != null && dT >= 0 ? 'Vacía hace ' + dT + (dT === 1 ? ' día' : ' días') : labelOf(a);
-          grid = casi([['Servicio', servF], ['Toro', toroF], ['Tacto', a.tFecha ? A.fmt(a.tFecha).slice(0, 5) + (a.estado !== 'vacia' && a.result ? ' · ' + esc(a.result) : '') : '']]);
-          sub = [a.tFecha ? 'Último tacto ' + A.fmt(a.tFecha).slice(0, 5) : '', a.sN ? a.sN + (a.sN === 1 ? ' servicio' : ' servicios') + ', el último ' + sv.replace(/ · \d+\.(er|º) servicio$/, '') : ''].filter(Boolean).join(' · ');
+          var abo = a.result === 'Aborto';
+          tit = a.estado === 'vacia' && dT != null && dT >= 0 ? (abo ? 'Abortó hace ' : 'Vacía hace ') + dT + (dT === 1 ? ' día' : ' días') : labelOf(a);
+          grid = casi([['Servicio', servF], ['Toro', toroF], [abo ? 'Aborto' : 'Tacto', a.tFecha ? A.fmt(a.tFecha).slice(0, 5) + (a.estado !== 'vacia' && a.result ? ' · ' + esc(a.result) : '') : '']]);
+          sub = [a.tFecha ? (abo ? 'Aborto ' : 'Último tacto ') + A.fmt(a.tFecha).slice(0, 5) : '', a.sN ? a.sN + (a.sN === 1 ? ' servicio' : ' servicios') + ', el último ' + sv.replace(/ · \d+\.(er|º) servicio$/, '') : ''].filter(Boolean).join(' · ');
         }
       }
       // descarte: el motivo es lo primero; el estado reproductivo baja a la línea chica
