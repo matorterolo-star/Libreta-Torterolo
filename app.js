@@ -975,7 +975,7 @@
     // DelPro (DeLaval): .zip con las tablas en CSV o respaldo automático (.zip con DelPro.bak); el lector se baja recién la primera vez
     function cargarDelpro() {
       if (root.Delpro) return Promise.resolve(root.Delpro);
-      return new Promise(function (ok, mal) { var s = document.createElement('script'); s.src = 'delpro.js?v=9'; s.onload = function () { root.Delpro ? ok(root.Delpro) : mal(new Error('no se pudo cargar el lector de DelPro')); }; s.onerror = function () { mal(new Error('no se pudo descargar el lector de DelPro (hace falta internet la primera vez)')); }; document.head.appendChild(s); });
+      return new Promise(function (ok, mal) { var s = document.createElement('script'); s.src = 'delpro.js?v=10'; s.onload = function () { root.Delpro ? ok(root.Delpro) : mal(new Error('no se pudo cargar el lector de DelPro')); }; s.onerror = function () { mal(new Error('no se pudo descargar el lector de DelPro (hace falta internet la primera vez)')); }; document.head.appendChild(s); });
     }
     // ¿es un .zip con las tablas de DelPro? (se busca el nombre de sus tablas en el índice del .zip, al final del archivo)
     function esDelpro(buf) {
@@ -1346,7 +1346,7 @@
       var d = A.derive(a, today()), sub = '';
       if (a.estado === 'prenada' && d.partoProb) sub = (d.partoEstimado ? 'Parto estimado ' : 'Parto probable ') + A.fmt(d.partoProb);
       else if (a.estado === 'servida' && a.sFecha) sub = 'Servicio ' + A.fmt(a.sFecha) + (a.toro && !/^celo/i.test(a.toro) ? ' · ' + a.toro : '');
-      else if (a.tFecha) sub = 'Tacto ' + A.fmt(a.tFecha);
+      else if (a.tFecha) sub = (a.result === 'Aborto' ? 'Aborto ' : 'Tacto ') + A.fmt(a.tFecha);
       else if (a.sFecha) sub = (/^celo/i.test(a.toro || '') ? 'Celo ' : 'Servicio ') + A.fmt(a.sFecha);
       return (a.cat && a.cat !== 'vaca' ? '<span class="catlbl">' + CATL[a.cat] + '</span>' + (sub ? ' · ' : '') : '') + (paraVenta(a) ? esc(nf(a.pr[0], 1) + ' lts · ' + nf(delDe(a)) + ' días en leche') + ' <span class="vta">VENTA</span>' : esc(sub) + (a.rech ? ' <span class="dsc">Descarte' + ': ' + esc(a.rechDet || a.rech) + '</span>' : ''));
     }
@@ -2312,6 +2312,31 @@
         (dif > Math.max(3, nSim * 0.15) ? ' Faltan unas ' + dif + ' vacas para llegar al nivel de otros años: puede haber vacas para descarte todavía sin marcar.' : -dif > Math.max(3, pd * 0.15) ? ' Es más que otros años: puede que no todas salgan tan rápido como dice la curva.' : '') + '</p>' +
         '<small>' + det + (anios.length < 2 ? ' (solo hay datos de un año)' : '') + '</small></div>';
     }
+    /* Rodeo por mes contra el año pasado (8/12/2026): el mismo día de cada mes un año antes (el 15; el primer mes, hoy menos un año),
+       con lo que pasó de verdad: partos, secados y bajas de todos los animales (también los que ya se fueron). Ordeñe: parida y sin
+       secar; preparto vacas: seca con un parto real dentro de los próximos PREPARTO días; preparto vaquillonas: primer parto dentro
+       de esos días; el resto de las secas, secas. Sin datos de ese mes (antes de la historia), el mes queda sin comparar. */
+    function rodeoAnioAnt(P) {
+      var ref = DB.fecha || today(), hoy = today(), L = infLista(), minMes = rangoVO().minMes, dh = DB.desdeHist || null, hay = false;
+      var R = P.map(function (r, i) {
+        var D = i === 0 ? A.addDays(hoy, -365) : (r.anio - 1) + '-' + pad2(A.MESES.indexOf(r.label) + 1) + '-15';
+        if (D > ref || (minMes && D.slice(0, 7) < minMes) || (dh && D < dh)) return null;
+        var o = { ord: 0, sec: 0, pre: 0, preQ: 0 };
+        L.forEach(function (x) {
+          var pa = x.h.pa; if (!pa || !pa.length) return;
+          if (x.a.bTipo && x.a.bFecha && x.a.bFecha <= D) return;
+          if (!enSel(unidadEn(x, D))) return;
+          var k = -1; for (var q = 0; q < pa.length; q++) if (pa[q][0] <= D) k = q;
+          var np = null; for (var q2 = k + 1; q2 < pa.length; q2++) if (!/^A/i.test(pa[q2][2] || '')) { np = pa[q2]; break; }
+          var enPre = np && A.diffDays(np[0], D) <= A.PREPARTO;
+          if (k < 0) { if (enPre) { if ((+np[1] || 1) <= 1) o.preQ++; else o.pre++; } return; }
+          var p = pa[k], sig = pa[k + 1], seco = p[5] || (sig ? A.addDays(sig[0], -A.SECADO) : null);
+          if (seco && seco <= D) { if (enPre) o.pre++; else o.sec++; } else o.ord++;
+        });
+        o.pre += o.preQ; hay = true; return o;
+      });
+      return hay ? R : null;
+    }
     function proyHTML() {
       if (state.simDesc === undefined) state.simDesc = getP('simdesc') === '1';
       var lim = limReal(), sim = !!state.simDesc, M = sim ? modeloDescarte() : null, SL = null, sal = null;
@@ -2320,14 +2345,23 @@
       var P = sal ? A.proyeccion(DB.animales, today(), 10, lim, sal).filter(function (r) { return r.okPre; }) : P0, N = P.length;
       if (!N) return '';
       var max = Math.max.apply(null, P.map(function (r) { return r.okSec ? r.ord + r.sec + r.pre : 0; })); if (!max) return '';
-      var W = 320, H = 150, padx = 6, gap = 12, bw = (W - padx * 2 - gap * (N - 1)) / N, s = '', k = (H - 48) / max;
+      // contra el año pasado (8/12/2026, intensidad 1): barra del año pasado al lado, apilada con los mismos colores apagados,
+      // y su total en una fila gris debajo de los meses (como Partos por mes)
+      var AN = state.rmAnt ? rodeoAnioAnt(P) : null, tAn = 0;
+      if (AN) { AN = AN.map(function (o, i) { return P[i].okSec ? o : null; }); AN.forEach(function (o) { if (o) max = Math.max(max, o.ord + o.sec + o.pre); }); }
+      var W = 320, H = 150, padx = 6, gap = 12, bw = (W - padx * 2 - gap * (N - 1)) / N, s = '', k = (H - 48) / max, BW = bw;
+      var pila = function (x, w, o, ex) { var y = H - 26; [['pord', o.ord], ['psec', o.sec], ['ppre', o.pre - o.preQ], ['pprq', o.preQ]].forEach(function (p) { var h = p[1] * k; if (h) { y -= h; s += '<rect class="' + p[0] + '"' + ex + ' x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '"/>'; } }); return y; };
       P.forEach(function (r, i) {
-        var x = padx + i * (bw + gap), y = H - 26, tot = r.ord + r.sec + r.pre;
-        if (r.okSec) [['pord', r.ord], ['psec', r.sec], ['ppre', r.pre - r.preQ], ['pprq', r.preQ]].forEach(function (p) { var h = p[1] * k; if (h) { y -= h; s += '<rect class="' + p[0] + '" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '"/>'; } });
+        var xl = padx + i * (BW + gap), x = xl, tot = r.ord + r.sec + r.pre, o = AN && AN[i];
+        if (AN) { bw = BW * 0.58; x = xl + BW * 0.42; }
+        if (o) { pila(xl, x - xl - 1, o, ' fill-opacity=".45"'); tAn++; }
+        if (AN && r.okSec) s += '<text class="mantv" x="' + (xl + BW / 2).toFixed(1) + '" y="' + (H + 13) + '" text-anchor="middle">' + (o ? o.ord + o.sec + o.pre : '–') + '</text>';
+        var y = r.okSec ? pila(x, bw, r, '') : H - 26;
         if (r.okSec) s += '<text class="mval" x="' + (x + bw / 2).toFixed(1) + '" y="' + (y - 4).toFixed(1) + '" text-anchor="middle">' + tot + '</text>';
-        s += '<text class="mlbl" x="' + (x + bw / 2).toFixed(1) + '" y="' + (H - 12) + '" text-anchor="middle">' + r.label + '</text>';
-        if (r.label === 'ene' || i === 0) s += '<text class="myear" x="' + (x + bw / 2).toFixed(1) + '" y="' + (H - 1) + '" text-anchor="middle">' + String(r.anio).slice(2) + '</text>';
+        s += '<text class="mlbl" x="' + (xl + BW / 2).toFixed(1) + '" y="' + (H - 12) + '" text-anchor="middle">' + r.label + '</text>';
+        if (r.label === 'ene' || i === 0) s += '<text class="myear" x="' + (xl + BW / 2).toFixed(1) + '" y="' + (H - 1) + '" text-anchor="middle">' + String(r.anio).slice(2) + '</text>';
       });
+      if (AN && !tAn) AN = null;
       var sm = function (v, v0) { return sal && v !== v0 ? v + '<small class="psinv">' + v0 + '</small>' : v; };
       var filas = P.map(function (r, i) { var r0 = P0[i]; return '<tr><td>' + (i === 0 ? 'Hoy' : r.label + ' ' + String(r.anio).slice(2)) + '</td><td>' + (r.okSec ? sm(r.ord, r0.ord) : '') + '</td><td>' + (r.okSec && r.delN ? Math.round(r.delS / r.delN) : '') + '</td><td>' + (r.okSec ? sm(r.sec, r0.sec) : '') + '</td><td>' + sm(r.pre - r.preQ, r0.pre - r0.preQ) + '</td><td>' + r.preQ + '</td></tr>'; }).join('');
       var simTxt = '';
@@ -2341,10 +2375,12 @@
       }
       return '<section class="card"><h2>Rodeo por mes</h2>' +
         '<label class="simsw"><input type="checkbox" id="simDesc"' + (sim ? ' checked' : '') + '><span>Simular descartes</span></label>' +
-        '<div class="mleg"><span><i class="pord"></i>En ordeñe</span><span><i class="psec"></i>Secas</span><span><i class="ppre"></i>Preparto vacas</span><span><i class="pprq"></i>Preparto vaquillonas</span></div>' +
-        '<svg class="mchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Proyección de vacas en ordeñe, secas y preparto por mes">' + s + '</svg>' +
+        '<div class="filters" style="padding:0 0 6px"><button class="fchip plain" data-a="rmant" aria-pressed="' + !!state.rmAnt + '" data-ctx="Contra el año pasado">Comparar con el año pasado</button></div>' +
+        '<div class="mleg"><span><i class="pord"></i>En ordeñe</span><span><i class="psec"></i>Secas</span><span><i class="ppre"></i>Preparto vacas</span><span><i class="pprq"></i>Preparto vaquillonas</span>' + (AN ? '<span><i class="pord" style="opacity:.45"></i>Año pasado <small style="font-weight:500">(más claro, total abajo)</small></span>' : '') + '</div>' +
+        (state.rmAnt && !AN ? '<p class="hint">No hay historia del año pasado para estos meses.</p>' : '') +
+        '<svg class="mchart" viewBox="0 0 ' + W + ' ' + (AN ? H + 18 : H) + '" role="img" aria-label="Proyección de vacas en ordeñe, secas y preparto por mes' + (AN ? ', contra el año pasado' : '') + '">' + (AN ? '<style>.mantv{fill:var(--muted,#5C656C);font-size:10.5px;font-weight:700}</style>' : '') + s + '</svg>' +
         '<table class="tbl ptbl ptbl6"><thead><tr><th>Mes</th><th>Ordeñe</th><th>DEL</th><th>Secas</th><th>Prep. vacas</th><th>Prep. vaq.</th></tr></thead><tbody>' + filas + '</tbody></table>' + simTxt +
-        '<p class="cap">A mitad de cada mes. DEL: días en leche promedio de las vacas en ordeñe. Secado ' + A.SECADO + ' días antes del parto; preparto los últimos ' + A.PREPARTO + ' días (las vaquillonas entran al preparto ' + A.PREPARTO + ' días antes y después pasan a ordeñe). ' + (sal ? 'Con descartes simulados; no descuenta muertes.' : 'No descuenta descartes ni muertes, y las vacas no preñadas siguen en ordeñe.') + ' Solo con preñeces confirmadas por tacto: lo que todavía depende de vacas sin diagnóstico queda en blanco.</p></section>';
+        '<p class="cap">A mitad de cada mes. DEL: días en leche promedio de las vacas en ordeñe. Secado ' + A.SECADO + ' días antes del parto; preparto los últimos ' + A.PREPARTO + ' días (las vaquillonas entran al preparto ' + A.PREPARTO + ' días antes y después pasan a ordeñe). ' + (sal ? 'Con descartes simulados; no descuenta muertes.' : 'No descuenta descartes ni muertes, y las vacas no preñadas siguen en ordeñe.') + ' Solo con preñeces confirmadas por tacto: lo que todavía depende de vacas sin diagnóstico queda en blanco.' + (AN ? ' Año pasado: lo que hubo de verdad el mismo día un año antes, con los partos, secados y bajas reales (la simulación de descartes no lo cambia).' : '') + '</p></section>';
     }
     /* ----- proyección de guachera (nov 2026) -----
        Terneras hembras esperadas en la guachera semana a semana, con crianza de 45, 60 o 75 días.
@@ -4763,6 +4799,8 @@
         var items = [];
         h.ev.forEach(function (e) { if (e[0] >= from && e[0] < to && !(parto && e[0] === from && e[1] === 'C')) items.push({ f: e[0], t: e[1], toro: e[2], ins: e[3] }); });
         h.ta.forEach(function (t) { if (t[0] >= from && t[0] < to) items.push({ f: t[0], t: 'T', c: t[1], dr: t[2] || null }); });
+        // abortos anotados como evento (DelPro, FOSAPP, DHM...): van en el historial con su fecha (dic 2026)
+        (h.ab || []).forEach(function (f) { if (f >= from && f < to) items.push({ f: f, t: 'A' }); });
         items.sort(function (a, b) { return a.f < b.f ? -1 : a.f > b.f ? 1 : (b.t === 'T') - (a.t === 'T'); });
         var conc = next ? next[4] : null, nServ = 0, nServTot = 0;
         items.forEach(function (it) { if (it.t === 'S') { nServTot++; if (!conc || it.f <= conc) nServ++; if (conc && it.f === conc) it.ok = true; } });
@@ -4932,6 +4970,7 @@
           var dpp = s.parto ? A.diffDays(it.f, s.parto[0]) : null, cls, txt;
           if (it.t === 'T') { var tc = tacClass(it.c), nm = codeName(it.c), alr = !tc && tacAlerta(nm); cls = 'tac ' + (tc || (alr ? 'alerta' : '')); txt = 'Tacto: <b' + (alr ? ' class="alr"' : '') + '>' + esc(nm) + '</b>' + (it.dr ? '<span class="trat">' + esc(it.dr) + '</span>' : ''); }
           else if (it.t === 'S') { cls = 'serv' + (it.ok ? ' ok' : ''); txt = '<b>Servicio</b>' + (it.toro ? ' · ' + esc(it.toro) : '') + (it.ins ? ' <small class="insem">' + esc(it.ins) + '</small>' : '') + (it.ok ? '<span class="x">preñó</span>' : ''); }
+          else if (it.t === 'A') { cls = 'abo'; txt = '<b>Aborto</b>'; }
           else { cls = 'celo'; txt = 'Celo'; }
           li.push('<li class="' + cls + '"><span class="f">' + A.fmt(it.f) + '</span><span>' + txt + '</span><span class="d">' + (dpp != null ? dpp + ' dpp' : '') + '</span></li>');
         });
@@ -5290,9 +5329,10 @@
           col = a.estado === 'vacia' ? 'vacia' : a.estado === 'ciclando' ? 'ciclando' : a.estado === 'apta' ? 'apta' : 'sin';
           // casilleros como preñada y servida (opción B, nov 2026): vacía con los días desde el tacto
           var dT = a.tFecha ? A.diffDays(t, a.tFecha) : null;
-          tit = a.estado === 'vacia' && dT != null && dT >= 0 ? 'Vacía hace ' + dT + (dT === 1 ? ' día' : ' días') : labelOf(a);
-          grid = casi([['Servicio', servF], ['Toro', toroF], ['Tacto', a.tFecha ? A.fmt(a.tFecha).slice(0, 5) + (a.estado !== 'vacia' && a.result ? ' · ' + esc(a.result) : '') : '']]);
-          sub = [a.tFecha ? 'Último tacto ' + A.fmt(a.tFecha).slice(0, 5) : '', a.sN ? a.sN + (a.sN === 1 ? ' servicio' : ' servicios') + ', el último ' + sv.replace(/ · \d+\.(er|º) servicio$/, '') : ''].filter(Boolean).join(' · ');
+          var abo = a.result === 'Aborto';
+          tit = a.estado === 'vacia' && dT != null && dT >= 0 ? (abo ? 'Abortó hace ' : 'Vacía hace ') + dT + (dT === 1 ? ' día' : ' días') : labelOf(a);
+          grid = casi([['Servicio', servF], ['Toro', toroF], [abo ? 'Aborto' : 'Tacto', a.tFecha ? A.fmt(a.tFecha).slice(0, 5) + (a.estado !== 'vacia' && a.result ? ' · ' + esc(a.result) : '') : '']]);
+          sub = [a.tFecha ? (abo ? 'Aborto ' : 'Último tacto ') + A.fmt(a.tFecha).slice(0, 5) : '', a.sN ? a.sN + (a.sN === 1 ? ' servicio' : ' servicios') + ', el último ' + sv.replace(/ · \d+\.(er|º) servicio$/, '') : ''].filter(Boolean).join(' · ');
         }
       }
       // descarte: el motivo es lo primero; el estado reproductivo baja a la línea chica
@@ -9743,6 +9783,7 @@
       else if (a === 'gaj') { state.gAj = !state.gAj; render(); }
       else if (a === 'repti') { state.repTI = !state.repTI; render(); }
       else if (a === 'pmant') { state.pmAnt = !state.pmAnt; render(); }
+      else if (a === 'rmant') { state.rmAnt = !state.rmAnt; render(); }
       else if (a === 'infr') { state.infR = b.dataset.rinf; render(); }
       else if (a === 'infz') { state.infZ = b.dataset.rinf === 'evo' ? 'evo' : +b.dataset.rinf; render(); }
       else if (a === 'infc') { state.infC = b.dataset.rinf; render(); }
