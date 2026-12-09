@@ -1480,7 +1480,7 @@
       'Vacas por año': 'crecimiento vaca masa', 'Índice del tambo': 'mejores peores ranking top medalla', 'Condición corporal': 'cc estado corporal flaca gorda',
       'Mastitis': 'mastitis tratamientos ubre clinica', 'Siempre abajo': 'leche baja malas producción', 'Curva de lactancia': 'leche dias en leche',
       'Para tactar · vacas': 'tacto tactar diagnostico', 'Para tactar · vaquillonas': 'tacto tactar diagnostico', 'Para venta': 'venta descarte vender',
-      'Partos atrasados': 'atrasado vencido', 'Próximos partos': 'partos parto', 'Listado de parches': 'parches excel', 'Listado de animales': 'excel lista', 'Lista para revisación': 'excel tacto imprimir',
+      'Partos atrasados': 'atrasado vencido', 'Próximos partos': 'partos parto', 'Aparte': 'lista a mano manual caravanas ordenar ordenada menor mayor captura anotar', 'Listado de parches': 'parches excel', 'Listado de animales': 'excel lista', 'Lista para revisación': 'excel tacto imprimir',
       'Informes': 'toros toro semen pajuelas inseminador inseminadores sexado consumo', 'Calendario sanitario': 'vacunas sanidad plan sanitario', 'Sanidad': 'vacunas sanidad plan sanitario',
       'Reproducción de vaquillonas': 'vaquillonas concepcion servicios', 'Inseminadores': 'pago liquidacion inseminador'
     };
@@ -1964,6 +1964,95 @@
     // símbolo de Excel para todo lo que baja un listado en Excel (2/12/2026)
     function xlsIco(px) { return '<svg class="xlsico" viewBox="0 0 32 32" width="' + px + '" height="' + px + '" aria-hidden="true"><rect x="9" y="4" width="20" height="24" rx="2.5" fill="#fff" stroke="#1D6F42" stroke-width="1.6"/><path d="M19 9h7M19 13.5h7M19 18h7M19 22.5h7" stroke="#1D6F42" stroke-width="1.5"/><rect x="3" y="8" width="15" height="16" rx="2.2" fill="#1D6F42"/><path d="M6.6 11.6l7.8 8.8M14.4 11.6l-7.8 8.8" stroke="#fff" stroke-width="2.3" stroke-linecap="round"/></svg>'; }
     var EV_XLS = xlsIco(34);
+    /* ----- Aparte (9/12/2026, antes "Lista a mano"): caravanas que se anotan a mano, mezclando criterios. Quedan ordenadas de menor a mayor,
+       bajando por columnas, para sacar una captura o mandarla como imagen o texto. Se guarda por tambo hasta que se vacía. ----- */
+    function manGet() { var o = null; try { o = JSON.parse(getP('mano')); } catch (e) {} if (!o || !Array.isArray(o.L)) o = { t: '', L: [] }; return o; }
+    function manSet(o) { setP('mano', JSON.stringify(o)); }
+    function manOrd(L) { return L.slice().sort(function (a, b) { return String(a).localeCompare(String(b), 'es', { numeric: true }); }); }
+    function manNorm(s) { return String(s || '').trim().toUpperCase(); }
+    function manSin0(s) { return /^\d+$/.test(s) ? s.replace(/^0+(?=\d)/, '') : s; }
+    function manEnTambo() {
+      if (DB._manF === DB.animales) return DB._manS;
+      var S = {}; DB.animales.forEach(function (a) { var k = manNorm(a.rp); S[k] = 1; S[manSin0(k)] = 1; });
+      DB._manF = DB.animales; DB._manS = S; return S;
+    }
+    function manCols(n) { return n <= 6 ? 3 : 4; }
+    function manGrid(L, S, conX) {
+      var c = manCols(L.length), r = Math.max(1, Math.ceil(L.length / c));
+      return '<div class="mangrid" style="grid-template-columns:repeat(' + c + ',1fr);grid-template-rows:repeat(' + r + ',auto)">' + L.map(function (rp) {
+        var fuera = !S[rp] && !S[manSin0(rp)];
+        return conX ? '<button class="mancel' + (fuera ? ' fuera' : '') + '" data-manx="' + esc(rp) + '" aria-label="Sacar ' + esc(rp) + '">' + esc(rp) + '</button>' : '<span class="mancel' + (fuera ? ' fuera' : '') + '">' + esc(rp) + '</span>';
+      }).join('') + '</div>';
+    }
+    function manBoxHTML() {
+      var o = manGet(), L = manOrd(o.L), S = manEnTambo(), n = L.length, hayF = L.some(function (rp) { return !S[rp] && !S[manSin0(rp)]; });
+      var card = '<div class="mancard" id="manCard"><div class="manhd"><b id="manTitV">' + esc(o.t || 'Aparte') + '</b><small>' + (n ? n + (n === 1 ? ' animal' : ' animales') + ' · de menor a mayor' : 'Todavía no hay caravanas') + '</small></div>' +
+        (n ? manGrid(L, S, true) : '<p class="manvac">Escribí una caravana arriba y tocá Agregar. Se pueden poner varias juntas, separadas por espacio o coma.</p>') + '</div>';
+      var tools = '<div class="secenvb"><p class="secselnote">' + (n ? 'Tocá una caravana para sacarla.' + (hayF ? ' En gris, las que no están en el tambo.' : '') : '') + '</p>' +
+        (n ? '<button class="lnk manvz" data-a="manvac">' + (state.manVac ? '¿Vaciar? Tocá de nuevo' : 'Vaciar') + '</button>' : '') +
+        '<span class="icl">' + waBtn('mantxt', n) + '<small>Texto</small></span><span class="icl">' + icoBtn('manimg', 'icwa', IMG_SVG, 'Enviar como imagen', !n) + '<small>Imagen</small></span></div>';
+      return card + tools;
+    }
+    function manHTML() {
+      manCSS();
+      var key = 'mano', desp = !!(state.desp && state.desp[key]), o = manGet();
+      var h = '<section class="sec' + (desp ? ' open' : '') + '" id="manSec"><button class="sechead" data-desp="' + key + '" aria-expanded="' + desp + '"><span class="pttl"><h2>Aparte</h2><small class="pdesc">Caravanas que anotás vos, ordenadas de menor a mayor</small></span><span class="count" id="manCnt">' + o.L.length + '</span>' +
+        '<svg class="chev" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+      if (!desp) return h + '</section>';
+      h += '<div class="manin"><input id="manTit" type="text" maxlength="60" autocomplete="off" placeholder="Título (opcional): p. ej. Revisar el jueves" value="' + esc(o.t || '') + '" aria-label="Título de la lista"></div>' +
+        '<div class="manin manadd"><input id="manIn" type="text" ' + tecladoAttr() + ' enterkeyhint="done" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Caravana" aria-label="Caravana"><button class="btn primary" data-a="manadd">Agregar</button></div>' +
+        '<div id="manBox">' + manBoxHTML() + '</div>';
+      return h + '</section>';
+    }
+    function manPintar() {
+      var b = $('#manBox'); if (b) b.innerHTML = manBoxHTML();
+      var c = $('#manCnt'); if (c) c.textContent = manGet().L.length;
+    }
+    function manAgregar() {
+      var inp = $('#manIn'); if (!inp) return;
+      var o = manGet(), ya = {}, rep = [], nuevas = 0;
+      o.L.forEach(function (x) { ya[x] = 1; });
+      String(inp.value).split(/[\s,;]+/).map(manNorm).filter(Boolean).forEach(function (rp) { if (ya[rp]) rep.push(rp); else { ya[rp] = 1; o.L.push(rp); nuevas++; } });
+      inp.value = '';
+      if (nuevas) { manSet(o); state.manVac = false; manPintar(); }
+      if (rep.length) toast((rep.length === 1 ? 'La ' + rep[0] + ' ya está' : 'Ya estaban: ' + rep.join(', ')) + ' en la lista.');
+      inp.focus();
+    }
+    function manSacar(rp) { var o = manGet(); o.L = o.L.filter(function (x) { return x !== rp; }); manSet(o); state.manVac = false; manPintar(); }
+    function manVaciar() {
+      if (!state.manVac) { state.manVac = true; manPintar(); setTimeout(function () { if (state.manVac) { state.manVac = false; manPintar(); } }, 4000); return; }
+      var o = manGet(); o.L = []; manSet(o); state.manVac = false; manPintar(); toast('Lista vacía.');
+    }
+    function manTexto() {
+      var o = manGet(), L = manOrd(o.L); if (!L.length) return;
+      var txt = '*' + (o.t || 'Aparte') + (PERFIL.nombre ? ' — ' + PERFIL.nombre : '') + '*\n\n' + L.join('\n') + '\n\nTotal: ' + L.length + (L.length === 1 ? ' animal' : ' animales') + '\nDr. Mauro Torterolo';
+      if (navigator.share) navigator.share({ text: txt }).catch(function () {});
+      else window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
+    }
+    // imagen: números grandes en 4 columnas, bajando; hasta 48 por imagen
+    function manImagen() {
+      var o = manGet(), L = manOrd(o.L), S = manEnTambo(); if (!L.length) return;
+      var pags = [], POR = 48;
+      for (var i = 0; i < L.length; i += POR) pags.push(L.slice(i, i + POR));
+      if (pags.length > 1 && pags[pags.length - 1].length < 5) { var ul = pags.pop(); pags[pags.length - 1] = pags[pags.length - 1].concat(ul); }
+      var hojas = pags.map(function (P, ix) {
+        var c = manCols(P.length), r = Math.ceil(P.length / c), t = document.createElement('div');
+        t.innerHTML = '<div style="display:grid;grid-template-columns:repeat(' + c + ',1fr);grid-template-rows:repeat(' + r + ',auto);grid-auto-flow:column;column-gap:8px;row-gap:6px">' + P.map(function (rp) {
+          var fuera = !S[rp] && !S[manSin0(rp)];
+          return '<div style="text-align:center;padding:9px 2px;border-radius:10px;background:#F0F2F3;font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;color:' + (fuera ? '#8A9399' : '#1F2427') + '">' + esc(rp) + '</div>';
+        }).join('') + '</div>';
+        return shHoja((o.t || 'Aparte') + (pags.length > 1 ? ' (' + (ix + 1) + '/' + pags.length + ')' : ''), L.length + (L.length === 1 ? ' animal' : ' animales') + ' · de menor a mayor', '', t, 0);
+      });
+      shMandar(hojas, o.t || 'Aparte');
+    }
+    function manCSS() {
+      if (document.getElementById('manCss')) return; var st = document.createElement('style'); st.id = 'manCss';
+      st.textContent = '.manin{margin:8px 0}.manin input{width:100%;box-sizing:border-box;min-height:48px;font:inherit;font-size:16px;font-weight:600;color:var(--ink);padding:8px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);-webkit-appearance:none;appearance:none}.manin input:focus{border-color:var(--gold);outline:none}.manadd{display:flex;gap:8px}.manadd input{flex:1;min-width:0;font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}.manadd .btn{flex:none;min-height:48px;padding:0 18px}' +
+        '.mancard{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 14px 12px;margin:12px 0 4px}.manhd{margin:0 0 10px}.manhd b{display:block;font-size:19px;font-weight:800;color:var(--ink);line-height:1.25;word-break:break-word}.manhd small{display:block;font-size:13.5px;font-weight:600;color:var(--muted);margin-top:2px}' +
+        '.mangrid{display:grid;grid-auto-flow:column;column-gap:8px;row-gap:6px}.mancel{display:block;width:100%;min-height:46px;border:0;border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;text-align:center;padding:8px 2px;cursor:pointer;-webkit-tap-highlight-color:transparent}.mancel:active{background:var(--line)}.mancel.fuera{color:var(--muted);font-weight:600;box-shadow:0 0 0 1.5px var(--line) inset;background:transparent}' +
+        '.manvac{margin:4px 0 2px;font-size:14.5px;color:var(--muted);line-height:1.45}.manvz{flex:none;font-size:14px;white-space:nowrap}';
+      document.head.appendChild(st);
+    }
     function evHTML() {
       insCSS(); evCSS();
       var key = 'eventos', desp = !!(state.desp && state.desp[key]);
@@ -2076,7 +2165,7 @@
             return rowHTML(x.a, { right: '<span class="when late">' + x.d + ' días</span>', sub: 'Parto probable ' + A.fmt(x.pp) + (x.a.tFecha ? ' · tacto ' + A.fmt(x.a.tFecha) : '') });
           }, 'No hay partos atrasados.');
         })() : '')) +
-        grp('Listas para llevar', evHTML() + lrow('exptodos', 'Listado de animales', 'Todos, por categoría: estado, servicio, leche y descarte') + lrow('exptactar', 'Lista para revisación', 'Tacto, secado y venta, con todos los datos') + lrow('expparches', 'Listado de parches', 'Servidas entre X e Y días, paridas y vacías') + (esVet() ? lrow('expplanilla', 'Planilla de tacto ' + VTAG, 'Vacas en ordeñe por caravana, para anotar en el corral') : '')) +
+        grp('Listas para llevar', evHTML() + manHTML() + lrow('exptodos', 'Listado de animales', 'Todos, por categoría: estado, servicio, leche y descarte') + lrow('exptactar', 'Lista para revisación', 'Tacto, secado y venta, con todos los datos') + lrow('expparches', 'Listado de parches', 'Servidas entre X e Y días, paridas y vacías') + (esVet() ? lrow('expplanilla', 'Planilla de tacto ' + VTAG, 'Vacas en ordeñe por caravana, para anotar en el corral') : '')) +
         grp('Gestión', secTareas('venta', 'Para venta', '<p class="secnote">Criterio: ' + esc(vtaTxt()) + '. <button class="lnk" data-a="vtacfg">Cambiar criterio</button></p>', DB.animales.filter(paraVenta).sort(function (x, y) { return x.pr[0] - y.pr[0]; }), function (a) {
           return rowHTML(a, { right: '<span class="vta">VENTA</span>', sub: nf(a.pr[0], 1) + ' lts · ' + nf(delDe(a)) + ' días en leche' + (a.rech ? ' · ' + esc(a.rechDet || a.rech) : '') });
         }, 'Ninguna vaca cumple el criterio de venta.') + insHTML()) +
@@ -9760,6 +9849,7 @@
       if ((el = e.target.closest('[data-seclts]'))) { state.secLts = +el.dataset.seclts; try { localStorage.setItem('libreta:seclts', el.dataset.seclts); } catch (x) {} render(); return; }
       if ((el = e.target.closest('[data-sec]'))) { A.setSecado(+el.dataset.sec); try { localStorage.setItem('libreta:secado', el.dataset.sec); } catch (x) {} render(); return; }
       if ((el = e.target.closest('[data-plg]'))) { var sec = el.parentNode, ab = !sec.classList.contains('open'); sec.classList.toggle('open', ab); el.setAttribute('aria-expanded', ab); if (ab) FICHA_AB[el.dataset.plg] = 1; else delete FICHA_AB[el.dataset.plg]; return; }
+      if ((el = e.target.closest('[data-manx]'))) { manSacar(el.dataset.manx); return; }
       if ((el = e.target.closest('[data-desp]'))) { state.desp = state.desp || {}; state.desp[el.dataset.desp] = !state.desp[el.dataset.desp]; render(); return; }
       if ((el = e.target.closest('[data-im]'))) { state.infModo = el.dataset.im; render(); return; }
       if ((el = e.target.closest('[data-ev]'))) { state.evMed = el.dataset.ev; render(); return; }
@@ -9896,6 +9986,10 @@
       else if (a === 'unidad') cambiarUnidad();
       else if (a === 'compsecar') compartirSecar();
       else if (a === 'imgsecar') imagenSecar();
+      else if (a === 'manadd') manAgregar();
+      else if (a === 'manvac') manVaciar();
+      else if (a === 'mantxt') manTexto();
+      else if (a === 'manimg') manImagen();
       else if (a === 'lnklista') { linksLista(); leerBloqLinks(); }
       else if (a === 'lnkbloq') { var lidb = b.dataset.l, ya = (state.bloqLinks || BLOQL).indexOf(lidb) >= 0, xr = linksMandados().filter(function (q) { return q.l === lidb; })[0]; bloquearLink(lidb, !ya, xr ? xr.n + (xr.r === 'op' ? ' (operario)' : '') + (xr.para ? ' · para ' + xr.para : '') + ' · ' + xr.f : ''); }
       else if (a === 'lnkpegbloq') { var tx = prompt('Pegá el link que querés bloquear'); var mt = tx && /#libreta=[a-f0-9]+\.[A-Za-z0-9_\-]+\.([A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+)/.exec(tx); if (tx && !mt) toast('Eso no es un link de libreta.'); else if (mt) { var pj = null; try { pj = JSON.parse(new TextDecoder().decode(unb64u(mt[1].split('.')[0]))); } catch (e) {} bloquearLink(linkId(mt[1]), true, (pj && pj.n ? pj.n + (pj.r === 'op' ? ' (operario)' : '') + ' · ' + pj.f : 'pegado')); } }
@@ -9946,10 +10040,12 @@
       if (e.target.dataset && e.target.dataset.sf && e.target.tagName !== 'SELECT') { sanInput(e.target); return; }
       if (e.target.dataset && e.target.dataset.vn) { var w = parseInt(e.target.value, 10); state.vtaDraft[e.target.dataset.vn] = w > 0 ? w : null; vtaCuenta(); return; }
       if (e.target.dataset && e.target.dataset.xn) { var v = parseInt(e.target.value, 10); state.xf[e.target.dataset.xn] = v > 0 ? v : null; xActualizarCuenta(); return; }
+      if (e.target.id === 'manTit') { var mo = manGet(); mo.t = e.target.value.trim(); manSet(mo); var mt = $('#manTitV'); if (mt) mt.textContent = mo.t || 'Aparte'; return; }
       if (e.target.id === 'q') { if (state.bInf) state.qi = e.target.value; else state.q = e.target.value; updateResults(); }
       if (e.target.id === 'qTambo') { var k = normNom(e.target.value), vis = 0; document.querySelectorAll('#ilist .itambo').forEach(function (b) { b.hidden = !!k && b.dataset.nom.indexOf(k) < 0; if (!b.hidden) vis++; }); var nd = $('#inada'); if (nd) nd.hidden = vis > 0; var il = $('#ilist'); if (il) il.hidden = !vis; }
     });
     document.addEventListener('keydown', function (e) {
+      if (e.target.id === 'manIn' && e.key === 'Enter') { e.preventDefault(); manAgregar(); return; }
       if (e.target.id === 'q' && e.key === 'Enter') {
         if (state.bInf) { var ri = infBuscar(state.qi || ''); if (ri.length) { e.target.blur(); infIr(ri[0].i); } return; }
         var res = A.search(lista(), state.q).filter(function (a) { return matchFiltro(a, state.filtro); });
