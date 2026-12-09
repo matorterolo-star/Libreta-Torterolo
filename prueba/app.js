@@ -2222,16 +2222,16 @@
       var bi = document.getElementById('secimg'); if (bi) bi.disabled = !n;
       if (b) { b.disabled = !n; var q = b.querySelector('.wan') || b.querySelector('span'); if (q) q.textContent = q.className === 'wan' ? n : envTxt(n); }
     }
-    // Para secar como imagen (dic 2026): tabla Caravana · Parto · Días · Litros, de a 30 vacas por imagen
+    // Para secar como imagen (dic 2026): tabla Caravana · Parto · Días · Litros, números grandes (opción B), de a 20 vacas por imagen
     function imagenSecar() {
       var L = (state.secarLista || []).filter(secSel); if (!L.length) return;
       var hayL = L.some(function (x) { return x.lt != null; }), pags = [];
-      for (var i = 0; i < L.length; i += 30) pags.push(L.slice(i, i + 30));
-      var td = 'padding:5px 4px;border-top:1px solid #E3E6E8', th = 'padding:3px 4px;font-size:12px;color:#5C656C;font-weight:600';
+      for (var i = 0; i < L.length; i += 20) pags.push(L.slice(i, i + 20));
+      var td = 'padding:8px 4px;border-top:1px solid #E3E6E8;font-size:22px', th = 'padding:3px 4px;font-size:14px;color:#5C656C;font-weight:600';
       var hojas = pags.map(function (P, ix) {
         var t = document.createElement('div');
-        t.innerHTML = '<table style="width:100%;border-collapse:collapse;font-size:14px;color:#1F2427"><tr><td style="' + th + '">Caravana</td><td style="' + th + '">Parto</td><td style="' + th + ';text-align:right">Días al parto</td>' + (hayL ? '<td style="' + th + ';text-align:right">Litros</td>' : '') + '</tr>' +
-          P.map(function (x) { var pt = postTacto(x.a); return '<tr><td style="' + td + ';font-weight:800">' + esc(x.a.rp) + (pt ? ' <span style="color:#B3261E">⚠</span>' : '') + '</td><td style="' + td + '">' + (x.P ? A.fmt(x.P).slice(0, 5) : '') + '</td><td style="' + td + ';text-align:right">' + (x.P ? x.dp : '') + '</td>' + (hayL ? '<td style="' + td + ';text-align:right">' + (x.lt != null ? nf(x.lt, 1) : '') + '</td>' : '') + '</tr>'; }).join('') + '</table>' +
+        t.innerHTML = '<table style="width:100%;border-collapse:collapse;color:#1F2427"><tr><td style="' + th + '">Caravana</td><td style="' + th + '">Parto</td><td style="' + th + ';text-align:right">Días al parto</td>' + (hayL ? '<td style="' + th + ';text-align:right">Litros</td>' : '') + '</tr>' +
+          P.map(function (x) { var pt = postTacto(x.a); return '<tr><td style="' + td + ';font-size:26px;font-weight:800">' + esc(x.a.rp) + (pt ? ' <span style="color:#B3261E">⚠</span>' : '') + '</td><td style="' + td + '">' + (x.P ? A.fmt(x.P).slice(0, 5) : '') + '</td><td style="' + td + ';text-align:right">' + (x.P ? x.dp : '') + '</td>' + (hayL ? '<td style="' + td + ';text-align:right">' + (x.lt != null ? nf(x.lt, 1) : '') + '</td>' : '') + '</tr>'; }).join('') + '</table>' +
           (P.some(function (x) { return postTacto(x.a); }) ? '<div style="font-size:12px;color:#5C656C;margin-top:6px"><span style="color:#B3261E">⚠</span> preñada + servicio o celo después del tacto</div>' : '');
         return shHoja('Vacas para secar · ' + L.length + (pags.length > 1 ? ' (' + (ix + 1) + '/' + pags.length + ')' : ''), 'Secado del ' + A.fmt(state.fsec) + ' · hasta ' + A.SECADO + ' días antes del parto o menos de ' + secLts() + ' litros', '', t, 0);
       });
