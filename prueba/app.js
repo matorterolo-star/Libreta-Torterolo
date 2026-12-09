@@ -1971,24 +1971,40 @@
     function manOrd(L) { return L.slice().sort(function (a, b) { return String(a).localeCompare(String(b), 'es', { numeric: true }); }); }
     function manNorm(s) { return String(s || '').trim().toUpperCase(); }
     function manSin0(s) { return /^\d+$/.test(s) ? s.replace(/^0+(?=\d)/, '') : s; }
-    function manEnTambo() {
+    // caravana escrita → animal del tambo (también sin ceros adelante)
+    function manMapa() {
       if (DB._manF === DB.animales) return DB._manS;
-      var S = {}; DB.animales.forEach(function (a) { var k = manNorm(a.rp); S[k] = 1; S[manSin0(k)] = 1; });
+      var S = {}; DB.animales.forEach(function (a) { var k = manNorm(a.rp); S[k] = a; if (!S[manSin0(k)]) S[manSin0(k)] = a; });
       DB._manF = DB.animales; DB._manS = S; return S;
     }
-    function manCols(n) { return n <= 6 ? 3 : 4; }
-    function manGrid(L, S, conX) {
-      var c = manCols(L.length), r = Math.max(1, Math.ceil(L.length / c));
-      return '<div class="mangrid" style="grid-template-columns:repeat(' + c + ',1fr);grid-template-rows:repeat(' + r + ',auto)">' + L.map(function (rp) {
-        var fuera = !S[rp] && !S[manSin0(rp)];
-        return conX ? '<button class="mancel' + (fuera ? ' fuera' : '') + '" data-manx="' + esc(rp) + '" aria-label="Sacar ' + esc(rp) + '">' + esc(rp) + '</button>' : '<span class="mancel' + (fuera ? ' fuera' : '') + '">' + esc(rp) + '</span>';
-      }).join('') + '</div>';
+    function manAnimal(rp) { var S = manMapa(); return S[rp] || S[manSin0(rp)] || null; }
+    // tabla (opción B, 9/12/2026): estado, días según el estado y litros del último control
+    var MAN_COL = { prenada: '#16794A', servida: '#6B3FA0', vacia: '#B3261E', ciclando: '#2457A6', apta: '#8A6510' };
+    function manFila(rp) {
+      var a = manAnimal(rp); if (!a) return { rp: rp, fuera: true, est: 'No está en el tambo', col: '#8A9399', cv: 'var(--muted)', n: '', u: '', lt: '' };
+      var hoy = today(), d = A.derive(a, hoy), n = '', u = '';
+      if (a.estado === 'prenada' && d.partoProb) { var dp = A.diffDays(d.partoProb, hoy); if (dp >= 0) { n = dp; u = 'al\u00a0parto'; } else { n = -dp; u = 'parto\u00a0vencido'; } }
+      else if (a.estado === 'servida' && a.sFecha) { n = A.diffDays(hoy, a.sFecha); u = 'servida'; }
+      else if (delDe(a) != null) { n = delDe(a); u = 'parida'; }
+      var lt = (a.cat || 'vaca') === 'vaca' && typeof (a.pr || [])[0] === 'number' ? nf(a.pr[0], 1) : '';
+      return { rp: rp, a: a, est: labelOf(a), col: MAN_COL[a.estado] || '#5C656C', cv: MAN_COL[a.estado] ? 'var(--' + a.estado + ')' : 'var(--muted)', n: n === '' ? '' : nf(n), u: u, lt: lt };
+    }
+    function manTabla(F, img, conX) {
+      var hayL = F.some(function (f) { return f.lt; });
+      var th = img ? 'padding:3px 4px;font-size:14px;color:#5C656C;font-weight:600' : '', td = img ? 'padding:8px 4px;border-top:1px solid #E3E6E8;vertical-align:middle' : '';
+      return '<table class="mantb" style="width:100%;border-collapse:collapse;color:' + (img ? '#1F2427' : 'inherit') + '"><tr><th style="' + th + ';text-align:left">Caravana</th><th style="' + th + ';text-align:left">Estado</th><th style="' + th + ';text-align:right">Días</th>' + (hayL ? '<th style="' + th + ';text-align:right">Litros</th>' : '') + '</tr>' +
+        F.map(function (f) {
+          return '<tr' + (conX ? ' data-manx="' + esc(f.rp) + '"' : '') + '><td class="mrp" style="' + td + (img ? ';font-size:26px;font-weight:800' : '') + (f.fuera ? ';color:' + (img ? '#8A9399' : 'var(--muted)') : '') + '">' + esc(f.rp) + '</td>' +
+            '<td class="mes" style="' + td + ';color:' + (img ? f.col : f.cv) + (img ? ';font-size:17px;font-weight:700;line-height:1.2' : '') + '">' + esc(f.est) + '</td>' +
+            '<td class="mdi" style="' + td + ';text-align:right">' + (f.n !== '' ? '<b style="display:block' + (img ? ';font-size:22px;font-weight:600' : '') + '">' + f.n + '</b><small style="display:block;color:#5C656C' + (img ? ';font-size:12px' : '') + '">' + f.u + '</small>' : '') + '</td>' +
+            (hayL ? '<td class="mlt" style="' + td + ';text-align:right' + (img ? ';font-size:22px' : '') + '">' + f.lt + '</td>' : '') + '</tr>';
+        }).join('') + '</table>';
     }
     function manBoxHTML() {
-      var o = manGet(), L = manOrd(o.L), S = manEnTambo(), n = L.length, hayF = L.some(function (rp) { return !S[rp] && !S[manSin0(rp)]; });
-      var card = '<div class="mancard" id="manCard"><div class="manhd"><b id="manTitV">' + esc(o.t || 'Aparte') + '</b><small>' + (n ? n + (n === 1 ? ' animal' : ' animales') + ' · de menor a mayor' : 'Todavía no hay caravanas') + '</small></div>' +
-        (n ? manGrid(L, S, true) : '<p class="manvac">Escribí una caravana arriba y tocá Agregar. Se pueden poner varias juntas, separadas por espacio o coma.</p>') + '</div>';
-      var tools = '<div class="secenvb"><p class="secselnote">' + (n ? 'Tocá una caravana para sacarla.' + (hayF ? ' En gris, las que no están en el tambo.' : '') : '') + '</p>' +
+      var o = manGet(), L = manOrd(o.L), F = L.map(manFila), n = L.length, hayF = F.some(function (f) { return f.fuera; });
+      var card = '<div class="mancard" id="manCard"><div class="manhd"><b id="manTitV">' + esc(o.t || 'Aparte') + '</b><small>' + (n ? n + (n === 1 ? ' animal' : ' animales') + ' · de menor a mayor' + (hayF ? ' · ' + F.filter(function (f) { return f.fuera; }).length + ' no está' + (F.filter(function (f) { return f.fuera; }).length > 1 ? 'n' : '') + ' en el tambo' : '') : 'Todavía no hay caravanas') + '</small></div>' +
+        (n ? manTabla(F, false, true) : '<p class="manvac">Escribí una caravana arriba y tocá Agregar. Se pueden poner varias juntas, separadas por espacio o coma.</p>') + '</div>';
+      var tools = '<div class="secenvb"><p class="secselnote">' + (n ? 'Tocá una vaca para sacarla de la lista.' : '') + '</p>' +
         (n ? '<button class="lnk manvz" data-a="manvac">' + (state.manVac ? '¿Vaciar? Tocá de nuevo' : 'Vaciar') + '</button>' : '') +
         '<span class="icl">' + waBtn('mantxt', n) + '<small>Texto</small></span><span class="icl">' + icoBtn('manimg', 'icwa', IMG_SVG, 'Enviar como imagen', !n) + '<small>Imagen</small></span></div>';
       return card + tools;
@@ -2025,23 +2041,19 @@
     }
     function manTexto() {
       var o = manGet(), L = manOrd(o.L); if (!L.length) return;
-      var txt = '*' + (o.t || 'Aparte') + (PERFIL.nombre ? ' — ' + PERFIL.nombre : '') + '*\n\n' + L.join('\n') + '\n\nTotal: ' + L.length + (L.length === 1 ? ' animal' : ' animales') + '\nDr. Mauro Torterolo';
+      var txt = '*' + (o.t || 'Aparte') + (PERFIL.nombre ? ' — ' + PERFIL.nombre : '') + '*\n\n' + L.map(function (rp) { var f = manFila(rp); return '*' + rp + '* · ' + f.est + (f.n !== '' ? ' · ' + f.n + ' ' + f.u : '') + (f.lt ? ' · ' + f.lt + ' lts' : ''); }).join('\n') + '\n\nTotal: ' + L.length + (L.length === 1 ? ' animal' : ' animales') + '\nDr. Mauro Torterolo';
       if (navigator.share) navigator.share({ text: txt }).catch(function () {});
       else window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
     }
-    // imagen: números grandes en 4 columnas, bajando; hasta 48 por imagen
+    // imagen: tabla con números grandes, como Para secar; 20 vacas por imagen
     function manImagen() {
-      var o = manGet(), L = manOrd(o.L), S = manEnTambo(); if (!L.length) return;
-      var pags = [], POR = 48;
-      for (var i = 0; i < L.length; i += POR) pags.push(L.slice(i, i + POR));
-      if (pags.length > 1 && pags[pags.length - 1].length < 5) { var ul = pags.pop(); pags[pags.length - 1] = pags[pags.length - 1].concat(ul); }
+      var o = manGet(), L = manOrd(o.L); if (!L.length) return;
+      var F = L.map(manFila), pags = [], POR = 20;
+      for (var i = 0; i < F.length; i += POR) pags.push(F.slice(i, i + POR));
+      if (pags.length > 1 && pags[pags.length - 1].length < 3) { var ul = pags.pop(); pags[pags.length - 1] = pags[pags.length - 1].concat(ul); }
       var hojas = pags.map(function (P, ix) {
-        var c = manCols(P.length), r = Math.ceil(P.length / c), t = document.createElement('div');
-        t.innerHTML = '<div style="display:grid;grid-template-columns:repeat(' + c + ',1fr);grid-template-rows:repeat(' + r + ',auto);grid-auto-flow:column;column-gap:8px;row-gap:6px">' + P.map(function (rp) {
-          var fuera = !S[rp] && !S[manSin0(rp)];
-          return '<div style="text-align:center;padding:9px 2px;border-radius:10px;background:#F0F2F3;font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;color:' + (fuera ? '#8A9399' : '#1F2427') + '">' + esc(rp) + '</div>';
-        }).join('') + '</div>';
-        return shHoja((o.t || 'Aparte') + (pags.length > 1 ? ' (' + (ix + 1) + '/' + pags.length + ')' : ''), L.length + (L.length === 1 ? ' animal' : ' animales') + ' · de menor a mayor', '', t, 0);
+        var t = document.createElement('div'); t.innerHTML = manTabla(P, true, false);
+        return shHoja((o.t || 'Aparte') + ' · ' + L.length + (pags.length > 1 ? ' (' + (ix + 1) + '/' + pags.length + ')' : ''), 'De menor a mayor', '', t, 0);
       });
       shMandar(hojas, o.t || 'Aparte');
     }
@@ -2050,7 +2062,7 @@
       st.textContent = '.manin{margin:8px 0}.manin input{width:100%;box-sizing:border-box;min-height:48px;font:inherit;font-size:16px;font-weight:600;color:var(--ink);padding:8px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);-webkit-appearance:none;appearance:none}.manin input:focus{border-color:var(--gold);outline:none}.manadd{display:flex;gap:8px}.manadd input{flex:1;min-width:0;font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}.manadd .btn{flex:none;min-height:48px;padding:0 18px}' +
         '.mancard{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 14px 12px;margin:12px 0 4px}.manhd{margin:0 0 10px}.manhd b{display:block;font-size:19px;font-weight:800;color:var(--ink);line-height:1.25;word-break:break-word}.manhd small{display:block;font-size:13.5px;font-weight:600;color:var(--muted);margin-top:2px}' +
         '.mangrid{display:grid;grid-auto-flow:column;column-gap:8px;row-gap:6px}.mancel{display:block;width:100%;min-height:46px;border:0;border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;text-align:center;padding:8px 2px;cursor:pointer;-webkit-tap-highlight-color:transparent}.mancel:active{background:var(--line)}.mancel.fuera{color:var(--muted);font-weight:600;box-shadow:0 0 0 1.5px var(--line) inset;background:transparent}' +
-        '.manvac{margin:4px 0 2px;font-size:14.5px;color:var(--muted);line-height:1.45}.manvz{flex:none;font-size:14px;white-space:nowrap}';
+        '.mantb th{font-size:12.5px;color:var(--muted);font-weight:600;padding:2px 4px}.mantb td{padding:7px 4px;border-top:1px solid var(--line)}.mantb tr[data-manx]{cursor:pointer}.mantb tr[data-manx]:active{background:var(--bg)}.mantb .mrp{font-size:21px;font-weight:800;font-variant-numeric:tabular-nums}.mantb .mes{font-size:14.5px;font-weight:700;line-height:1.2}.mantb .mdi b{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}.mantb .mdi small{font-size:11.5px;color:var(--muted)}.mantb .mlt{font-size:17px;font-variant-numeric:tabular-nums}.manvac{margin:4px 0 2px;font-size:14.5px;color:var(--muted);line-height:1.45}.manvz{flex:none;font-size:14px;white-space:nowrap}';
       document.head.appendChild(st);
     }
     function evHTML() {
