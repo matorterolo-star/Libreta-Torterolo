@@ -2060,7 +2060,7 @@
         })() +
         secTareas('secar', 'Para secar', '<label class="secfecha">Fecha de secado <input type="date" id="fsec" value="' + fs + '" min="' + today() + '"></label>' + secChips + ltsChips +
           '<p class="secnote">Vacas preñadas en ordeñe que el ' + A.fmt(fs) + ' están a ' + A.SECADO + ' días o menos del parto (en rojo, las de menos de ' + secMn + ': atrasadas), o que dieron menos de ' + sLts + ' litros en el último control. Con la alerta, las que tuvieron celo o servicio después del tacto preñada: confirmar la preñez antes de secar.</p>' +
-          ('<div class="sectool"><span class="secord"><span>Ordenar</span><button class="fchip" data-secord="rp" aria-pressed="' + (state.secOrd !== 'parto') + '">Caravana</button><button class="fchip" data-secord="parto" aria-pressed="' + (state.secOrd === 'parto') + '">Parto</button></span>' + waBtn('compsecar', nSel, 'secenv') + '</div><p class="secselnote">Tocá la casilla para sumarla o sacarla del mensaje.</p>'), sec, function (x) {
+          ('<div class="sectool"><span class="secord"><span>Ordenar</span><button class="fchip" data-secord="rp" aria-pressed="' + (state.secOrd !== 'parto') + '">Caravana</button><button class="fchip" data-secord="parto" aria-pressed="' + (state.secOrd === 'parto') + '">Parto</button></span></div><div class="secenvb"><p class="secselnote">Tocá la casilla para sumarla o sacarla del mensaje.</p><span class="icl">' + waBtn('compsecar', nSel, 'secenv') + '<small>Texto</small></span><span class="icl">' + icoBtn('imgsecar', 'icwa" id="secimg', IMG_SVG, 'Enviar como imagen', !nSel) + '<small>Imagen</small></span></div>'), sec, function (x) {
           var lt = x.lt != null ? nf(x.lt, 1) + ' lts' : '', pt = postTacto(x.a);
           var al = pt ? '<span class="alr"><b>' + (pt[1] === 'S' ? 'Preñada + servicio' : 'Preñada + celo') + (pt[0] ? ' ' + A.fmt(pt[0]).slice(0, 5) : '') + '</b>' + ALR_SVG + '</span><br>' : '';
           var on = secSel(x), rp = esc(x.a.rp);
@@ -2219,13 +2219,29 @@
       state.secSel = state.secSel || {}; var on = !secSel(x); state.secSel[x.a.rp] = on;
       el.setAttribute('aria-checked', on); el.parentNode.classList.toggle('off', !on);
       var n = state.secarLista.filter(secSel).length, b = document.getElementById('secenv');
+      var bi = document.getElementById('secimg'); if (bi) bi.disabled = !n;
       if (b) { b.disabled = !n; var q = b.querySelector('.wan') || b.querySelector('span'); if (q) q.textContent = q.className === 'wan' ? n : envTxt(n); }
+    }
+    // Para secar como imagen (dic 2026): tabla Caravana · Parto · Días · Litros, números grandes (opción B), de a 20 vacas por imagen
+    function imagenSecar() {
+      var L = (state.secarLista || []).filter(secSel); if (!L.length) return;
+      var hayL = L.some(function (x) { return x.lt != null; }), pags = [];
+      for (var i = 0; i < L.length; i += 20) pags.push(L.slice(i, i + 20));
+      var td = 'padding:8px 4px;border-top:1px solid #E3E6E8;font-size:22px', th = 'padding:3px 4px;font-size:14px;color:#5C656C;font-weight:600';
+      var hojas = pags.map(function (P, ix) {
+        var t = document.createElement('div');
+        t.innerHTML = '<table style="width:100%;border-collapse:collapse;color:#1F2427"><tr><td style="' + th + '">Caravana</td><td style="' + th + '">Parto</td><td style="' + th + ';text-align:right">Días al parto</td>' + (hayL ? '<td style="' + th + ';text-align:right">Litros</td>' : '') + '</tr>' +
+          P.map(function (x) { var pt = postTacto(x.a); return '<tr><td style="' + td + ';font-size:26px;font-weight:800">' + esc(x.a.rp) + (pt ? ' <span style="color:#B3261E">⚠</span>' : '') + '</td><td style="' + td + '">' + (x.P ? A.fmt(x.P).slice(0, 5) : '') + '</td><td style="' + td + ';text-align:right">' + (x.P ? x.dp : '') + '</td>' + (hayL ? '<td style="' + td + ';text-align:right">' + (x.lt != null ? nf(x.lt, 1) : '') + '</td>' : '') + '</tr>'; }).join('') + '</table>' +
+          (P.some(function (x) { return postTacto(x.a); }) ? '<div style="font-size:12px;color:#5C656C;margin-top:6px"><span style="color:#B3261E">⚠</span> preñada + servicio o celo después del tacto</div>' : '');
+        return shHoja('Vacas para secar · ' + L.length + (pags.length > 1 ? ' (' + (ix + 1) + '/' + pags.length + ')' : ''), 'Secado del ' + A.fmt(state.fsec) + ' · hasta ' + A.SECADO + ' días antes del parto o menos de ' + secLts() + ' litros', '', t, 0);
+      });
+      shMandar(hojas, 'Vacas para secar');
     }
     function compartirSecar() {
       var L = (state.secarLista || []).filter(secSel); if (!L.length) return;
       var txt = '*Vacas para secar' + (PERFIL.nombre ? ' — ' + PERFIL.nombre : '') + '*\n' +
         'Secado del ' + A.fmt(state.fsec) + ' · hasta ' + A.SECADO + ' días antes del parto o menos de ' + secLts() + ' litros\n\n' +
-        L.map(function (x) { return '*' + x.a.rp + '*' + (x.P ? ' · parto ' + A.fmt(x.P).slice(0, 5) + ' (' + x.dp + ' días)' : '') + (x.porL ? ' · ' + nf(x.lt, 1) + ' lts' : '') + (function () { var pt = postTacto(x.a); return pt ? ' · ⚠ ' + (pt[1] === 'S' ? 'preñada + servicio' : 'preñada + celo') + (pt[0] ? ' ' + A.fmt(pt[0]).slice(0, 5) : '') : ''; })(); }).join('\n') +
+        L.map(function (x) { return '*' + x.a.rp + '*' + (x.P ? ' · parto ' + A.fmt(x.P).slice(0, 5) : '') + (x.porL ? ' · ' + nf(x.lt, 1) + ' lts' : '') + (function () { var pt = postTacto(x.a); return pt ? ' · ⚠ ' + (pt[1] === 'S' ? 'preñada + servicio' : 'preñada + celo') + (pt[0] ? ' ' + A.fmt(pt[0]).slice(0, 5) : '') : ''; })(); }).join('\n') +
         '\n\nTotal: ' + L.length + (L.length === 1 ? ' vaca' : ' vacas') + '\nDr. Mauro Torterolo';
       if (navigator.share) navigator.share({ text: txt }).catch(function () {});
       else window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
@@ -9879,6 +9895,7 @@
       else if (a === 'tcerrar') closeSheetT();
       else if (a === 'unidad') cambiarUnidad();
       else if (a === 'compsecar') compartirSecar();
+      else if (a === 'imgsecar') imagenSecar();
       else if (a === 'lnklista') { linksLista(); leerBloqLinks(); }
       else if (a === 'lnkbloq') { var lidb = b.dataset.l, ya = (state.bloqLinks || BLOQL).indexOf(lidb) >= 0, xr = linksMandados().filter(function (q) { return q.l === lidb; })[0]; bloquearLink(lidb, !ya, xr ? xr.n + (xr.r === 'op' ? ' (operario)' : '') + (xr.para ? ' · para ' + xr.para : '') + ' · ' + xr.f : ''); }
       else if (a === 'lnkpegbloq') { var tx = prompt('Pegá el link que querés bloquear'); var mt = tx && /#libreta=[a-f0-9]+\.[A-Za-z0-9_\-]+\.([A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+)/.exec(tx); if (tx && !mt) toast('Eso no es un link de libreta.'); else if (mt) { var pj = null; try { pj = JSON.parse(new TextDecoder().decode(unb64u(mt[1].split('.')[0]))); } catch (e) {} bloquearLink(linkId(mt[1]), true, (pj && pj.n ? pj.n + (pj.r === 'op' ? ' (operario)' : '') + ' · ' + pj.f : 'pegado')); } }
