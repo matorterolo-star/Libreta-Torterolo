@@ -7403,12 +7403,27 @@
           if (prev && prev.Z) { zp2 = []; for (var w2 = 0; A.addDays(prev.ini, 7 * w2) <= prev.fin; w2++) { var e0 = zafEn(prev.Z, A.addDays(prev.ini, 7 * w2)); zp2.push(e0.den >= 20 ? e0.v : null); } }
           r.zw = { cur: zc2, prev: zp2, lbl: cur.lbl, plbl: prev ? prev.lbl : '' };
         }
-        // preñadas a 150 días en leche de los últimos 12 meses: no depende de la época de servicio
-        var an0 = POBCORTE && POBCORTE.anual, q0 = an0 ? POBCORTE.yA + '-01-01' : A.addDays(ref, -365), q1 = an0 ? POBCORTE.yA + '-12-01' : A.addDays(ref, -30), Q12 = A.pren150(PD.an, esPren, esVacia, q0, q1, PD.pev, ref).filter(function (q) { return !q.excl; });
-        if (Q12.length >= 30) r.p150 = Q12.filter(function (q) { return q.ok; }).length / Q12.length * 100;
-        // la misma cuenta a los 200 días en leche (vacas que cumplieron 200 días en los 12 meses)
-        var Q2 = A.pren150(PD.an, esPren, esVacia, q0, q1, PD.pev, ref, 200).filter(function (q) { return !q.excl; });
-        if (Q2.length >= 30) r.p200 = Q2.filter(function (q) { return q.ok; }).length / Q2.length * 100;
+        // preñadas a 150 y 200 días en leche
+        // informe anual (9/12/2026): con la zafra del año del informe, la misma cuenta y los mismos números que Rodeo › Evolución
+        // (vacas que cumplieron 150 / 200 días en leche dentro de la zafra). Antes era el año calendario entero, y en los
+        // estacionales entraban las que cumplían los días fuera de la época de servicio: daba otro número con el mismo nombre.
+        // Sin informe anual (Monitoreo y anexo): los últimos 12 meses, que no dependen de la época de servicio.
+        if (POBCORTE && POBCORTE.anual) {
+          var zA = Zs.filter(function (z) { return z.ini && +z.ini.slice(0, 4) === POBCORTE.yA && z.estado !== 'En curso'; })[0] || null;
+          if (zA && zA.R) {
+            if (zA.R.n150 >= 30) r.p150 = zA.R.ok150 / zA.R.n150 * 100;
+            if (zA.R.n200 != null) { if (zA.R.n200 >= 30) r.p200 = zA.R.ok200 / zA.R.n200 * 100; }
+            else if (zA.an || PD.an) {
+              var zf = zA.fin < ref ? zA.fin : ref, Qz = A.pren150(zA.an || PD.an, esPren, esVacia, zA.ini, zf, PD.pev, ref, 200).filter(function (q) { return !q.excl; });
+              if (Qz.length >= 30) r.p200 = Qz.filter(function (q) { return q.ok; }).length / Qz.length * 100;
+            }
+          }
+        } else {
+          var q0 = A.addDays(ref, -365), q1 = A.addDays(ref, -30), Q12 = A.pren150(PD.an, esPren, esVacia, q0, q1, PD.pev, ref).filter(function (q) { return !q.excl; });
+          if (Q12.length >= 30) r.p150 = Q12.filter(function (q) { return q.ok; }).length / Q12.length * 100;
+          var Q2 = A.pren150(PD.an, esPren, esVacia, q0, q1, PD.pev, ref, 200).filter(function (q) { return !q.excl; });
+          if (Q2.length >= 30) r.p200 = Q2.filter(function (q) { return q.ok; }).length / Q2.length * 100;
+        }
       } catch (e) {} finally { PZC.k = null; }
       // recría, intervalos, seca y salida del tambo (Línea de vida)
       try {
@@ -7677,8 +7692,8 @@
       { k: 'ppBaj', todos: true, perPropio: true, cero: true, g: 'De la preñez al parto', t: 'Vendidas o muertas preñadas', u: '%', alto: false, d: 1, sub: function (f) { return f.pp ? f.pp.ven + ' vendidas · ' + f.pp.mue + ' muertas' : ''; }, val: function (f) { return f.pp ? (f.pp.ven + f.pp.mue) / f.pp.n * 100 : null; }, nota: 'De esas preñeces, las vacas o vaquillonas que salieron del tambo preñadas, antes de parir.' },
       { k: 'ppSin', todos: true, perPropio: true, cero: true, g: 'De la preñez al parto', t: 'Sin registro del parto', u: '%', alto: false, d: 1, val: function (f) { return f.pp ? f.pp.sin / f.pp.n * 100 : null; }, nota: 'De esas preñeces, las que siguen en el tambo sin parto, aborto ni tacto vacía anotados: casi siempre un parto que no se cargó.' },
       { k: 'oto', g: 'Reproducción', t: 'Partos de otoño confirmados, contra el otoño pasado', u: '%', alto: true, d: 0, sub: function (f) { return f.oto ? f.oto.conf + ' preñeces confirmadas · ' + f.oto.pas + ' partos el otoño pasado' : ''; }, val: function (f) { return f.oto ? f.oto.conf / f.oto.pas * 100 : null; }, nota: 'Preñadas por tacto (vacas y vaquillonas) con parto probable de febrero a mayo del año que viene, en % de los partos de febrero a mayo de este año. Solo lo confirmado: sube a medida que se tacta.' },
-      { k: 'p150', g: 'Reproducción', t: 'Preñadas a 150 días en leche, últimos 12 meses', u: '%', alto: true, d: 0, val: function (f) { return f.p150; }, nota: 'Vacas que cumplieron 150 días en leche en los últimos 12 meses y se preñaron antes. No depende de la época de servicio.' },
-      { k: 'p200', g: 'Reproducción', t: 'Preñadas a 200 días en leche, últimos 12 meses', u: '%', alto: true, d: 0, val: function (f) { return f.p200; }, nota: 'Vacas que cumplieron 200 días en leche en los últimos 12 meses y se preñaron antes. La misma cuenta que a los 150 días, con más margen: muestra cuántas quedan vacías tarde en la lactancia.' },
+      { k: 'p150', g: 'Reproducción', t: 'Preñadas a 150 días en leche, últimos 12 meses', u: '%', alto: true, d: 0, val: function (f) { return f.p150; }, nota: 'Vacas que cumplieron 150 días en leche y se preñaron antes. En el informe anual, las que cumplieron los 150 días dentro de la zafra del año (la misma cuenta que Rodeo › Evolución); fuera del informe anual, las de los últimos 12 meses.' },
+      { k: 'p200', g: 'Reproducción', t: 'Preñadas a 200 días en leche, últimos 12 meses', u: '%', alto: true, d: 0, val: function (f) { return f.p200; }, nota: 'Vacas que cumplieron 200 días en leche y se preñaron antes. La misma cuenta que a los 150 días, con más margen: muestra cuántas quedan vacías tarde en la lactancia. En el informe anual, dentro de la zafra del año; fuera de él, los últimos 12 meses.' },
       { k: 'ps', g: 'Reproducción', t: '% de vacas servidas', u: '%', alto: true, d: 0, val: function (f) { return f.ps; }, nota: 'Vacas servidas al menos una vez en la temporada / vacas que había que servir: las del rodeo al inicio que no estaban preñadas y las que parieron durante la temporada, que cumplieron la espera voluntaria antes del último servicio. No entran los descartes ni las que se fueron antes de cumplir la espera. No depende de los ciclos de 21 días.' },
       { k: 'pg', g: 'Reproducción', t: '% preñez general', u: '%', alto: true, d: 0, val: function (f) { return f.pg; }, nota: 'Vacas preñadas en la temporada / las mismas vacas que había que servir del % de vacas servidas (como el informe anual).' },
       { k: 'ips', sinToro: true, g: 'Reproducción', t: 'Intervalo parto – 1er servicio', u: 'días', alto: false, d: 0, val: function (f) { return f.ips; }, nota: 'Días promedio, temporada actual.' },
