@@ -1478,7 +1478,7 @@
       'Tactos de la zafra': 'tacto diagnostico preñez', 'Celos perdidos': 'celo detección', 'Partos por mes': 'paricion partos', 'Rodeo por mes': 'ordeñe secas preparto proyeccion',
       'Proyección de guachera': 'terneras guachera crianza sexado', 'Ordeñe y secas': 'bajas vendidas muertas descarte ventas', 'Salidas tempranas': 'bajas muertas vendidas',
       'Vacas por año': 'crecimiento vaca masa', 'Índice del tambo': 'mejores peores ranking top medalla', 'Condición corporal': 'cc estado corporal flaca gorda',
-      'Mastitis': 'mastitis tratamientos ubre clinica', 'Siempre abajo': 'leche baja malas producción', 'Curva de lactancia': 'leche dias en leche',
+      'Mastitis': 'mastitis tratamientos ubre clinica', 'RCS': 'rcs celulas somaticas recuento cronicas altas', 'Siempre abajo': 'leche baja malas producción', 'Curva de lactancia': 'leche dias en leche',
       'Para tactar · vacas': 'tacto tactar diagnostico', 'Para tactar · vaquillonas': 'tacto tactar diagnostico', 'Para venta': 'venta descarte vender',
       'Partos atrasados': 'atrasado vencido', 'Próximos partos': 'partos parto', 'Aparte': 'lista a mano manual caravanas ordenar ordenada menor mayor captura anotar', 'Listado de parches': 'parches excel', 'Listado de animales': 'excel lista', 'Lista para revisación': 'excel tacto imprimir',
       'Informes': 'toros toro semen pajuelas inseminador inseminadores sexado consumo', 'Calendario sanitario': 'vacunas sanidad plan sanitario', 'Sanidad': 'vacunas sanidad plan sanitario',
@@ -4687,12 +4687,13 @@
       'Sanidad': ['', '<path d="M19.5 3.5l5 5M22 6l-3 3M18 7.5l2.5 2.5-10 10-4-4zM8.5 19.5L4 24M12 13.5l1.5 1.5M14.5 11l1.5 1.5"/>'],
       'Evolución': ['', '<path d="M4 4v20h20M7.5 19l5-5.5 4 3 6.5-8M19.5 8.5H23V12"/>'],
       'Control': ['', '<path d="M4 4v20h20"/><circle cx="9" cy="17" r="1.6"/><circle cx="13" cy="11" r="1.6"/><circle cx="17" cy="13" r="1.6"/><circle cx="21" cy="17" r="1.6"/><circle cx="12" cy="18" r="1.6"/>'],
+      'RCS': ['', '<circle cx="9.5" cy="10" r="4"/><circle cx="18.5" cy="9" r="2.8"/><circle cx="17" cy="18.5" r="4.5"/><circle cx="8" cy="20" r="2.2"/>'],
       'Mastitis': ['', '<path d="M14 3.5s-7.5 8.6-7.5 14a7.5 7.5 0 0 0 15 0c0-5.4-7.5-14-7.5-14z"/><path d="M14 13v8M10 17h8"/>'],
       'Siempre abajo': ['', '<circle cx="14" cy="14" r="9.5"/><path d="M17 10.8c-.5-1-1.6-1.6-3-1.6-1.7 0-3 .9-3 2.2 0 2.9 6 1.5 6 4.6 0 1.3-1.3 2.2-3 2.2-1.4 0-2.6-.6-3.1-1.7M14 7.2v13.6M4.5 4.5l19 19"/>'],
       'Las vacas': ['', '<path d="M6 10h16l-2 14H8zM6 10c0-3 3.5-5 8-5s8 2 8 5M14 13.5s-2.5 3-2.5 4.6a2.5 2.5 0 0 0 5 0c0-1.6-2.5-4.6-2.5-4.6z"/>'] };
     var MS_DESC = { 'Lo que pasó': 'Partos, ordeñe y secas, salidas', 'Reproducción': 'Tasas cada 21 días, por lactancia y evolución', 'Lo que viene': 'Partos, rodeo y guachera', 'El rodeo': 'Vacas por año, índice, condición', 'Informes': 'Toros, semen, inseminadores y evolución', 'Vaquillonas': 'Reproducción y reposición',
       'Para hacer': 'Tactar, secar y partos', 'Listas para llevar': 'Listados y planillas en Excel', 'Gestión': 'Venta e inseminadores', 'Sanidad': 'Plan sanitario del tambo',
-      'Control': 'Último control, curva y vacas por debajo', 'Evolución': 'Últimos 12 meses y curva de lactancia', 'Las vacas': 'Por lactancia, por lote, las que más bajaron', 'Mastitis': 'Casos, metas y días en leche', 'Siempre abajo': 'Bajas en la mayoría de sus lactancias' };
+      'Control': 'Último control, curva y vacas por debajo', 'Evolución': 'Últimos 12 meses y curva de lactancia', 'Las vacas': 'Por lactancia, por lote, las que más bajaron', 'Mastitis': 'Casos, metas y días en leche', 'RCS': 'Sanas, nuevas, crónicas y células altas', 'Siempre abajo': 'Bajas en la mayoría de sus lactancias' };
     // G: [título, html, crudo] (crudo = el html ya trae su propio título)
     function mosaicoHTML(tab, G) {
       G = G.filter(function (g) { return g[1]; }); state.msec = state.msec || {};
@@ -5052,66 +5053,85 @@
         '<p class="cap">' + nota + '</p>' +
         icoBar('Listado por lactancia', icoBtn('mastxls', 'icxls', xlsIco(26), 'Listado por lactancia en Excel')) + '</section>';
     }
-    // células somáticas (dic 2026, opción B): las vacas que siguen en el tambo, comparadas entre los dos últimos análisis con recuento
-    // (corte 200 mil): sanas (baja → baja), nuevas (baja → alta), curadas (alta → baja) y crónicas (alta → alta). Las que parieron entre
-    // los dos análisis no se comparan (el cambio es del período seco). Tocando un cuadro, la lista de vacas; las crónicas, para decidir secado o descarte.
+    // RCS (dic 2026): tarjeta propia en Leche. Dos cuadros:
+    // 1) opción B: las vacas que siguen en el tambo, comparadas entre los dos últimos análisis con recuento (corte 200 mil): sanas (baja → baja),
+    //    nuevas (baja → alta), curadas (alta → baja) y crónicas (alta → alta). Las que parieron entre los dos análisis no se comparan (período seco).
+    // 2) células altas: el usuario escribe un umbral (600 mil por defecto, se guarda por tambo) y salen las vacas del último análisis con ese
+    //    recuento o más, con cuántos análisis de la lactancia pasaron ese umbral (para seguir las crónicas y decidir secado o descarte).
     var CEL_CORTE = 200;
+    function celInfo(h, ini, hasta) {
+      var nm = 0, ult = null; (h.sa || []).forEach(function (e) { if (e[1] === 'M' && e[0] >= ini) { if (!ult || A.diffDays(e[0], ult) > 14) nm++; ult = e[0]; } });
+      var lc = null; (h.ct || []).forEach(function (c) { if (c[0] >= ini && c[0] <= hasta && c[1] > 0) lc = c; });
+      return { nm: nm, lt: lc ? lc[1] : null };
+    }
+    function celFila(v, s0) {
+      var s = [s0];
+      if (v.nm) s.push(v.nm + ' mastitis');
+      if (v.del != null) s.push(v.del + ' d');
+      if (v.lt != null) s.push(nf(v.lt, 1) + ' L');
+      return rowHTML(v.a, { sub: s.join(' · ') });
+    }
     function celulasHTML() {
       if (!DB.hist || POBX) return '';
-      var H = DB.hist, vacas = DB.animales.filter(function (a) { return !a.bTipo && (a.cat === 'vaca' || a.cat === 'seca' || !a.cat) && H[a.rp] && enSel(a.u); });
+      var H = DB.hist, ref = DB.fecha || today(), vacas = DB.animales.filter(function (a) { return !a.bTipo && (a.cat === 'vaca' || a.cat === 'seca' || !a.cat) && H[a.rp] && enSel(a.u); });
       // análisis del tambo: días con 20 recuentos o más; días separados por hasta 7 días son el mismo análisis
       var porF = {};
       vacas.forEach(function (a) { (H[a.rp].ct || []).forEach(function (c) { if (c[4] != null) porF[c[0]] = (porF[c[0]] || 0) + 1; }); });
       var R = [];
       Object.keys(porF).sort().forEach(function (f) { var r = R[R.length - 1]; if (r && A.diffDays(f, r.fin) <= 7) { r.fin = f; r.n += porF[f]; } else R.push({ ini: f, fin: f, n: porF[f] }); });
       R = R.filter(function (r) { return r.n >= 20; });
-      if (R.length < 2) return '';
-      var L = R[R.length - 1], P = R[R.length - 2], dias = A.diffDays(L.fin, P.fin);
+      if (!R.length) return '';
+      var L = R[R.length - 1], P = R.length > 1 ? R[R.length - 2] : null;
       var en = function (h, r) { var x = null; (h.ct || []).forEach(function (c) { if (c[4] != null && c[0] >= r.ini && c[0] <= r.fin) x = c; }); return x; };
-      var G = { san: [], nue: [], cur: [], cro: [] }, sinAnt = 0, paridas = 0;
-      vacas.forEach(function (a) {
-        var h = H[a.rp], u = en(h, L); if (!u) return;
-        var p = en(h, P); if (!p) { sinAnt++; return; }
-        var lp = sanPartoAntes(h, u[0]); if (lp && lp[0] > p[0]) { paridas++; return; }
-        var k = (p[4] >= CEL_CORTE ? 'a' : 'b') + (u[4] >= CEL_CORTE ? 'a' : 'b');
-        // análisis altos seguidos en la lactancia, mastitis en la lactancia, días en leche y litros del último control
-        var ini = lp ? lp[0] : '0000', an = (h.ct || []).filter(function (c) { return c[4] != null && c[0] >= ini && c[0] <= u[0]; }), seg = 0;
-        for (var i = an.length - 1; i >= 0 && an[i][4] >= CEL_CORTE; i--) seg++;
-        var nm = 0, ult = null; (h.sa || []).forEach(function (e) { if (e[1] === 'M' && e[0] >= ini) { if (!ult || A.diffDays(e[0], ult) > 14) nm++; ult = e[0]; } });
-        var lc = null; (h.ct || []).forEach(function (c) { if (c[0] >= ini && c[1] > 0) lc = c; });
-        G[{ bb: 'san', ba: 'nue', ab: 'cur', aa: 'cro' }[k]].push({ a: a, ant: p[4], cs: u[4], seg: seg, nm: nm, del: lp ? A.diffDays(DB.fecha || today(), lp[0]) : null, lt: lc ? lc[1] : null });
-      });
-      var nB = G.san.length + G.nue.length, nA = G.cur.length + G.cro.length, nT = nB + nA;
-      if (nT < 10) return '';
-      var gr = state.celGr === undefined ? 'cro' : state.celGr;
-      var cuadro = function (k, t, sub, col) {
-        var n = G[k].length;
-        return '<button class="celq' + (gr === k ? ' on' : '') + '" data-a="celg" data-cg="' + k + '" style="--cq:var(' + col + ')"><b>' + nf(n) + '</b><span>' + t + '</span><small>' + sub + '</small></button>';
-      };
-      var pc = function (n, d) { return d ? nf(n / d * 100) + '%' : '–'; };
-      var lista = '';
-      if (gr && G[gr]) {
-        var L2 = G[gr].slice().sort(function (x, y) { return y.seg - x.seg || y.cs - x.cs; });
-        var tit = { san: 'Sanas', nue: 'Nuevas infecciones', cur: 'Curadas', cro: 'Crónicas' }[gr];
-        lista = '<p class="mabt" style="margin-top:12px">' + tit + ' · ' + nf(L2.length) + (L2.length === 1 ? ' vaca' : ' vacas') + (gr === 'cro' ? ' · las de más análisis altos arriba' : '') + '</p>' +
-          (L2.length ? L2.map(function (v) {
-            var s = [nf(v.ant) + ' → <b>' + nf(v.cs) + '</b> mil'];
-            if (v.seg >= 2) s.push(v.seg + ' altos');
-            if (v.nm) s.push(v.nm + ' mastitis');
-            if (v.del != null) s.push(v.del + ' d');
-            if (v.lt != null) s.push(nf(v.lt, 1) + ' L');
-            return rowHTML(v.a, { sub: s.join(' · ') });
-          }).join('') : '<p class="hint">Ninguna vaca en este grupo.</p>');
+      var out = '';
+      // 1) entre los dos últimos análisis
+      if (P) {
+        var dias = A.diffDays(L.fin, P.fin), G = { san: [], nue: [], cur: [], cro: [] }, sinAnt = 0, paridas = 0;
+        vacas.forEach(function (a) {
+          var h = H[a.rp], u = en(h, L); if (!u) return;
+          var p = en(h, P); if (!p) { sinAnt++; return; }
+          var lp = sanPartoAntes(h, u[0]); if (lp && lp[0] > p[0]) { paridas++; return; }
+          var ini = lp ? lp[0] : '0000', an = (h.ct || []).filter(function (c) { return c[4] != null && c[0] >= ini && c[0] <= u[0]; }), seg = 0;
+          for (var i = an.length - 1; i >= 0 && an[i][4] >= CEL_CORTE; i--) seg++;
+          var inf = celInfo(h, ini, u[0]);
+          G[{ bb: 'san', ba: 'nue', ab: 'cur', aa: 'cro' }[(p[4] >= CEL_CORTE ? 'a' : 'b') + (u[4] >= CEL_CORTE ? 'a' : 'b')]].push({ a: a, ant: p[4], cs: u[4], seg: seg, nm: inf.nm, lt: inf.lt, del: lp ? A.diffDays(ref, lp[0]) : null });
+        });
+        var nB = G.san.length + G.nue.length, nA = G.cur.length + G.cro.length, nT = nB + nA;
+        if (nT >= 10) {
+          var gr = state.celGr === undefined ? 'cro' : state.celGr;
+          var cuadro = function (k, t, sub, col) { return '<button class="celq' + (gr === k ? ' on' : '') + '" data-a="celg" data-cg="' + k + '" style="--cq:var(' + col + ')"><b>' + nf(G[k].length) + '</b><span>' + t + '</span><small>' + sub + '</small></button>'; };
+          var pc = function (n, d) { return d ? nf(n / d * 100) + '%' : '–'; };
+          var lista = '';
+          if (gr && G[gr]) {
+            var L2 = G[gr].slice().sort(function (x, y) { return y.seg - x.seg || y.cs - x.cs; });
+            lista = '<p class="mabt" style="margin-top:12px">' + { san: 'Sanas', nue: 'Nuevas infecciones', cur: 'Curadas', cro: 'Crónicas' }[gr] + ' · ' + nf(L2.length) + (L2.length === 1 ? ' vaca' : ' vacas') + (gr === 'cro' ? ' · las de más análisis altos arriba' : '') + '</p>' +
+              (L2.length ? L2.map(function (v) { return celFila(v, nf(v.ant) + ' → <b>' + nf(v.cs) + '</b> mil' + (v.seg >= 2 ? ' · ' + v.seg + ' altos' : '')); }).join('') : '<p class="hint">Ninguna vaca en este grupo.</p>');
+          }
+          out += '<section class="card"><h2>Entre los dos últimos análisis</h2><p class="msub" style="margin:-4px 0 10px">' + A.fmt(P.fin) + ' → ' + A.fmt(L.fin) + ' · ' + dias + ' días · ' + nf(nT) + ' vacas con los dos</p>' +
+            (dias > 120 ? '<p class="cap" style="margin:0 0 8px;color:var(--vacia)">Pasaron más de 4 meses entre los dos análisis: una vaca puede haberse infectado y curado en el medio sin que se vea.</p>' : '') +
+            '<div class="celg">' + cuadro('san', 'Sanas', 'baja → baja', '--prenada') + cuadro('nue', 'Nuevas · ' + pc(G.nue.length, nB), 'baja → alta', '--apta') +
+            cuadro('cur', 'Curadas · ' + pc(G.cur.length, nA), 'alta → baja', '--muted') + cuadro('cro', 'Crónicas · ' + pc(G.cro.length, nT), 'alta → alta', '--vacia') + '</div>' + lista +
+            '<p class="cap">Alta: ' + CEL_CORTE + ' mil células o más. Solo vacas que siguen en el tambo y tienen recuento en los dos análisis. Nuevas: % de las que estaban bajas; curadas: % de las que estaban altas; crónicas: % del total. En la lista: recuento anterior → último, análisis altos seguidos en la lactancia, mastitis anotadas en la lactancia, días en leche y litros del último control.' +
+            (paridas ? ' ' + nf(paridas) + (paridas === 1 ? ' vaca parió' : ' vacas parieron') + ' entre los dos análisis y no se comparan (es el período seco).' : '') +
+            (sinAnt ? ' ' + nf(sinAnt) + (sinAnt === 1 ? ' vaca no tiene' : ' vacas no tienen') + ' recuento en el análisis anterior.' : '') + '</p></section>';
+        }
       }
-      return '<section class="card"><h2>Células</h2><p class="msub" style="margin:-4px 0 10px">Análisis del ' + A.fmt(P.fin) + ' → ' + A.fmt(L.fin) + ' · ' + dias + ' días · ' + nf(nT) + ' vacas con los dos</p>' +
-        (dias > 120 ? '<p class="cap" style="margin:0 0 8px;color:var(--vacia)">Pasaron más de 4 meses entre los dos análisis: una vaca puede haberse infectado y curado en el medio sin que se vea.</p>' : '') +
-        '<div class="celg">' +
-        cuadro('san', 'Sanas', 'baja → baja', '--prenada') + cuadro('nue', 'Nuevas · ' + pc(G.nue.length, nB), 'baja → alta', '--apta') +
-        cuadro('cur', 'Curadas · ' + pc(G.cur.length, nA), 'alta → baja', '--muted') + cuadro('cro', 'Crónicas · ' + pc(G.cro.length, nT), 'alta → alta', '--vacia') + '</div>' +
-        lista +
-        '<p class="cap">Alta: ' + CEL_CORTE + ' mil células o más. Solo vacas que siguen en el tambo y tienen recuento en los dos análisis. Nuevas: % de las que estaban bajas; curadas: % de las que estaban altas; crónicas: % del total. En la lista: recuento anterior → último, análisis altos seguidos en la lactancia, mastitis anotadas en la lactancia, días en leche y litros del último control.' +
-        (paridas ? ' ' + nf(paridas) + (paridas === 1 ? ' vaca parió' : ' vacas parieron') + ' entre los dos análisis y no se comparan (es el período seco).' : '') +
-        (sinAnt ? ' ' + nf(sinAnt) + (sinAnt === 1 ? ' vaca no tiene' : ' vacas no tienen') + ' recuento en el análisis anterior.' : '') + '</p></section>';
+      // 2) células altas, con el umbral que escribe el usuario
+      var X = parseInt(getP('celalto'), 10); if (!(X >= 50)) X = 600;
+      var AL = [], conU = 0;
+      vacas.forEach(function (a) {
+        var h = H[a.rp], u = en(h, L); if (!u) return; conU++;
+        if (u[4] < X) return;
+        var lp = sanPartoAntes(h, u[0]), ini = lp ? lp[0] : '0000', an = (h.ct || []).filter(function (c) { return c[4] != null && c[0] >= ini && c[0] <= u[0]; });
+        var inf = celInfo(h, ini, u[0]);
+        AL.push({ a: a, cs: u[4], k: an.filter(function (c) { return c[4] >= X; }).length, n: an.length, nm: inf.nm, lt: inf.lt, del: lp ? A.diffDays(ref, lp[0]) : null });
+      });
+      AL.sort(function (x, y) { return y.k - x.k || y.cs - x.cs; });
+      out += '<section class="card"><h2>Células altas · ' + nf(AL.length) + (AL.length === 1 ? ' vaca' : ' vacas') + '</h2><p class="msub" style="margin:-4px 0 6px">Análisis del ' + A.fmt(L.fin) + ' · ' + nf(conU) + ' vacas con recuento</p>' +
+        '<label class="xnum">Con <input type="number" inputmode="numeric" min="50" max="9999" step="50" data-celalto="1" value="' + X + '"> mil células o más</label>' +
+        (AL.length ? AL.map(function (v) { return celFila(v, '<b>' + nf(v.cs) + '</b> mil · ' + v.k + ' de ' + v.n + ' análisis'); }).join('') : '<p class="hint">Ninguna vaca con ' + nf(X) + ' mil o más en el último análisis.</p>') +
+        '<p class="cap">Vacas que siguen en el tambo con el recuento del último análisis igual o por encima del número que se escribe (se guarda para este tambo). "3 de 4": cuántos análisis de la lactancia pasaron ese número; arriba, las que lo pasaron más veces. Bajar o subir el número permite ser más o menos exigente con el seguimiento de las crónicas.</p></section>';
+      return out;
     }
     function histHTML(a, h) {
       var t = today(), R = resumenHist(h), segs = R.segs.slice().reverse();
@@ -6223,7 +6243,7 @@
             sub: (i + 1) + 'º · ' + (pv != null ? 'antes ' + nf(pv, 1) + ' L (' + (d >= 0 ? '+' : '−') + nf(Math.abs(d), 1) + ')' : 'sin control anterior') + ' · ' + v.del + ' días en leche · ' + (v.n === 1 ? '1ª lactancia' : v.n + 'ª lactancia') });
         }).join('') + '</section>';
       var grp = function (t, html) { return html ? '<p class="grp">' + t + '</p><div class="glist">' + html + '</div>' : ''; };
-      return '<h1 class="ptitle">Leche</h1>' + mosaicoHTML('leche', [['Control', res + ctlGrafHTML(V)], ['Evolución', evolHTML() + curvasHTML()], ['Las vacas', porLote + top5 + caida + tabla], ['Mastitis', mastitisHTML() + celulasHTML()], (function () { var vh = state.rindVer ? rindVisorHTML() : null; return vh ? ['Siempre abajo', vh, true, '<button class="rvolver" data-rindver=""><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver al listado</button>'] : ['Siempre abajo', rindListaHTML()]; })()]);
+      return '<h1 class="ptitle">Leche</h1>' + mosaicoHTML('leche', [['Control', res + ctlGrafHTML(V)], ['Evolución', evolHTML() + curvasHTML()], ['Las vacas', porLote + top5 + caida + tabla], ['Mastitis', mastitisHTML()], ['RCS', celulasHTML()], (function () { var vh = state.rindVer ? rindVisorHTML() : null; return vh ? ['Siempre abajo', vh, true, '<button class="rvolver" data-rindver=""><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver al listado</button>'] : ['Siempre abajo', rindListaHTML()]; })()]);
     }
 
     /* ----- activación por tambo: links firmados por el Dr. Mauro Torterolo ----- */
@@ -10103,6 +10123,7 @@
     });
     document.addEventListener('change', function (e) {
       if (e.target.dataset && e.target.dataset.infdd) { var iv = e.target.value, ik = e.target.dataset.infdd; if (ik === 'z') state.infZ = iv === 'evo' ? 'evo' : +iv; else if (ik === 'c') state.infC = iv; else state.infIns = iv === '' ? null : (state.infInsL || [])[+iv] || null; render(); return; }
+      if (e.target.dataset && e.target.dataset.celalto) { var cx = parseInt(e.target.value, 10); if (cx >= 50) setP('celalto', String(cx)); render(); return; }
       if (e.target.id === 'rindr') { setP('rindcorte', String(Math.round(e.target.value))); render(); return; }
       if ((e.target.id === 'vomes' || e.target.id === 'pomes') && e.target.value) { state.vomes = e.target.value; render(); return; }
       if (e.target.dataset && e.target.dataset.gp) { var gP = gParams(), gv = String(e.target.value).trim(); gP[e.target.dataset.gp] = gv === '' ? '' : gv; setP('guach', JSON.stringify(gP)); render(); return; }
