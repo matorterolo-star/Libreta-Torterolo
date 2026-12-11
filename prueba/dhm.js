@@ -236,13 +236,13 @@
 
     // controles lecheros
     var porF = {};
-    T('DHM_ControlLechero', ['Ani_IdAnimal', 'Cle_Fecha', 'Cle_KilosOrdenie1', 'Cle_KilosOrdenie2', 'Cle_KilosOrdenie3', 'Cle_PorcentajeGrasa', 'Cle_Proteina', 'Lac_IdLactancia', 'Est_IdEstablecimiento']).forEach(function (c) {
+    T('DHM_ControlLechero', ['Ani_IdAnimal', 'Cle_Fecha', 'Cle_KilosOrdenie1', 'Cle_KilosOrdenie2', 'Cle_KilosOrdenie3', 'Cle_PorcentajeGrasa', 'Cle_Proteina', 'Cle_CantCelulas', 'Lac_IdLactancia', 'Est_IdEstablecimiento']).forEach(function (c) {
       var u = c.Est_IdEstablecimiento; if (!sel[u]) return;
       var f = fch(c.Cle_Fecha), lt = (c.Cle_KilosOrdenie1 > 0 ? c.Cle_KilosOrdenie1 : 0) + (c.Cle_KilosOrdenie2 > 0 ? c.Cle_KilosOrdenie2 : 0) + (c.Cle_KilosOrdenie3 > 0 ? c.Cle_KilosOrdenie3 : 0);
       if (!f || !(lt > 0)) return; ver(f);
       var k = f + '|' + u, y = porF[k] || (porF[k] = { f: f, u: u, v: 0, l: 0, d: 0, nd: 0 }); y.v++; y.l += lt;
       var li = lacInfo[c.Lac_IdLactancia]; if (li) { var fi = fch(li.Lac_FechaInicio); if (fi && fi < f) { y.d += diffDays(f, fi); y.nd++; } }
-      if (mio[c.Ani_IdAnimal]) g(c.Ani_IdAnimal).ct.push([f, Math.round(lt * 10) / 10, c.Cle_PorcentajeGrasa > 0 ? c.Cle_PorcentajeGrasa : null, c.Cle_Proteina > 0 ? c.Cle_Proteina : null, null]);
+      if (mio[c.Ani_IdAnimal]) g(c.Ani_IdAnimal).ct.push([f, Math.round(lt * 10) / 10, c.Cle_PorcentajeGrasa > 0 ? c.Cle_PorcentajeGrasa : null, c.Cle_Proteina > 0 ? c.Cle_Proteina : null, c.Cle_CantCelulas > 0 ? Math.round(c.Cle_CantCelulas) : null]); // células somáticas en miles (como FOSAPP y SysCaw)
     });
     var ctrls = Object.keys(porF).map(function (k) { return porF[k]; }).filter(function (y) { return y.v >= 5; }).sort(function (a, b) { return a.f < b.f ? -1 : a.f > b.f ? 1 : a.u - b.u; })
       .map(function (y) { return [y.f, y.u, y.v, Math.round(y.l), y.nd ? Math.round(y.d / y.nd) : null, null]; });
