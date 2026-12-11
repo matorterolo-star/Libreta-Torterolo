@@ -5052,6 +5052,67 @@
         '<p class="cap">' + nota + '</p>' +
         icoBar('Listado por lactancia', icoBtn('mastxls', 'icxls', xlsIco(26), 'Listado por lactancia en Excel')) + '</section>';
     }
+    // células somáticas (dic 2026, opción B): las vacas que siguen en el tambo, comparadas entre los dos últimos análisis con recuento
+    // (corte 200 mil): sanas (baja → baja), nuevas (baja → alta), curadas (alta → baja) y crónicas (alta → alta). Las que parieron entre
+    // los dos análisis no se comparan (el cambio es del período seco). Tocando un cuadro, la lista de vacas; las crónicas, para decidir secado o descarte.
+    var CEL_CORTE = 200;
+    function celulasHTML() {
+      if (!DB.hist || POBX) return '';
+      var H = DB.hist, vacas = DB.animales.filter(function (a) { return !a.bTipo && (a.cat === 'vaca' || a.cat === 'seca' || !a.cat) && H[a.rp] && enSel(a.u); });
+      // análisis del tambo: días con 20 recuentos o más; días separados por hasta 7 días son el mismo análisis
+      var porF = {};
+      vacas.forEach(function (a) { (H[a.rp].ct || []).forEach(function (c) { if (c[4] != null) porF[c[0]] = (porF[c[0]] || 0) + 1; }); });
+      var R = [];
+      Object.keys(porF).sort().forEach(function (f) { var r = R[R.length - 1]; if (r && A.diffDays(f, r.fin) <= 7) { r.fin = f; r.n += porF[f]; } else R.push({ ini: f, fin: f, n: porF[f] }); });
+      R = R.filter(function (r) { return r.n >= 20; });
+      if (R.length < 2) return '';
+      var L = R[R.length - 1], P = R[R.length - 2], dias = A.diffDays(L.fin, P.fin);
+      var en = function (h, r) { var x = null; (h.ct || []).forEach(function (c) { if (c[4] != null && c[0] >= r.ini && c[0] <= r.fin) x = c; }); return x; };
+      var G = { san: [], nue: [], cur: [], cro: [] }, sinAnt = 0, paridas = 0;
+      vacas.forEach(function (a) {
+        var h = H[a.rp], u = en(h, L); if (!u) return;
+        var p = en(h, P); if (!p) { sinAnt++; return; }
+        var lp = sanPartoAntes(h, u[0]); if (lp && lp[0] > p[0]) { paridas++; return; }
+        var k = (p[4] >= CEL_CORTE ? 'a' : 'b') + (u[4] >= CEL_CORTE ? 'a' : 'b');
+        // análisis altos seguidos en la lactancia, mastitis en la lactancia, días en leche y litros del último control
+        var ini = lp ? lp[0] : '0000', an = (h.ct || []).filter(function (c) { return c[4] != null && c[0] >= ini && c[0] <= u[0]; }), seg = 0;
+        for (var i = an.length - 1; i >= 0 && an[i][4] >= CEL_CORTE; i--) seg++;
+        var nm = 0, ult = null; (h.sa || []).forEach(function (e) { if (e[1] === 'M' && e[0] >= ini) { if (!ult || A.diffDays(e[0], ult) > 14) nm++; ult = e[0]; } });
+        var lc = null; (h.ct || []).forEach(function (c) { if (c[0] >= ini && c[1] > 0) lc = c; });
+        G[{ bb: 'san', ba: 'nue', ab: 'cur', aa: 'cro' }[k]].push({ a: a, ant: p[4], cs: u[4], seg: seg, nm: nm, del: lp ? A.diffDays(DB.fecha || today(), lp[0]) : null, lt: lc ? lc[1] : null });
+      });
+      var nB = G.san.length + G.nue.length, nA = G.cur.length + G.cro.length, nT = nB + nA;
+      if (nT < 10) return '';
+      var gr = state.celGr === undefined ? 'cro' : state.celGr;
+      var cuadro = function (k, t, sub, col) {
+        var n = G[k].length;
+        return '<button class="celq' + (gr === k ? ' on' : '') + '" data-a="celg" data-cg="' + k + '" style="--cq:var(' + col + ')"><b>' + nf(n) + '</b><span>' + t + '</span><small>' + sub + '</small></button>';
+      };
+      var pc = function (n, d) { return d ? nf(n / d * 100) + '%' : '–'; };
+      var lista = '';
+      if (gr && G[gr]) {
+        var L2 = G[gr].slice().sort(function (x, y) { return y.seg - x.seg || y.cs - x.cs; });
+        var tit = { san: 'Sanas', nue: 'Nuevas infecciones', cur: 'Curadas', cro: 'Crónicas' }[gr];
+        lista = '<p class="mabt" style="margin-top:12px">' + tit + ' · ' + nf(L2.length) + (L2.length === 1 ? ' vaca' : ' vacas') + (gr === 'cro' ? ' · las de más análisis altos arriba' : '') + '</p>' +
+          (L2.length ? L2.map(function (v) {
+            var s = [nf(v.ant) + ' → <b>' + nf(v.cs) + '</b> mil'];
+            if (v.seg >= 2) s.push(v.seg + ' altos');
+            if (v.nm) s.push(v.nm + ' mastitis');
+            if (v.del != null) s.push(v.del + ' d');
+            if (v.lt != null) s.push(nf(v.lt, 1) + ' L');
+            return rowHTML(v.a, { sub: s.join(' · ') });
+          }).join('') : '<p class="hint">Ninguna vaca en este grupo.</p>');
+      }
+      return '<section class="card"><h2>Células</h2><p class="msub" style="margin:-4px 0 10px">Análisis del ' + A.fmt(P.fin) + ' → ' + A.fmt(L.fin) + ' · ' + dias + ' días · ' + nf(nT) + ' vacas con los dos</p>' +
+        (dias > 120 ? '<p class="cap" style="margin:0 0 8px;color:var(--vacia)">Pasaron más de 4 meses entre los dos análisis: una vaca puede haberse infectado y curado en el medio sin que se vea.</p>' : '') +
+        '<div class="celg">' +
+        cuadro('san', 'Sanas', 'baja → baja', '--prenada') + cuadro('nue', 'Nuevas · ' + pc(G.nue.length, nB), 'baja → alta', '--apta') +
+        cuadro('cur', 'Curadas · ' + pc(G.cur.length, nA), 'alta → baja', '--muted') + cuadro('cro', 'Crónicas · ' + pc(G.cro.length, nT), 'alta → alta', '--vacia') + '</div>' +
+        lista +
+        '<p class="cap">Alta: ' + CEL_CORTE + ' mil células o más. Solo vacas que siguen en el tambo y tienen recuento en los dos análisis. Nuevas: % de las que estaban bajas; curadas: % de las que estaban altas; crónicas: % del total. En la lista: recuento anterior → último, análisis altos seguidos en la lactancia, mastitis anotadas en la lactancia, días en leche y litros del último control.' +
+        (paridas ? ' ' + nf(paridas) + (paridas === 1 ? ' vaca parió' : ' vacas parieron') + ' entre los dos análisis y no se comparan (es el período seco).' : '') +
+        (sinAnt ? ' ' + nf(sinAnt) + (sinAnt === 1 ? ' vaca no tiene' : ' vacas no tienen') + ' recuento en el análisis anterior.' : '') + '</p></section>';
+    }
     function histHTML(a, h) {
       var t = today(), R = resumenHist(h), segs = R.segs.slice().reverse();
       var dec = function (x, d) { return x == null ? '–' : x.toLocaleString('es-UY', { maximumFractionDigits: d, minimumFractionDigits: d }); };
@@ -6162,7 +6223,7 @@
             sub: (i + 1) + 'º · ' + (pv != null ? 'antes ' + nf(pv, 1) + ' L (' + (d >= 0 ? '+' : '−') + nf(Math.abs(d), 1) + ')' : 'sin control anterior') + ' · ' + v.del + ' días en leche · ' + (v.n === 1 ? '1ª lactancia' : v.n + 'ª lactancia') });
         }).join('') + '</section>';
       var grp = function (t, html) { return html ? '<p class="grp">' + t + '</p><div class="glist">' + html + '</div>' : ''; };
-      return '<h1 class="ptitle">Leche</h1>' + mosaicoHTML('leche', [['Control', res + ctlGrafHTML(V)], ['Evolución', evolHTML() + curvasHTML()], ['Las vacas', porLote + top5 + caida + tabla], ['Mastitis', mastitisHTML()], (function () { var vh = state.rindVer ? rindVisorHTML() : null; return vh ? ['Siempre abajo', vh, true, '<button class="rvolver" data-rindver=""><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver al listado</button>'] : ['Siempre abajo', rindListaHTML()]; })()]);
+      return '<h1 class="ptitle">Leche</h1>' + mosaicoHTML('leche', [['Control', res + ctlGrafHTML(V)], ['Evolución', evolHTML() + curvasHTML()], ['Las vacas', porLote + top5 + caida + tabla], ['Mastitis', mastitisHTML() + celulasHTML()], (function () { var vh = state.rindVer ? rindVisorHTML() : null; return vh ? ['Siempre abajo', vh, true, '<button class="rvolver" data-rindver=""><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver al listado</button>'] : ['Siempre abajo', rindListaHTML()]; })()]);
     }
 
     /* ----- activación por tambo: links firmados por el Dr. Mauro Torterolo ----- */
@@ -9900,6 +9961,7 @@
       else if (a === 'ixtoros') { state.idxToro = null; render(); }
       else if (a === 'mastv') { state.mastVista = b.dataset.mv; render(); }
       else if (a === 'mastc') { state.mastCont = b.dataset.mc; render(); }
+      else if (a === 'celg') { var cg = b.dataset.cg, ac = state.celGr === undefined ? 'cro' : state.celGr; state.celGr = ac === cg ? '' : cg; render(); }
       else if (a === 'mastxls') listadoMastitis();
       else if (a === 'tzsel') { state.tzSel = state.tzSel === b.dataset.tzf ? null : b.dataset.tzf; render(); }
       else if (a === 'ajustes') openSheet('Ajustes');
