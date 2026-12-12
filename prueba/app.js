@@ -692,10 +692,13 @@
     });
     vacas.sort(function (x, y) { return y.fin - x.fin; });
     var n = vacas.length, k10 = Math.max(1, Math.round(n * 0.1)), por = {};
+    // descarte sin medalla (12/12/2026): sigue en el ranking con su puesto, pero la medalla pasa a la siguiente vaca que no es descarte
+    var nTop = 0;
     vacas.forEach(function (V, i) {
       V.puesto = i + 1;
       V.mejorQue = n > 1 ? Math.round(vacas.filter(function (o) { return o.fin < V.fin; }).length / (n - 1) * 100) : null;
-      V.tier = n >= 10 && i < k10 ? 'top' : n >= 10 && i >= n - k10 ? 'peor' : null;
+      V.tier = n >= 10 && nTop < k10 && !V.a.rech ? 'top' : n >= 10 && i >= n - k10 ? 'peor' : null;
+      if (V.tier === 'top') nTop++;
       por[V.a.rp] = V;
     });
     var prom = { pe: ref0.pe.m, da: ref0.da.m, spc: ref0.spc.m, pc: ref0.pc.m, ep: ref0.ep.m, le: ref0.leProm, lit: ref0.litProm, sol: ref0.solProm };
@@ -4875,7 +4878,7 @@
     function idxCardHTML() {
       var r = IDX(); if (!r) return '';
       var ver = state.idxVer || 'top';
-      var L = ver === 'top' ? r.vacas.slice(0, r.k10) : ver === 'peor' ? r.vacas.slice(-r.k10).reverse() : r.vacas;
+      var L = ver === 'top' ? r.vacas.filter(function (V) { return V.tier === 'top'; }) : ver === 'peor' ? r.vacas.slice(-r.k10).reverse() : r.vacas;
       var lim = ver === 'todas' ? (state.idxN || 40) : L.length;
       var vet = esVet() && !esOperario(); if (ver === 'toro' && !vet) ver = 'top';
       var chips = '<div class="filters" role="group" aria-label="Ranking">' + [['top', 'Mejores 10%'], ['peor', 'Peores 10%'], ['todas', 'Todas (' + r.n + ')']].concat(vet ? [['toro', 'Por toro ' + VTAG]] : []).map(function (v) {
@@ -4934,7 +4937,7 @@
       var cls = V.tier === 'top' ? '' : V.tier === 'peor' ? ' peor' : ' neutro';
       var rev = V.tier === 'top' && idxRevisar(a);
       return '<button class="medalla' + cls + '" data-a="medinfo" aria-expanded="' + (state.medInfo === a.rp) + '" aria-label="Índice del tambo ' + V.idx + (rev ? ', para revisar' : '') + '. Qué dice">' + (V.tier === 'top' ? MEDALLA : '') + '<span class="ixb">' + V.idx + (rev ? '<i class="ixrev" aria-hidden="true">!</i>' : '') + '</span>' +
-        (V.tier === 'top' ? '<b>Top 10% del tambo ' + INFO_SVG + '</b>' : V.tier === 'peor' ? '<b>10% inferior ' + INFO_SVG + '</b>' : '<b class="lbl">Índice ' + INFO_SVG + '</b>') + '</button>';
+        (V.tier === 'top' ? '<b>Top 10%<small>del tambo ' + INFO_SVG + '</small></b>' : V.tier === 'peor' ? '<b>10% inferior ' + INFO_SVG + '</b>' : '<b class="lbl">Índice ' + INFO_SVG + '</b>') + '</button>';
     }
     // al tocar la medalla (opción B, 12/12/2026): qué dice y qué no dice, y el motivo del "!"
     function idxInfoHTML(a) {
