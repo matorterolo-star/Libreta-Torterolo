@@ -434,12 +434,12 @@
   }
   function setSecado(n) { SECADO = n; api.SECADO = n; }
   /* ===== índice del tambo (12/12/2026): reproducción + leche (15%) + edad al primer parto (10%, solo resta), comparado contra el propio tambo ===== */
-  // restas aparte (12/12/2026): leche por debajo del 80% del tambo en su lactancia y células por encima de 400 mil (score lineal)
+  // restas aparte (12/12/2026): leche por debajo del 80% del tambo en su lactancia y células por encima de 200 mil (score lineal)
   // parto a primer celo fuera del índice (nov 2026): la mayoría de los tambos no anota celos y ese tramo ya está en los días abiertos;
   // se sigue calculando y la ficha lo muestra como dato, sin puntos. El anestro se mira en el ¿Por qué? de los ciclos de 21 días
   var IDX_W = { da: 40, spc: 25, pc: 0, pe: 10, le: 15, ep: 10 };
   var IDX_EP = { min: 20, max: 48, resta: 30 }; // edad al primer parto: fuera de 20–48 meses no es confiable (compras dadas de alta, errores); solo resta arriba de 30
-  var IDX_LE = 0.8, IDX_CEL = 400; // leche: resta por debajo del 80% del tambo; células: resta por encima de 400 mil
+  var IDX_LE = 0.8, IDX_CEL = 200; // leche: resta por debajo del 80% del tambo; células: resta por encima de 200 mil (12/12/2026; antes 400)
   function idxMedia(v) { var s = 0; v.forEach(function (x) { s += x; }); return v.length ? s / v.length : null; }
   function idxDesv(v, m) { if (v.length < 2) return null; var s = 0; v.forEach(function (x) { s += (x - m) * (x - m); }); return Math.sqrt(s / (v.length - 1)); }
   function idxZ(x, m, sd) { if (x == null || !sd) return null; var z = (x - m) / sd; return Math.max(-3, Math.min(3, z)); }
@@ -684,7 +684,7 @@
       // puntos que aporta cada dato al índice
       V.pts = {}; var sw = 0; Object.keys(w).forEach(function (k) { if (V.z[k] != null && w[k] > 0) sw += w[k]; });
       Object.keys(w).forEach(function (k) { V.pts[k] = V.z[k] != null && w[k] > 0 ? 10 * w[k] * V.z[k] / sw / sr : null; });
-      // restas: leche muy por debajo del tambo (al 70% resta 5, al 60% resta 10) y células altas (4 puntos cada vez que se duplican por encima de 400 mil; máximo 10)
+      // restas: leche muy por debajo del tambo (al 70% resta 5, al 60% resta 10) y células altas (4 puntos cada vez que se duplican por encima de 200 mil; máximo 10)
       V.pts.leb = V.leR != null && V.leR < IDX_LE ? -Math.min(10, (IDX_LE - V.leR) * 50) : null;
       V.pts.cel = V.scs != null && V.scs > scsU ? -Math.min(10, (V.scs - scsU) * 4) : null;
       V.fin = 100 + 10 * (V.raw - mr) / sr + (V.pts.leb || 0) + (V.pts.cel || 0);
@@ -4915,7 +4915,7 @@
       // edad al primer parto: hasta 30 meses no resta; fuera de 20–48 meses no es un dato confiable (compras dadas de alta con esa fecha)
       if (V.ep != null && !(V.pts.ep < 0)) bar += '<div class="ixc"><div class="ixl"><span>Edad al primer parto: <b>' + nf(V.ep, 1) + ' meses</b></span><small class="ixinf" style="white-space:nowrap">no resta</small></div></div>';
       else if (V.epDud != null) bar += '<div class="ixc"><div class="ixl"><span>Edad al primer parto: <b>' + nf(V.epDud, 1) + ' meses</b></span><small class="ixinf" style="white-space:nowrap">sin dato confiable</small></div></div>';
-      // células (12/12/2026): siempre que el tambo tenga células en los controles; resta solo arriba de 400 mil
+      // células (12/12/2026): siempre que el tambo tenga células en los controles; resta solo arriba de 200 mil
       if (r.hayCel && V.pts.cel == null) bar += '<div class="ixc"><div class="ixl"><span>Células: ' + (V.celTip != null ? '<b>' + nf(V.celTip) + ' mil</b>' : '<b>pocos controles (' + (V.nCel || 0) + ')</b> <small>(hacen falta 4)</small>') + '</span><small class="ixinf" style="white-space:nowrap">' + (V.celTip != null ? 'no resta' : 'sin puntos') + '</small></div></div>';
       return '<section class="card"><div class="ixhead"><h2>Índice del tambo</h2>' + idxNum(V) + '</div>' +
         '<p class="cap" style="margin:-4px 0 8px">Puesto ' + V.puesto + ' de ' + r.n + (V.mejorQue != null ? ' · mejor que el ' + Math.min(99, V.mejorQue) + '% de las vacas del tambo' : '') + ' · ' + V.nLac + (V.nLac === 1 ? ' lactancia evaluada' : ' lactancias evaluadas') + (V.conf < 1 ? ' (cuenta ' + Math.round(V.conf * 100) + '% hasta tener 3)' : '') + '</p>' + bar +
