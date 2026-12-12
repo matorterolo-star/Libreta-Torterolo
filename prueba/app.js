@@ -567,7 +567,7 @@
       // células: score lineal promedio de los controles entre 5 y 305 días en leche (4 o más)
       var scs = [];
       (h.ct || []).forEach(function (c) { if (!(c[4] > 0)) return; var pa = null; h.pa.forEach(function (p) { if (p[0] <= c[0]) pa = p; }); if (!pa) return; var del = diffDays(c[0], pa[0]); if (del >= 5 && del <= 305) scs.push(Math.log(c[4] / 100) / Math.LN2 + 3); });
-      if (scs.length >= 4) { V.scs = idxMedia(scs); V.celTip = Math.round(100 * Math.pow(2, V.scs - 3)); V.nCel = scs.length; }
+      V.nCel = scs.length; if (scs.length >= 4) { V.scs = idxMedia(scs); V.celTip = Math.round(100 * Math.pow(2, V.scs - 3)); }
       // vaquillona (lactancia 0): servicios hasta la preñez que terminó en el primer parto
       var p1 = h.pa[0];
       if (p1 && p1[1] === 1 && p1[0] >= minEv) {
@@ -702,7 +702,7 @@
       por[V.a.rp] = V;
     });
     var prom = { pe: ref0.pe.m, da: ref0.da.m, spc: ref0.spc.m, pc: ref0.pc.m, ep: ref0.ep.m, le: ref0.leProm, lit: ref0.litProm, sol: ref0.solProm };
-    return { vacas: vacas, por: por, n: n, k10: k10, usaSol: usaSol, minAn: MIN_AN, hayAn: ultAn.length > 0, pesos: w, prom: prom, celoBajo: cobCelo < 0.5 };
+    return { vacas: vacas, por: por, n: n, k10: k10, hayCel: vacas.some(function (V) { return V.nCel > 0; }), usaSol: usaSol, minAn: MIN_AN, hayAn: ultAn.length > 0, pesos: w, prom: prom, celoBajo: cobCelo < 0.5 };
   }
   var api = { setTactoHasta: setTactoHasta, MESES: MESES, indice: indice, lineaVida: lineaVida, ciclos21: ciclos21, zafraPren: zafraPren, pren150: pren150, servRes: servRes, servDet: servDet, setSecado: setSecado, proyeccion: proyeccion, PREPARTO: PREPARTO, derive: derive, search: search, conteo: conteo, tareas: tareas, resumen: resumen, fmt: fmt, rel: rel, diffDays: diffDays, addDays: addDays, ymd: ymd, GEST: GEST, SECADO: SECADO, DX_MIN: DX_MIN };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -4915,6 +4915,8 @@
       // edad al primer parto: hasta 30 meses no resta; fuera de 20–48 meses no es un dato confiable (compras dadas de alta con esa fecha)
       if (V.ep != null && !(V.pts.ep < 0)) bar += '<div class="ixc"><div class="ixl"><span>Edad al primer parto: <b>' + nf(V.ep, 1) + ' meses</b></span><small class="ixinf" style="white-space:nowrap">no resta</small></div></div>';
       else if (V.epDud != null) bar += '<div class="ixc"><div class="ixl"><span>Edad al primer parto: <b>' + nf(V.epDud, 1) + ' meses</b></span><small class="ixinf" style="white-space:nowrap">sin dato confiable</small></div></div>';
+      // células (12/12/2026): siempre que el tambo tenga células en los controles; resta solo arriba de 400 mil
+      if (r.hayCel && V.pts.cel == null) bar += '<div class="ixc"><div class="ixl"><span>Células: ' + (V.celTip != null ? '<b>' + nf(V.celTip) + ' mil</b>' : '<b>pocos controles (' + (V.nCel || 0) + ')</b> <small>(hacen falta 4)</small>') + '</span><small class="ixinf" style="white-space:nowrap">' + (V.celTip != null ? 'no resta' : 'sin puntos') + '</small></div></div>';
       return '<section class="card"><div class="ixhead"><h2>Índice del tambo</h2>' + idxNum(V) + '</div>' +
         '<p class="cap" style="margin:-4px 0 8px">Puesto ' + V.puesto + ' de ' + r.n + (V.mejorQue != null ? ' · mejor que el ' + Math.min(99, V.mejorQue) + '% de las vacas del tambo' : '') + ' · ' + V.nLac + (V.nLac === 1 ? ' lactancia evaluada' : ' lactancias evaluadas') + (V.conf < 1 ? ' (cuenta ' + Math.round(V.conf * 100) + '% hasta tener 3)' : '') + '</p>' + bar +
         '<p class="cap">' + (r.usaSol ? 'La leche se compara en kg de sólidos.' : 'La leche se compara en litros' + (r.hayAn ? ' (en este tambo los análisis de sólidos no son regulares).' : '.')) +
