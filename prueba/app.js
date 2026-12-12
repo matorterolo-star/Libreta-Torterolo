@@ -5179,31 +5179,50 @@
       return '<section class="card"><h2>Historial reproductivo</h2>' + sum + body + '</section>';
     }
     function ctrlChart(ct) {
-      var pts = ct.filter(function (c) { return c[1] != null; });
-      if (pts.length < 2) return '';
-      var W = 300, H = 140, L = 26, Rr = 40, T = 20, B = 22, n = pts.length;
-      var maxL = Math.max.apply(null, pts.map(function (c) { return c[1]; })) * 1.1;
-      var csv = pts.map(function (c) { return c[4]; }).filter(function (v) { return v != null; });
+      /* una barra por mes (11/12/2026): con controles semanales o lactancias largas, el promedio de los controles de cada mes
+         (litros y células). Hasta 10 barras, todas con su número arriba; con más, los números van salteados (uno sí, uno no,
+         siempre con el último) para que no se pisen. Los meses sin control quedan vacíos. */
+      var ok = ct.filter(function (c) { return c[1] != null; });
+      if (ok.length < 2) return '';
+      var G = {}; ok.forEach(function (c) { var k = c[0].slice(0, 7), g = G[k] || (G[k] = { l: 0, n: 0, cs: 0, ncs: 0, f: c[0] }); g.l += c[1]; g.n++; if (c[4] != null) { g.cs += c[4]; g.ncs++; } g.f = c[0]; });
+      var ks = Object.keys(G).sort(), y0 = +ks[0].slice(0, 4), m0 = +ks[0].slice(5, 7) - 1, y1 = +ks[ks.length - 1].slice(0, 4), m1 = +ks[ks.length - 1].slice(5, 7) - 1;
+      var pts = [];
+      for (var t = y0 * 12 + m0; t <= y1 * 12 + m1; t++) {
+        var yy = Math.floor(t / 12), mm = t % 12, k = yy + '-' + (mm < 9 ? '0' : '') + (mm + 1), g = G[k];
+        pts.push({ y: yy, m: mm, l: g ? Math.round(g.l / g.n * 10) / 10 : null, cs: g && g.ncs ? Math.round(g.cs / g.ncs) : null, n: g ? g.n : 0, f: g ? g.f : null });
+      }
+      if (ks.length < 2) return '';
+      var W = 300, H = 140, L = 26, Rr = 40, T = 20, B = 22, n = pts.length, MAXN = 10, salto = n > MAXN;
+      var maxL = Math.max.apply(null, pts.map(function (c) { return c.l || 0; })) * 1.1;
+      var csv = pts.map(function (c) { return c.cs; }).filter(function (v) { return v != null; });
       var maxC = Math.max(400, csv.length ? Math.max.apply(null, csv) * 1.1 : 0);
       var bw0 = Math.max(4, Math.min(18, (W - L - Rr) / n * 0.6));
       var X = function (i) { return L + bw0 / 2 + 4 + (n === 1 ? 0 : i * (W - L - Rr - bw0 - 8) / (n - 1)); };
       var Y = function (v) { return T + (1 - v / maxL) * (H - T - B); };
       var YC = function (v) { return T + (1 - v / maxC) * (H - T - B); };
-      var bw = bw0, s = '';
+      var bw = bw0, s = '', last = -1;
+      pts.forEach(function (c, i) { if (c.l != null) last = i; });
+      var fs = salto ? 9.5 : n > 8 ? 9.5 : null;
       s += '<line x1="' + L + '" x2="' + (W - Rr) + '" y1="' + YC(200).toFixed(1) + '" y2="' + YC(200).toFixed(1) + '" stroke="var(--vacia)" stroke-dasharray="3 3" stroke-width="1" opacity=".6"/>';
       s += '<text class="lbl" x="' + (W - Rr + 3) + '" y="' + (YC(200) + 3).toFixed(1) + '">200</text>';
       pts.forEach(function (c, i) {
-        var x = X(i), y = Y(c[1]);
-        s += '<rect class="bar' + (i === n - 1 ? ' last' : '') + '" x="' + (x - bw / 2).toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + (H - B - y).toFixed(1) + '" rx="2"><title>' + A.fmt(c[0]) + ': ' + c[1] + ' lts</title></rect>';
-        // litros arriba de cada barra (con muchos controles, la letra se achica para que no se pisen)
-        s += '<text class="val" x="' + x.toFixed(1) + '" y="' + (y - 4).toFixed(1) + '" text-anchor="middle"' + (n > 8 ? ' style="font-size:' + (n > 10 ? 8.5 : 9.5) + 'px"' : '') + '>' + nf(c[1], c[1] >= 100 ? 0 : 1) + '</text>';
-        if (i === 0 || i === n - 1 || n <= 8) s += '<text class="lbl" x="' + x.toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + c[0].slice(8, 10) + '/' + c[0].slice(5, 7) + '</text>';
+        var x = X(i);
+        if (c.l != null) {
+          var y = Y(c.l);
+          s += '<rect class="bar' + (i === last ? ' last' : '') + '" x="' + (x - bw / 2).toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + (H - B - y).toFixed(1) + '" rx="2"><title>' + A.MESES[c.m] + ' ' + c.y + ': ' + nf(c.l, 1) + ' lts' + (c.n > 1 ? ' (promedio de ' + c.n + ' controles)' : '') + '</title></rect>';
+          // número arriba: todos hasta 10 barras; con más, salteados contando desde el último
+          if (!salto || (last - i) % 2 === 0) s += '<text class="val" x="' + x.toFixed(1) + '" y="' + (y - 4).toFixed(1) + '" text-anchor="middle"' + (fs ? ' style="font-size:' + fs + 'px"' : '') + '>' + nf(c.l, c.l >= 100 ? 0 : 1) + '</text>';
+        }
+        // mes abajo (inicial); con muchas barras, también salteado; el año debajo de enero y de la primera barra
+        if (!salto || (n - 1 - i) % 2 === 0 || i === 0 || c.m === 0) s += '<text class="lbl" x="' + x.toFixed(1) + '" y="' + (H - 9) + '" text-anchor="middle">' + A.MESES[c.m].charAt(0).toUpperCase() + '</text>';
+        if (i === 0 || c.m === 0) s += '<text class="lbl" x="' + x.toFixed(1) + '" y="' + (H) + '" text-anchor="middle" style="font-size:8px">' + String(c.y).slice(2) + '</text>';
       });
-      var cp = pts.map(function (c, i) { return c[4] != null ? [X(i), YC(Math.min(c[4], maxC))] : null; }).filter(Boolean);
+      var cp = pts.map(function (c, i) { return c.cs != null ? [X(i), YC(Math.min(c.cs, maxC))] : null; }).filter(Boolean);
       if (cp.length > 1) s += '<polyline class="cs" points="' + cp.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' ') + '"/>';
       cp.forEach(function (p) { s += '<circle class="csd" cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="2.6"/>'; });
-      return '<svg class="bars" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Litros y células somáticas por control">' + s + '</svg>' +
-        '<div class="clegend"><span><i style="background:var(--bar)"></i>Litros/día</span><span><i style="background:var(--vacia)"></i>CS (miles) · punteada = 200</span></div>';
+      var varios = pts.some(function (c) { return c.n > 1; });
+      return '<svg class="bars" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Litros y células somáticas por mes">' + s + '</svg>' +
+        '<div class="clegend"><span><i style="background:var(--bar)"></i>Litros/día' + (varios ? ' (prom. del mes)' : '') + '</span><span><i style="background:var(--vacia)"></i>CS (miles) · punteada = 200</span></div>';
     }
     function prodHistHTML(a, h) {
       var lastP = h.pa.length ? h.pa[h.pa.length - 1][0] : '0000';
@@ -5894,14 +5913,16 @@
          forman una ronda (en "todo el tambo" cada unidad puede controlar otro día). Una ronda vale si tiene al menos la mitad de
          las vacas de la ronda más grande del último año: así un control suelto o unas pocas vacas (p.ej. caravanas repetidas en
          otra unidad) no pasan a ser "el último control". Se usa la última ronda válida y se compara con la anterior válida. */
-      var H = DB.hist || {}, cnt = {};
-      DB.animales.forEach(function (a) { var h = H[a.rp]; if (h) h.ct.forEach(function (x) { if (x[1] > 0) cnt[x[0]] = (cnt[x[0]] || 0) + 1; }); });
+      var H = DB.hist || {}, cnt = {}, quien = {};
+      DB.animales.forEach(function (a) { var h = H[a.rp]; if (h) h.ct.forEach(function (x) { if (x[1] > 0) { cnt[x[0]] = (cnt[x[0]] || 0) + 1; (quien[x[0]] || (quien[x[0]] = [])).push(a.rp); } }); });
       var fs = Object.keys(cnt).sort().reverse(), R = [], cur = null;
       // una fecha con muy pocas vacas al lado de un control grande (menos del 10%) no cuenta: son vacas sueltas
       fs = fs.filter(function (f) { var m = 0; fs.forEach(function (g) { if (Math.abs(A.diffDays(f, g)) <= 7 && cnt[g] > m) m = cnt[g]; }); return cnt[f] >= m * 0.1; });
+      // controles semanales (11/12/2026): si la mayoría de las vacas de una fecha ya están en la ronda, es otro control y no otra unidad
       fs.forEach(function (f) {
-        if (!cur || A.diffDays(cur.fin, f) > 7) { cur = { fin: f, ini: f, n: 0 }; R.push(cur); }
-        cur.ini = f; cur.n += cnt[f];
+        var rep = 0; if (cur) quien[f].forEach(function (k) { if (cur.vs[k]) rep++; });
+        if (!cur || A.diffDays(cur.fin, f) > 7 || rep > cnt[f] / 2) { cur = { fin: f, ini: f, n: 0, vs: {} }; R.push(cur); }
+        cur.ini = f; cur.n += cnt[f]; quien[f].forEach(function (k) { cur.vs[k] = 1; });
       });
       var V = [];
       if (R.length) {
