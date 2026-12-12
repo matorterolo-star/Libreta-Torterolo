@@ -433,10 +433,13 @@
     return R;
   }
   function setSecado(n) { SECADO = n; api.SECADO = n; }
-  /* ===== índice del tambo: reproducción (70%) + leche (30%), comparado contra el propio tambo ===== */
+  /* ===== índice del tambo (12/12/2026): reproducción + leche (15%) + edad al primer parto (10%, solo resta), comparado contra el propio tambo ===== */
+  // restas aparte (12/12/2026): leche por debajo del 80% del tambo en su lactancia y células por encima de 400 mil (score lineal)
   // parto a primer celo fuera del índice (nov 2026): la mayoría de los tambos no anota celos y ese tramo ya está en los días abiertos;
   // se sigue calculando y la ficha lo muestra como dato, sin puntos. El anestro se mira en el ¿Por qué? de los ciclos de 21 días
-  var IDX_W = { da: 35, spc: 20, pc: 0, pe: 15, le: 30 };
+  var IDX_W = { da: 40, spc: 25, pc: 0, pe: 10, le: 15, ep: 10 };
+  var IDX_EP = { min: 20, max: 48, resta: 30 }; // edad al primer parto: fuera de 20–48 meses no es confiable (compras dadas de alta, errores); solo resta arriba de 30
+  var IDX_LE = 0.8, IDX_CEL = 400; // leche: resta por debajo del 80% del tambo; células: resta por encima de 400 mil
   function idxMedia(v) { var s = 0; v.forEach(function (x) { s += x; }); return v.length ? s / v.length : null; }
   function idxDesv(v, m) { if (v.length < 2) return null; var s = 0; v.forEach(function (x) { s += (x - m) * (x - m); }); return Math.sqrt(s / (v.length - 1)); }
   function idxZ(x, m, sd) { if (x == null || !sd) return null; var z = (x - m) / sd; return Math.max(-3, Math.min(3, z)); }
@@ -558,6 +561,13 @@
       var h = hist[a.rp]; if (!h || !h.pa.length) return;
       var V = { a: a, da: [], spc: [], pc: [], le: [], nLac: 0, detalle: [] };
       var PG = perdidas(h, esPren, esVac); V.perd = PG.n; V.gestConf = PG.gest; V.perdFechas = PG.fechas;
+      // edad al primer parto: una vaca comprada y dada de alta con esa fecha como nacimiento da una edad imposible; ahí no cuenta
+      var p1e = h.pa.filter(function (p) { return p[1] === 1; })[0];
+      if (p1e && h.fn && h.fn > '1980') { var epm = diffDays(p1e[0], h.fn) / 30.44; if (epm >= IDX_EP.min && epm <= IDX_EP.max) V.ep = epm; else if (epm > 0) V.epDud = epm; }
+      // células: score lineal promedio de los controles entre 5 y 305 días en leche (4 o más)
+      var scs = [];
+      (h.ct || []).forEach(function (c) { if (!(c[4] > 0)) return; var pa = null; h.pa.forEach(function (p) { if (p[0] <= c[0]) pa = p; }); if (!pa) return; var del = diffDays(c[0], pa[0]); if (del >= 5 && del <= 305) scs.push(Math.log(c[4] / 100) / Math.LN2 + 3); });
+      if (scs.length >= 4) { V.scs = idxMedia(scs); V.celTip = Math.round(100 * Math.pow(2, V.scs - 3)); V.nCel = scs.length; }
       // vaquillona (lactancia 0): servicios hasta la preñez que terminó en el primer parto
       var p1 = h.pa[0];
       if (p1 && p1[1] === 1 && p1[0] >= minEv) {
@@ -627,23 +637,25 @@
     lacs.forEach(function (r) { r.val = usaSol ? r.sol : r.lit; if (r.val != null) grupos[Math.min(3, r.nro || 1)].push(r); });
     Object.keys(grupos).forEach(function (g) {
       var vs = grupos[g].map(function (r) { return r.val; }), m = idxMedia(vs), sd = idxDesv(vs, m);
-      grupos[g].forEach(function (r) { r.z = idxZ(r.val, m, sd); });
+      grupos[g].forEach(function (r) { r.z = idxZ(r.val, m, sd); r.rel = m ? r.val / m : null; });
     });
     // celos poco anotados: el dato parto–primer celo pesa menos
     var cobCelo = nPc ? nCelo / nPc : 0;
-    var w = { da: IDX_W.da, spc: IDX_W.spc, pc: IDX_W.pc * Math.min(1, cobCelo / 0.5), pe: IDX_W.pe, le: IDX_W.le };
+    var w = { da: IDX_W.da, spc: IDX_W.spc, pc: IDX_W.pc * Math.min(1, cobCelo / 0.5), pe: IDX_W.pe, le: IDX_W.le, ep: IDX_W.ep };
     var resto = IDX_W.pc - w.pc; if (resto > 0) { w.da += resto * IDX_W.da / (IDX_W.da + IDX_W.spc); w.spc += resto * IDX_W.spc / (IDX_W.da + IDX_W.spc); }
     vacas.forEach(function (V) {
       V.m = { da: idxMedia(V.da), spc: idxMedia(V.spc), pc: idxMedia(V.pc), pe: V.gestConf ? V.perd / V.gestConf : null };
       var zs = V.le.map(function (r) { return r.z; }).filter(function (z) { return z != null; });
       V.zle = zs.length ? idxMedia(zs) : null;
+      var rl = V.le.map(function (r) { return r.rel; }).filter(function (x) { return x != null; }); V.leR = rl.length ? idxMedia(rl) : null;
       V.mle = V.le.length ? idxMedia(V.le.map(function (r) { return r.val; }).filter(function (x) { return x != null; })) : null;
       V.mlit = V.le.length ? idxMedia(V.le.map(function (r) { return r.lit; })) : null;
       V.msol = V.le.length ? idxMedia(V.le.map(function (r) { return r.sol; }).filter(function (x) { return x != null; })) : null;
       V.nAn = null; V.solEst = false; V.le.forEach(function (r) { if (r.nAn != null) V.nAn = r.nAn; if (r.est) V.solEst = true; });
     });
     var ref0 = {};
-    ['da', 'spc', 'pc', 'pe'].forEach(function (k) {
+    vacas.forEach(function (V) { V.m.ep = V.ep != null ? V.ep : null; });
+    ['da', 'spc', 'pc', 'pe', 'ep'].forEach(function (k) {
       var vs = vacas.map(function (V) { return V.m[k]; }).filter(function (x) { return x != null; }), m = idxMedia(vs);
       ref0[k] = { m: m, sd: idxDesv(vs, m) };
     });
@@ -654,8 +666,10 @@
     ref0.litProm = idxMedia(vacas.map(function (V) { return V.mlit; }).filter(function (x) { return x != null; }));
     ref0.solProm = idxMedia(vacas.map(function (V) { return V.msol; }).filter(function (x) { return x != null; }));
     vacas.forEach(function (V) {
-      V.z = { da: idxZ(V.m.da, ref0.da.m, ref0.da.sd), spc: idxZ(V.m.spc, ref0.spc.m, ref0.spc.sd), pc: idxZ(V.m.pc, ref0.pc.m, ref0.pc.sd), pe: idxZ(V.m.pe, ref0.pe.m, ref0.pe.sd), le: idxZ(V.zle, ref0.le.m, ref0.le.sd) };
-      ['da', 'spc', 'pc', 'pe'].forEach(function (k) { if (V.z[k] != null) V.z[k] = -V.z[k]; }); // menos días / servicios es mejor
+      V.z = { da: idxZ(V.m.da, ref0.da.m, ref0.da.sd), spc: idxZ(V.m.spc, ref0.spc.m, ref0.spc.sd), pc: idxZ(V.m.pc, ref0.pc.m, ref0.pc.sd), pe: idxZ(V.m.pe, ref0.pe.m, ref0.pe.sd), le: idxZ(V.zle, ref0.le.m, ref0.le.sd), ep: idxZ(V.m.ep, ref0.ep.m, ref0.ep.sd) };
+      ['da', 'spc', 'pc', 'pe', 'ep'].forEach(function (k) { if (V.z[k] != null) V.z[k] = -V.z[k]; }); // menos días / servicios / meses es mejor
+      // edad al primer parto: solo resta, y solo arriba de 30 meses (parir temprano no suma: muchas veces es un dato mal cargado)
+      if (V.z.ep != null) V.z.ep = V.m.ep > IDX_EP.resta ? Math.min(0, V.z.ep) : 0;
       var s = 0, sw = 0;
       Object.keys(w).forEach(function (k) { if (V.z[k] != null && w[k] > 0) { s += w[k] * V.z[k]; sw += w[k]; } });
       V.raw = sw ? s / sw : null;
@@ -665,21 +679,26 @@
     var m0 = idxMedia(vacas.map(function (V) { return V.raw; }));
     vacas.forEach(function (V) { V.conf = V.nLac >= 3 ? 1 : V.nLac === 2 ? 0.8 : 0.6; V.raw = m0 + V.conf * (V.raw - m0); Object.keys(V.z).forEach(function (k) { if (V.z[k] != null) V.z[k] *= V.conf; }); });
     var rs = vacas.map(function (V) { return V.raw; }), mr = idxMedia(rs), sr = idxDesv(rs, mr) || 1;
+    var scsU = Math.log(IDX_CEL / 100) / Math.LN2 + 3;
     vacas.forEach(function (V) {
-      V.idx = Math.round(100 + 10 * (V.raw - mr) / sr);
       // puntos que aporta cada dato al índice
       V.pts = {}; var sw = 0; Object.keys(w).forEach(function (k) { if (V.z[k] != null && w[k] > 0) sw += w[k]; });
       Object.keys(w).forEach(function (k) { V.pts[k] = V.z[k] != null && w[k] > 0 ? 10 * w[k] * V.z[k] / sw / sr : null; });
+      // restas: leche muy por debajo del tambo (al 70% resta 5, al 60% resta 10) y células altas (4 puntos cada vez que se duplican por encima de 400 mil; máximo 10)
+      V.pts.leb = V.leR != null && V.leR < IDX_LE ? -Math.min(10, (IDX_LE - V.leR) * 50) : null;
+      V.pts.cel = V.scs != null && V.scs > scsU ? -Math.min(10, (V.scs - scsU) * 4) : null;
+      V.fin = 100 + 10 * (V.raw - mr) / sr + (V.pts.leb || 0) + (V.pts.cel || 0);
+      V.idx = Math.round(V.fin);
     });
-    vacas.sort(function (x, y) { return y.raw - x.raw; });
+    vacas.sort(function (x, y) { return y.fin - x.fin; });
     var n = vacas.length, k10 = Math.max(1, Math.round(n * 0.1)), por = {};
     vacas.forEach(function (V, i) {
       V.puesto = i + 1;
-      V.mejorQue = n > 1 ? Math.round(vacas.filter(function (o) { return o.raw < V.raw; }).length / (n - 1) * 100) : null;
+      V.mejorQue = n > 1 ? Math.round(vacas.filter(function (o) { return o.fin < V.fin; }).length / (n - 1) * 100) : null;
       V.tier = n >= 10 && i < k10 ? 'top' : n >= 10 && i >= n - k10 ? 'peor' : null;
       por[V.a.rp] = V;
     });
-    var prom = { pe: ref0.pe.m, da: ref0.da.m, spc: ref0.spc.m, pc: ref0.pc.m, le: ref0.leProm, lit: ref0.litProm, sol: ref0.solProm };
+    var prom = { pe: ref0.pe.m, da: ref0.da.m, spc: ref0.spc.m, pc: ref0.pc.m, ep: ref0.ep.m, le: ref0.leProm, lit: ref0.litProm, sol: ref0.solProm };
     return { vacas: vacas, por: por, n: n, k10: k10, usaSol: usaSol, minAn: MIN_AN, hayAn: ultAn.length > 0, pesos: w, prom: prom, celoBajo: cobCelo < 0.5 };
   }
   var api = { setTactoHasta: setTactoHasta, MESES: MESES, indice: indice, lineaVida: lineaVida, ciclos21: ciclos21, zafraPren: zafraPren, pren150: pren150, servRes: servRes, servDet: servDet, setSecado: setSecado, proyeccion: proyeccion, PREPARTO: PREPARTO, derive: derive, search: search, conteo: conteo, tareas: tareas, resumen: resumen, fmt: fmt, rel: rel, diffDays: diffDays, addDays: addDays, ymd: ymd, GEST: GEST, SECADO: SECADO, DX_MIN: DX_MIN };
@@ -4863,7 +4882,7 @@
         return '<button class="fchip" data-iv="' + v[0] + '" aria-pressed="' + (ver === v[0]) + '">' + v[1] + '</button>';
       }).join('') + '</div>';
       return '<section class="card"><h2>Índice del tambo</h2>' +
-        '<p class="cap" style="margin:0 0 10px">100 = promedio de las ' + r.n + ' vacas de este tambo. Toda la vida de cada vaca: días abiertos (35%), servicios por concepción (20%), pérdidas de gestación (15%) y leche a 305 días (30%, ' + (r.usaSol ? 'comparada en kg de sólidos' : r.hayAn ? 'comparada en litros: los análisis de sólidos no son regulares' : 'en litros, sin análisis de sólidos') + ').</p>' + chips +
+        '<p class="cap" style="margin:0 0 10px">100 = promedio de las ' + r.n + ' vacas de este tambo. Toda la vida de cada vaca: días abiertos (40%), servicios por concepción (25%), pérdidas de gestación (10%), leche a 305 días (15%, ' + (r.usaSol ? 'comparada en kg de sólidos' : r.hayAn ? 'comparada en litros: los análisis de sólidos no son regulares' : 'en litros, sin análisis de sólidos') + ') y edad al primer parto (10%, solo resta arriba de ' + IDX_EP.resta + ' meses). Restan además la leche por debajo del ' + Math.round(IDX_LE * 100) + '% del tambo y las células por encima de ' + IDX_CEL + ' mil.</p>' + chips +
         (ver === 'toro' ? idxTorosHTML(r) : L.slice(0, lim).map(function (V) { return rowHTML(V.a, { right: idxNum(V), sub: (ver === 'todas' ? V.puesto + 'º · ' : '') + idxMini(V, r) }); }).join('')) +
         (L.length > lim ? '<button class="btn more" data-a="idxmas">Mostrar más (' + (L.length - lim) + ' restantes)</button>' : '') +
         '</section>';
@@ -4878,8 +4897,11 @@
         ['spc', 'Servicios por concepción' + (V.spcVaq ? ' <small>(de vaquillona: ' + V.spcVaq + ')</small>' : ''), nf(V.m.spc, 1), nf(r.prom.spc, 1)],
         ['pc', 'Parto a primer celo', nf1(V.m.pc) + ' d', nf(r.prom.pc)],
         ['pe', 'Pérdidas de gestación', V.perd ? V.perd + ' de ' + V.gestConf + ' preñeces' : '0 de ' + V.gestConf, nf(r.prom.pe * 100, 1) + '%'],
-        ['le', 'Leche 305 días', lecheTxt(V, r) || '–', nf(r.prom.lit) + ' L' + (r.prom.sol != null && r.hayAn ? ' · ' + nf(r.prom.sol) + ' kg' : '')]
-      ].filter(function (c) { return V.pts[c[0]] != null; });
+        ['le', 'Leche 305 días', lecheTxt(V, r) || '–', nf(r.prom.lit) + ' L' + (r.prom.sol != null && r.hayAn ? ' · ' + nf(r.prom.sol) + ' kg' : '')],
+        ['ep', 'Edad al primer parto', V.ep != null ? nf(V.ep, 1) + ' meses' : '', r.prom.ep != null ? nf(r.prom.ep, 1) : '–'],
+        ['leb', 'Leche baja', V.leR != null ? nf(V.leR * 100) + '% del tambo' : '', 'resta debajo del ' + Math.round(IDX_LE * 100) + '%'],
+        ['cel', 'Células', V.celTip != null ? nf(V.celTip) + ' mil' : '', 'resta arriba de ' + IDX_CEL + ' mil']
+      ].filter(function (c) { return V.pts[c[0]] != null && (c[0] !== 'ep' || V.pts.ep < 0); });
       var bar = comp.map(function (c) {
         var p = V.pts[c[0]], w = Math.min(50, Math.abs(p) * 5);
         return '<div class="ixc"><div class="ixl"><span>' + c[1] + ': <b>' + c[2] + '</b> <small>(tambo ' + c[3] + ')</small></span><b class="' + (p >= 0 ? 'up' : 'dn') + '">' + (p >= 0 ? '+' : '−') + nf(Math.abs(p), 1) + '</b></div>' +
@@ -4887,18 +4909,41 @@
       }).join('');
       // parto a primer celo o servicio: solo como dato, no suma ni resta puntos
       if (V.m.pc != null) bar += '<div class="ixc"><div class="ixl"><span>Parto a primer celo o servicio: <b>' + nf1(V.m.pc) + ' d</b> <small>(tambo ' + nf(r.prom.pc) + ')</small></span><small class="ixinf" style="white-space:nowrap">sin puntos</small></div></div>';
+      // edad al primer parto: hasta 30 meses no resta; fuera de 20–48 meses no es un dato confiable (compras dadas de alta con esa fecha)
+      if (V.ep != null && !(V.pts.ep < 0)) bar += '<div class="ixc"><div class="ixl"><span>Edad al primer parto: <b>' + nf(V.ep, 1) + ' meses</b></span><small class="ixinf" style="white-space:nowrap">no resta</small></div></div>';
+      else if (V.epDud != null) bar += '<div class="ixc"><div class="ixl"><span>Edad al primer parto: <b>' + nf(V.epDud, 1) + ' meses</b></span><small class="ixinf" style="white-space:nowrap">sin dato confiable</small></div></div>';
       return '<section class="card"><div class="ixhead"><h2>Índice del tambo</h2>' + idxNum(V) + '</div>' +
         '<p class="cap" style="margin:-4px 0 8px">Puesto ' + V.puesto + ' de ' + r.n + (V.mejorQue != null ? ' · mejor que el ' + Math.min(99, V.mejorQue) + '% de las vacas del tambo' : '') + ' · ' + V.nLac + (V.nLac === 1 ? ' lactancia evaluada' : ' lactancias evaluadas') + (V.conf < 1 ? ' (cuenta ' + Math.round(V.conf * 100) + '% hasta tener 3)' : '') + '</p>' + bar +
         '<p class="cap">' + (r.usaSol ? 'La leche se compara en kg de sólidos.' : 'La leche se compara en litros' + (r.hayAn ? ' (en este tambo los análisis de sólidos no son regulares).' : '.')) +
         (V.nAn != null && r.hayAn ? ' Última lactancia: ' + V.nAn + (V.nAn === 1 ? ' control' : ' controles') + ' con sólidos' + (V.solEst ? '; con menos de ' + r.minAn + ' los sólidos se estiman con el % promedio del tambo' : '') + '.' : '') +
-        ' Puntos que suma o resta cada dato; la línea del medio es el promedio del tambo.</p></section>';
+        ' Puntos que suma o resta cada dato; la línea del medio es el promedio del tambo. Edad al primer parto: solo resta arriba de ' + IDX_EP.resta + ' meses; fuera de ' + IDX_EP.min + ' a ' + IDX_EP.max + ' meses no se cuenta (suele ser una vaca comprada, dada de alta con esa fecha). Leche baja: resta si la vaca promedia menos del ' + Math.round(IDX_LE * 100) + '% de lo que da el tambo en su misma lactancia. Células: score lineal de los controles entre 5 y 305 días en leche (4 o más); resta por encima de ' + IDX_CEL + ' mil. La medalla dice cómo rinde la vaca en este tambo, no su genética.</p></section>';
     }
+    // revisar (12/12/2026): vaca que hoy tiene un problema (vacía al último tacto o parida hace más de SIN_SERV_ROJO días sin servicio).
+    // No cambia el puntaje ni le saca la medalla: es un "!" rojo al lado del número, y el motivo se lee al tocar la medalla
+    function idxRevisar(a) {
+      if (a.rech || a.estado === 'prenada' || a.estado === 'servida' || !(a.cat === 'vaca' || a.cat === 'seca' || !a.cat)) return null; // un descarte no se revisa: ya se va
+      var servLac = a.sFecha && (!a.pFecha || a.sFecha > a.pFecha) && !/^celo/i.test(a.toro || '');
+      if (a.estado === 'vacia' && !(a.sFecha && a.tFecha && a.sFecha > a.tFecha)) return 'Hoy está vacía al último tacto' + (a.tFecha ? ' (' + A.fmt(a.tFecha).slice(0, 5) + ')' : '') + '.';
+      if (!servLac && a.pFecha) { var dp = A.diffDays(today(), a.pFecha); if (dp > SIN_SERV_ROJO) return 'Hoy lleva ' + dp + ' días parida sin servicio.'; }
+      return null;
+    }
+    var INFO_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
     function idxBadge(a) {
       if (esOperario()) return '';
       var V = idxDe(a); if (!V) return '';
       var cls = V.tier === 'top' ? '' : V.tier === 'peor' ? ' peor' : ' neutro';
-      return '<span class="medalla' + cls + '" title="Índice del tambo: ' + V.idx + '">' + (V.tier === 'top' ? MEDALLA : '') + '<span class="ixb">' + V.idx + '</span>' +
-        (V.tier === 'top' ? '<b>Top 10%</b>' : V.tier === 'peor' ? '<b>10% inferior</b>' : '<b class="lbl">Índice</b>') + '</span>';
+      var rev = V.tier === 'top' && idxRevisar(a);
+      return '<button class="medalla' + cls + '" data-a="medinfo" aria-expanded="' + (state.medInfo === a.rp) + '" aria-label="Índice del tambo ' + V.idx + (rev ? ', para revisar' : '') + '. Qué dice">' + (V.tier === 'top' ? MEDALLA : '') + '<span class="ixb">' + V.idx + (rev ? '<i class="ixrev" aria-hidden="true">!</i>' : '') + '</span>' +
+        (V.tier === 'top' ? '<b>Top 10% del tambo ' + INFO_SVG + '</b>' : V.tier === 'peor' ? '<b>10% inferior ' + INFO_SVG + '</b>' : '<b class="lbl">Índice ' + INFO_SVG + '</b>') + '</button>';
+    }
+    // al tocar la medalla (opción B, 12/12/2026): qué dice y qué no dice, y el motivo del "!"
+    function idxInfoHTML(a) {
+      if (esOperario() || state.medInfo !== a.rp) return '';
+      var V = idxDe(a); if (!V) return '';
+      var rev = V.tier === 'top' && idxRevisar(a);
+      return '<section class="card medinfo"><h3>' + (V.tier === 'top' ? 'Qué dice la medalla' : 'Qué dice el índice') + '</h3>' +
+        '<p>Cómo rindió esta vaca en este tambo: preñez, leche y salud. Sirve para decidir a quién cuidar y a quién descartar. Para dejar hijas es un buen punto de partida: sumale la genética del padre.</p>' +
+        (rev ? '<p class="rev"><b>Revisar:</b> ' + rev + ' La medalla no cambia; el aviso se va cuando se sirve o se preña.</p>' : '') + '</section>';
     }
     function codeName(c) { var k = DB.codes && DB.codes[String(c)]; return k ? k[1] : 'Código ' + c; }
     // diagnósticos del tacto que piden atención (sucia, anestro, quiste, metritis…): van resaltados en el historial
@@ -5617,7 +5662,7 @@
       return '<button class="backbtn" data-a="back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver</button>' +
         // debajo de la caravana, una sola palabra: ordeñe, seca, vaquillona o ternera
         '<header class="fh"><div class="fhtag">' + tagSVG(a.rp, 118, false, tagCls(a)) + '<div class="fhlote" style="text-align:center;margin-top:6px;max-width:118px;font-size:15px;font-weight:700;line-height:1.2">' + (enPreparto(a) ? 'Preparto' : ({ vaca: 'Ordeñe', seca: 'Seca', vaquillona: 'Vaquillona', ternera: 'Ternera' }[a.cat] || '')) + '</div>' + (a.pN > 0 && a.cat !== 'vaquillona' && a.cat !== 'ternera' ? '<div class="fhlac" style="text-align:center;max-width:118px;margin-top:1px;font-size:14px;font-weight:500;color:var(--muted)">' + a.pN + 'ª lactancia</div>' : '') + '</div><div class="fhinfo"><div class="nm">' + esc(a.nombre || 'Sin nombre') + '</div>' +
-        '<div class="fhchips">' + chip(a) + (repetidora(a) ? SELLO_REP : '') + (a.rech && (a.cat === 'ternera' || atrasoFicha(a)) ? '<span class="chip descarte">Descarte</span>' : '') + (!esOperario() && paraVenta(a) ? '<span class="chip venta2">Para venta</span>' : '') + (atrasoFicha(a) ? '<span class="chip venta2">Parto atrasado</span>' : '') + '</div></div>' + idxBadge(a) + '</header>' +
+        '<div class="fhchips">' + chip(a) + (repetidora(a) ? SELLO_REP : '') + (a.rech && (a.cat === 'ternera' || atrasoFicha(a)) ? '<span class="chip descarte">Descarte</span>' : '') + (!esOperario() && paraVenta(a) ? '<span class="chip venta2">Para venta</span>' : '') + (atrasoFicha(a) ? '<span class="chip venta2">Parto atrasado</span>' : '') + '</div></div>' + idxBadge(a) + '</header>' + idxInfoHTML(a) +
         rindFranja(a) + fest + (datos ? '<section class="card datos">' + datos + '</section>' : '') +
         (h && h.ct.length ? '<section class="card"><h2>Control lechero</h2>' + prodHistHTML(a, h) + '</section>' : (bars(a.pr || []) ? '<section class="card"><h2>Control lechero</h2>' + bars(a.pr) + '</section>' : '')) +
         (h ? lactHTML(h) + (h.pa.length || h.ev.length || h.ta.length ? histHTML(a, h) : '') + sanidadHTML(h) + ccHTML(h) : '') +
@@ -9998,6 +10043,7 @@
       else if (a === 'mas') { state.n += 60; updateResults(); }
       else if (a === 'binf') { state.bInf = !state.bInf; render(); var qq = $('#q'); if (qq) qq.focus(); }
       else if (a === 'idxmas') { state.idxN = (state.idxN || 40) + 60; render(); }
+      else if (a === 'medinfo') { state.medInfo = state.medInfo === state.rp ? null : state.rp; render(); }
       else if (a === 'ixtoro') { state.idxToro = b.dataset.tor; render(); }
       else if (a === 'ixtoros') { state.idxToro = null; render(); }
       else if (a === 'mastv') { state.mastVista = b.dataset.mv; render(); }
