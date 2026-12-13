@@ -253,6 +253,14 @@
   /* ---------- preñez de la zafra y preñez a 150 días en leche ----------
      Por lactancia: concepción (del parto siguiente, o el último servicio antes del último tacto positivo si no se perdió;
      sin servicio anotado, como con toro, se estima 45 días antes del tacto) y si la preñez confirmada se perdió. */
+  /* dos servicios "preñó" en la misma lactancia (13/12/2026): el de la concepción (conc, sale del parto) y el anterior al
+     primer tacto positivo (sT1). Si sT1 es anterior a conc, hubo un tacto positivo entre los dos: la primera preñez se perdió
+     y la segunda es nueva (regla "Preñada + servicio"). Si sT1 es posterior, no hubo tacto entre los dos: preñó solo conc y
+     sT1 fue un servicio a una vaca ya preñada (no preñó). Antes se contaban los dos como preñez (98% de vacas preñadas / VM). */
+  function sT1Vale(sT1, conc, est) {
+    if (!sT1 || !conc || sT1 === conc || est) return sT1 ? 'mismo' : null;
+    return sT1 < conc ? 'nueva' : 'prenada';
+  }
   function lactConc(h, esPren, esVac) {
     var pa = h.pa, S = h.ev.filter(function (e) { return e[1] === 'S'; }), ab = h.ab || [];
     return pa.map(function (p, i) {
@@ -329,9 +337,10 @@
       if (T1) { var sa = L.sv.filter(function (e) { return e[0] <= T1; }); if (sa.length && sa[sa.length - 1][0] > fin) T1 = null; else if (sa.length) sT1 = sa[sa.length - 1][0]; }
       // concepción de la zafra, por servicio: preña el servicio de la concepción (o el del tacto positivo, aunque después se pierda);
       // falla si después hubo otro servicio, un tacto vacía (25 días o más) o una concepción posterior; si no, queda sin resultado
-      var sOk = 0, sRes = 0;
+      var sOk = 0, sRes = 0, v1 = sT1Vale(sT1, L.conc, L.est);
       L.sv.forEach(function (e) {
         var f = e[0]; if (f < ini || f > fin) return;
+        if (f === sT1 && v1 === 'prenada') { sRes++; return; }
         if (f === L.conc || f === sT1) { sOk++; sRes++; return; }
         var falla = L.sv.some(function (o) { return o[0] > f; }) || (L.conc && L.conc > f) || !!L.np ||
           L.ta.some(function (t) { return t[0] > f && diffDays(t[0], f) >= 25 && !esPren(t[1]); });
@@ -348,8 +357,10 @@
     lactConc(h, esPren, esVac).forEach(function (L) {
       var T1 = L.pos[0] || null, sT1 = null;
       if (T1) { var sa = L.sv.filter(function (e) { return e[0] <= T1; }); if (sa.length) sT1 = sa[sa.length - 1][0]; }
+      var v1 = sT1Vale(sT1, L.conc, L.est);
       L.sv.forEach(function (e) {
         var f = e[0]; if (f < desde || f > hasta) return;
+        if (f === sT1 && v1 === 'prenada') { out.push([f, false]); return; }
         if (f === L.conc || f === sT1) { out.push([f, true]); return; }
         var falla = L.sv.some(function (o) { return o[0] > f; }) || (L.conc && L.conc > f) || !!L.np ||
           L.ta.some(function (t) { return t[0] > f && diffDays(t[0], f) >= 25 && !esPren(t[1]); });
@@ -386,10 +397,12 @@
         perd = abQ || tq.some(function (t) { return t[0] > T1 && esVac(t[1]); }) || sq.some(function (e) { return diffDays(e[0], T1) > 20; }) || ab.some(function (f) { return f > T1 && f < lim; });
         if (!p1 && !conc) { var Tl = pos[pos.length - 1][0]; if (!(tq.some(function (t) { return t[0] > Tl && esVac(t[1]); }) || sq.some(function (e) { return diffDays(e[0], Tl) > 20; }))) conc = antesDe(Tl); }
       }
+      var vq1 = sT1Vale(sT1, conc, false);
       sq.forEach(function (e, i) {
         var f = e[0]; if (f < desde || f > hasta) return;
         if (f === conc) return push(e, i + 1, 'ok', false, 0, null);
-        if (f === sT1) return push(e, i + 1, 'ok', perd, 0, null);
+        if (f === sT1 && vq1 === 'prenada') return push(e, i + 1, 'mal', false, 0, null);
+        if (f === sT1) return push(e, i + 1, 'ok', perd || vq1 === 'nueva', 0, null);
         var falla = sq.some(function (o) { return o[0] > f; }) || (conc && conc > f) || !!p1 || tq.some(function (t) { return t[0] > f && diffDays(t[0], f) >= 25 && !esPren(t[1]); });
         if (falla) return push(e, i + 1, 'mal', false, 0, null);
         if (diffDays(ref, f) < 24) return;
@@ -399,9 +412,10 @@
     if (pa.length) lactConc(h.ta ? h : Object.assign({}, h, { ta: [] }), esPren, esVac).forEach(function (L) {
       var T1 = L.pos[0] || null, sT1 = null;
       if (T1) { var sa = L.sv.filter(function (e) { return e[0] <= T1; }); if (sa.length) sT1 = sa[sa.length - 1][0]; }
-      var perd = !!(sT1 && sT1 !== L.conc && L.perdida(T1));
+      var v1 = sT1Vale(sT1, L.conc, L.est), perd = !!(sT1 && sT1 !== L.conc && (v1 === 'nueva' || L.perdida(T1)));
       L.sv.forEach(function (e, i) {
         var f = e[0]; if (f < desde || f > hasta) return;
+        if (f === sT1 && v1 === 'prenada') return push(e, i + 1, 'mal', false, L.n, L.p);
         if (f === L.conc || f === sT1) return push(e, i + 1, 'ok', f !== L.conc && perd, L.n, L.p);
         var falla = L.sv.some(function (o) { return o[0] > f; }) || (L.conc && L.conc > f) || !!L.np || L.ta.some(function (t) { return t[0] > f && diffDays(t[0], f) >= 25 && !esPren(t[1]); });
         if (falla) return push(e, i + 1, 'mal', false, L.n, L.p);
@@ -4212,10 +4226,10 @@
       for (var i = 1; i <= mMax; i++) M.push({ key: y + '-' + pad2(i), label: A.MESES[i - 1], anio: y });
       var d0 = y + '-01-01', fM = finMes(M[M.length - 1].key), d1 = fM < ref ? fM : ref;
       var z = function () { return M.map(function () { return 0; }); }, mi = function (f) { return +f.slice(5, 7) - 1; };
-      var R = { y: y, M: M, d0: d0, d1: d1, curso: d1 < y + '-12-31', vo: [], vs: [], vm: [], pv: z(), pq: z(), sv: z(), ok: z(), mal: z(), pend: z(), prq: z(), abo: z(), vend: z(), muer: z(), otr: z(), mas: z(), mas1: z(), ute: z(), pod: z(), th: z(), tm: z() };
+      var R = { y: y, M: M, d0: d0, d1: d1, curso: d1 < y + '-12-31', vo: [], vs: [], vm: [], pv: z(), pq: z(), sv: z(), ok: z(), mal: z(), pend: z(), prv: z(), prq: z(), abo: z(), vend: z(), muer: z(), otr: z(), mas: z(), mas1: z(), ute: z(), pod: z(), th: z(), tm: z() };
       M.forEach(function (m) { var o = voMes(m.key), v = vmMes(m.key); R.vo.push(o); R.vm.push(v); R.vs.push(o != null && v != null ? Math.max(0, v - o) : null); });
       evCalc('parto', d0, d1).forEach(function (o) { if (o.ab) return; var i = mi(o.f); if (o.vq) R.pq[i]++; else R.pv[i]++; o.cr.forEach(function (c) { if (c === 'H') R.th[i]++; }); });
-      var vistos = {};
+      var vistos = {}, prV = {}, prQ = {}; // vacas preñadas (13/12/2026): cada vaca o vaquillona una vez en el año, no cada preñez
       infLista().forEach(function (x) {
         var fs = (x.h.ab || []).concat((x.h.pa || []).filter(function (p) { return /^A/.test(p[2] || ''); }).map(function (p) { return p[0]; }));
         fs.forEach(function (f) { if (!f || f < d0 || f > d1 || !enSel(unidadEn(x, f))) return; var kk = x.a.rp + '|' + f; if (vistos[kk]) return; vistos[kk] = 1; R.abo[mi(f)]++; });
@@ -4223,8 +4237,8 @@
         A.servDet(x.h, esPren, esVacia, d0, d1, ref).forEach(function (s) {
           if (!s.f || s.f < d0 || s.f > d1 || !enSel(unidadEn(x, s.f))) return;
           // vaquillonas (6/12/2026): preñadas por mes del servicio que preñó, igual que las vacas (antes contaba tactos y mezclaba dos camadas)
-          if (!s.lac) { if (s.r === 'ok') R.prq[mi(s.f)]++; return; }
-          var i = mi(s.f); R.sv[i]++; if (s.r === 'ok') R.ok[i]++; else if (s.r === 'mal') R.mal[i]++; else R.pend[i]++;
+          if (!s.lac) { if (s.r === 'ok' && !prQ[x.a.rp]) { prQ[x.a.rp] = 1; R.prq[mi(s.f)]++; } return; }
+          var i = mi(s.f); R.sv[i]++; if (s.r === 'ok') { R.ok[i]++; if (!prV[x.a.rp]) { prV[x.a.rp] = 1; R.prv[i]++; } } else if (s.r === 'mal') R.mal[i]++; else R.pend[i]++;
         });
       });
       evCalc('baja', d0, d1).forEach(function (o) {
@@ -4249,7 +4263,7 @@
       var ok = sum(R.ok), mal = sum(R.mal);
       I.vovm = VO != null && VM ? VO / VM * 100 : null;
       I.pv = p(sum(R.pv), VM); I.pq = p(sum(R.pq), VM); I.baj = p(sum(R.vend) + sum(R.muer) + sum(R.otr), VM);
-      I.prv = p(ok, VM); I.prq = p(sum(R.prq), VM); I.con = ok + mal >= 20 ? ok / (ok + mal) * 100 : null;
+      I.prv = p(sum(R.prv), VM); I.prq = p(sum(R.prq), VM); I.con = ok + mal >= 20 ? ok / (ok + mal) * 100 : null;
       I.abo = p(sum(R.abo), VM);
       I.mas = sum(R.mas) ? p(sum(R.mas1), VO) : null;
       I.ute = sum(R.ute) ? p(sum(R.ute), VM) : null; I.pod = sum(R.pod) ? p(sum(R.pod), VM) : null;
@@ -4315,7 +4329,7 @@
           Z.map(function (q) { return '<i class="' + q[1] + '" style="width:' + (q[0] / mx * 100).toFixed(1) + '%"></i>'; }).join('') + '<em style="left:' + pos.toFixed(1) + '%"></em></span></div>';
       });
       var vm = Math.round(R.VM), con = sum(R.ok) + sum(R.mal);
-      var nota = '<p class="cap">VM: vaca masa promedio (ordeñe + secas) de ' + per.toLowerCase() + ': ' + nf(vm) + '. Vacas y vaquillonas preñadas: servicios que preñaron, por mes del servicio. Concepción: ' + nf(sum(R.ok)) + ' preñeces en ' + nf(con) + ' servicios con resultado (los que todavía no tienen tacto no cuentan). Mastitis: primer caso de cada vaca en su lactancia, sobre las vacas en ordeñe promedio. "Sin registros": el tambo no anotó ninguno en ' + SRC() + '.' + (R.curso ? ' Año en curso: los partos y las bajas se comparan contra la vaca masa de los meses que van, así que suben a medida que pasa el año.' : '') + '</p>';
+      var nota = '<p class="cap">VM: vaca masa promedio (ordeñe + secas) de ' + per.toLowerCase() + ': ' + nf(vm) + '. Vacas y vaquillonas preñadas: cada animal una vez en el año (aunque haya perdido y vuelto a preñar), por mes del servicio que preñó. Concepción: ' + nf(sum(R.ok)) + ' preñeces en ' + nf(con) + ' servicios con resultado (los que todavía no tienen tacto no cuentan). Mastitis: primer caso de cada vaca en su lactancia, sobre las vacas en ordeñe promedio. "Sin registros": el tambo no anotó ninguno en ' + SRC() + '.' + (R.curso ? ' Año en curso: los partos y las bajas se comparan contra la vaca masa de los meses que van, así que suben a medida que pasa el año.' : '') + '</p>';
       CLAVE['Monitoreo del año'] = 'En ordeñe / vaca masa ' + monFmt(I.vovm) + ' · Concepción ' + monFmt(I.con);
       return '<section class="card"><h2>Monitoreo del año</h2>' + chips +
         '<p class="monnota">' + per + '</p><div class="monsem">' + sem + '</div>' +
@@ -4339,7 +4353,7 @@
         ['Vacas en ordeñe'].concat(r0(R.vo), [avg(R.vo)]), ['Vacas secas'].concat(r0(R.vs), [avg(R.vs)]), ['Vaca masa'].concat(r0(R.vm), [avg(R.vm)]),
         ['Partos de vacas'].concat(R.pv, [sum(R.pv)]), ['Partos de vaquillonas'].concat(R.pq, [sum(R.pq)]),
         ['Servicios de vacas'].concat(R.sv, [sum(R.sv)]), ['Servicios que preñaron'].concat(R.ok, [sum(R.ok)]), ['Concepción %'].concat(conc, [R.I.con != null ? Math.round(R.I.con * 10) / 10 : '']),
-        ['Abortos'].concat(R.abo, [sum(R.abo)]), ['Vaquillonas que preñaron'].concat(R.prq, [sum(R.prq)]),
+        ['Vacas preñadas'].concat(R.prv, [sum(R.prv)]), ['Abortos'].concat(R.abo, [sum(R.abo)]), ['Vaquillonas que preñaron'].concat(R.prq, [sum(R.prq)]),
         ['Vacas vendidas'].concat(R.vend, [sum(R.vend)]), ['Vacas muertas'].concat(R.muer, [sum(R.muer)]),
         ['Mastitis, casos'].concat(R.mas, [sum(R.mas)]), ['Mastitis, primeros casos'].concat(R.mas1, [sum(R.mas1)]), ['Uterinas'].concat(R.ute, [sum(R.ute)]), ['Podales'].concat(R.pod, [sum(R.pod)]),
         ['Terneras nacidas'].concat(R.th, [sum(R.th)]), ['Terneras muertas en la cría'].concat(R.tm, [sum(R.tm)])
