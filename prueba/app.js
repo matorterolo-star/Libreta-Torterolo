@@ -9277,6 +9277,12 @@
     function planillaFila(a, ref, simple, secar) {
       var dl = a.pFecha ? A.diffDays(ref, a.pFecha) : '';
       var ev = prenConEvento(a);
+      // planilla completa y bastón (14/12/2026): las vacas marcadas en Tareas › Para secar (por preñez o por leche) dicen SECAR
+      if (!simple && secar && secar[a.rp]) {
+        var xs = secar[a.rp];
+        if (ev) return [ev[1] === 'S' ? 'SECAR+SERV' : 'SECAR+CELO', A.diffDays(ref, ev[0]), true];
+        return xs.porF || xs.lt == null ? ['SECAR', xs.dp != null ? xs.dp : ''] : ['SECAR LTS', Math.round(xs.lt * 10) / 10];
+      }
       if (ev && simple && !a.rech) { var lt0 = (a.pr || [])[0]; if ((secar && secar[a.rp]) || (typeof lt0 === 'number' && lt0 < secLts())) return [ev[1] === 'S' ? 'SECAR+SERV' : 'SECAR+CELO', A.diffDays(ref, ev[0]), true]; }
       if (ev && !(simple && a.rech)) return [ev[1] === 'S' ? 'PREÑ+SERV' : 'PREÑ+CELO', A.diffDays(ref, ev[0]), true];
       if (a.rech) return simple ? null : ['DESCARTE', ''];
@@ -9609,7 +9615,7 @@
       state.pltRef = refV || null;
       $('#sheetXTitle').textContent = 'Planilla de tacto' + (refV ? ' para el ' + A.fmt(refV) : '');
       $('#xopts').innerHTML = '<p class="cap" style="margin:0 0 6px">Vacas en ordeñe por caravana, en tres columnas para imprimir y anotar en el corral.</p>' +
-        '<p class="cap"><b>Completa:</b> todas las vacas en ordeñe. <b>Para bastón:</b> ID de trazabilidad (858 0000 + los 8 números del ID electrónico), caravana y lo que dice la planilla completa, para cargar en el lector. <b>Simple:</b> sin preñadas, descartes ni paridas de menos de ' + PLT_PARIDA + ' días; de las preñadas solo van las que hay que secar (a ' + A.SECADO + ' días o menos del parto el día del tacto, o con menos de ' + secLts() + ' litros) y las que tienen celo o servicio después del tacto, que salen marcadas en rojo.</p>';
+        '<p class="cap"><b>Completa:</b> todas las vacas en ordeñe; las marcadas en Tareas › Para secar dicen SECAR. <b>Para bastón:</b> ID de trazabilidad (858 0000 + los 8 números del ID electrónico), caravana y lo que dice la planilla completa, para cargar en el lector. <b>Simple:</b> sin preñadas, descartes ni paridas de menos de ' + PLT_PARIDA + ' días; de las preñadas solo van las que hay que secar (a ' + A.SECADO + ' días o menos del parto el día del tacto, o con menos de ' + secLts() + ' litros) y las que tienen celo o servicio después del tacto, que salen marcadas en rojo.</p>';
       $('#xbtns').innerHTML = '<button class="btn primary big" data-a="plt" data-m="simple">Planilla simple</button><button class="btn big" data-a="plt" data-m="completa">Planilla completa</button><button class="btn big" data-a="plt" data-m="baston">Planilla para bastón</button><button class="btn" data-a="xcancel">Cancelar</button>';
       $('#sheetX').hidden = false;
     }
@@ -9821,17 +9827,19 @@
     }
     // ID de trazabilidad para el bastón: 858 0000 + los últimos 8 números del ID electrónico
     function idTraz(a) { var d = String(a.idElec || '').replace(/\D/g, ''); return d.length >= 8 ? '8580000' + d.slice(-8) : ''; }
+    // vacas marcadas hoy en Tareas › Para secar (la misma fecha, rango y litros que se ven ahí)
+    function secarMarcadas() { var M = {}; listaSecar(fechaSecado(), secLts()).filter(secSel).forEach(function (x) { M[x.a.rp] = x; }); return M; }
     function planillaBaston(refV) {
       var ref = refV || today(), L = DB.animales.filter(function (a) { return a.cat === 'vaca'; }).sort(numRp);
       if (!L.length) { toast('No hay vacas en ordeñe en este tambo.'); return; }
-      var desc = function (a) { var f = planillaFila(a, ref, false, {}); return (/^\d\d-\d\d-\d\d$/.test(f[0]) ? 'PARTO ' : '') + f[0] + (f[1] !== '' ? ' ' + String(f[1]).replace('.', ',') : ''); };
+      var SM = secarMarcadas(), desc = function (a) { var f = planillaFila(a, ref, false, SM); return (/^\d\d-\d\d-\d\d$/.test(f[0]) ? 'PARTO ' : '') + f[0] + (f[1] !== '' ? ' ' + String(f[1]).replace('.', ',') : ''); };
       var filas = L.map(function (a) { return [idTraz(a), /^\d+$/.test(a.rp) ? +a.rp : a.rp, desc(a)]; }), sinId = filas.filter(function (f) { return !f[0]; }).length;
       var blob = xlsxSimple('Baston', ['ID', 'Caravana', 'Tacto'], filas, [20, 11, 18]);
       var nombre = ('Baston ' + (PERFIL.nombre || '') + ' ' + ref).replace(/[\\/:*?"<>|]+/g, '').trim() + '.xlsx', file = null;
       try { file = new File([blob], nombre, { type: blob.type }); } catch (e) {}
       state.xout = { blob: blob, file: file, csv: null, nombre: nombre };
       $('#sheetXTitle').textContent = 'Planilla para bastón · ' + L.length + ' vacas';
-      $('#xopts').innerHTML = '<p class="cap" style="margin:0 0 6px">Columna A: ID de trazabilidad (858 0000 + los 8 números del ID electrónico) · B: caravana · C: lo que dice la planilla completa (parto de las preñadas, REVISAR, PARCHE, PARIDA, DESCARTE…).</p>' +
+      $('#xopts').innerHTML = '<p class="cap" style="margin:0 0 6px">Columna A: ID de trazabilidad (858 0000 + los 8 números del ID electrónico) · B: caravana · C: lo que dice la planilla completa (parto de las preñadas, SECAR en las marcadas en Para secar, REVISAR, PARCHE, PARIDA, DESCARTE…).</p>' +
         (sinId ? '<p class="ralerta">⚠ ' + sinId + (sinId === 1 ? ' vaca no tiene' : ' vacas no tienen') + ' ID electrónico en el respaldo: van sin ID y el bastón no las va a reconocer.' + (!esOperario() ? ' <button class="btn" data-a="idsxls" style="margin-top:6px">Cargar IDs desde Excel (caravana + ID)</button>' : '') + '</p>' : '') +
         '<div class="xprev">' + filas.map(function (f) { return '<div><b>' + esc(String(f[1])) + '</b><span>' + esc((f[0] || 'sin ID') + ' · ' + f[2]) + '</span></div>'; }).join('') + '</div><p class="cap">Archivo: ' + esc(nombre) + '</p>';
       var puede = !!(navigator.share && file);
@@ -9842,6 +9850,7 @@
       if (modo === 'baston') { planillaBaston(refV); return; }
       var simple = modo === 'simple', ref = refV || today(), secar = {};
       if (simple) listaSecado(ref).forEach(function (x) { secar[x.a.rp] = x; });
+      else secar = secarMarcadas();
       var F = {}, L = DB.animales.filter(function (a) { if (a.cat !== 'vaca') return false; var f = planillaFila(a, ref, simple, secar); if (!f) return false; F[a.rp] = f; return true; }).sort(numRp);
       if (!L.length) { toast('No hay vacas para la planilla.'); return; }
       var X = function (v) { return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
@@ -9906,7 +9915,7 @@
       $('#sheetXTitle').textContent = (simple ? 'Planilla simple · ' : 'Planilla completa · ') + L.length + ' vacas';
       $('#xopts').innerHTML = '<p class="cap" style="margin:0 0 6px">Vacas en ordeñe por caravana, en tres columnas para imprimir (' + pags + (pags === 1 ? ' hoja' : ' hojas') + ').' + (simple ? ' Sin preñadas, descartes ni paridas de menos de ' + PLT_PARIDA + ' días.' : '') + '</p>' +
         (nAl ? '<p class="ralerta">⚠ ' + nAl + (nAl === 1 ? ' vaca preñada tiene' : ' vacas preñadas tienen') + ' celo o servicio después del tacto (en rojo en la planilla).</p>' : '') +
-        '<details class="nota"><summary>Qué dice cada vaca</summary><p class="cap">' + (simple ? '' : 'Preñada: fecha probable de parto · ') + 'REVISAR: servida hace ' + A.DX_MIN + ' días o más · PARCHE: servida hace menos de ' + A.DX_MIN + ' días (el número son los días de servida) · PARIDA: sin servicio ni tacto, con los días de parida · con tacto sin preñez: el resultado y los días de parida · ' + (simple ? 'SECAR: preñada a ' + A.SECADO + ' días o menos del parto el ' + A.fmt(ref) + ', día del tacto (días al parto) · SECAR LTS: preñada con menos de ' + secLts() + ' litros en el último control · ' : 'DESCARTE · ') + 'PREÑ+CELO / PREÑ+SERV: preñada con celo o servicio después del tacto (días desde ese celo o servicio)' + (simple ? ' · SECAR+CELO / SECAR+SERV: lo mismo, en una vaca que hay que secar' : '') + '. Al lado de cada vaca queda una columna en blanco para anotar.</p></details>' +
+        '<details class="nota"><summary>Qué dice cada vaca</summary><p class="cap">' + (simple ? '' : 'Preñada: fecha probable de parto · ') + 'REVISAR: servida hace ' + A.DX_MIN + ' días o más · PARCHE: servida hace menos de ' + A.DX_MIN + ' días (el número son los días de servida) · PARIDA: sin servicio ni tacto, con los días de parida · con tacto sin preñez: el resultado y los días de parida · ' + (simple ? 'SECAR: preñada a ' + A.SECADO + ' días o menos del parto el ' + A.fmt(ref) + ', día del tacto (días al parto) · SECAR LTS: preñada con menos de ' + secLts() + ' litros en el último control · ' : 'SECAR: marcada en Tareas › Para secar por preñez (días al parto) · SECAR LTS: marcada por leche (litros del último control) · DESCARTE · ') + 'PREÑ+CELO / PREÑ+SERV: preñada con celo o servicio después del tacto (días desde ese celo o servicio) · SECAR+CELO / SECAR+SERV: lo mismo, en una vaca que hay que secar' + '. Al lado de cada vaca queda una columna en blanco para anotar.</p></details>' +
         '<p class="cap">' + ['Revisar', 'Parche', 'Paridas', 'Con tacto sin preñez', 'Para secar', 'Preñadas con celo o servicio', 'Preñadas', 'Descarte'].filter(function (k) { return cu[k]; }).map(function (k) { return '<b>' + cu[k] + '</b> ' + k.toLowerCase(); }).join(' · ') + '</p>' +
         '<div class="xprev">' + L.map(function (a) { var f = F[a.rp]; return '<div><b>' + esc(a.rp) + '</b><span' + (f[2] ? ' style="color:var(--vacia);font-weight:700"' : '') + '>' + esc(f[0] + (f[1] !== '' ? ' ' + String(f[1]).replace('.', ',') : '')) + '</span></div>'; }).join('') + '</div><p class="cap">Archivo: ' + esc(nombre) + '</p>';
       var puede = !!(navigator.share && file);
