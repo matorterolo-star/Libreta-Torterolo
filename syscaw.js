@@ -279,8 +279,27 @@
     var info = infoFromName(opts.nombreArchivo);
     var ref = info.fecha || maxF;
     var animales = [], hist = {};
+    // caravana repetida entre animales activos (14/12/2026): cada uno guarda su propia historia. A la caravana se le suma
+    // la unidad ("6692 · CARDOS"); si las dos están en la misma unidad, el año de nacimiento ("2525 · 2015"), y si también
+    // coincide, el número interno de SysCaw. Antes la historia de uno pisaba la del otro.
+    var nRp = {}; Object.keys(act).forEach(function (id) { var k = String(act[id][1]); (nRp[k] = nRp[k] || []).push(id); });
+    var uNom = {}, uCorto = {};
+    try { if (files[OPCIONALES.tambos]) PX.readTable(files[OPCIONALES.tambos], { fields: FIELDS.tambos, array: true }).rows.forEach(function (r) { uNom[r[0]] = String(r[1] || '').trim(); }); } catch (e) { uNom = {}; }
+    Object.keys(uNom).forEach(function (u) {
+      var w = uNom[u].split(/\s+/), uno = w[0] || ('Unidad ' + u);
+      var choca = Object.keys(uNom).some(function (v) { return v !== u && (uNom[v].split(/\s+/)[0] || '') === uno; });
+      uCorto[u] = (choca ? w.slice(0, 2).join(' ') : uno).toUpperCase();
+    });
+    var rpDe = function (id) {
+      var a = act[id], k = String(a[1]), ids = nRp[k];
+      if (!ids || ids.length < 2) return k;
+      var u = a[11], misma = ids.filter(function (j) { return act[j][11] === u; });
+      if (misma.length === 1) return k + ' · ' + (uCorto[u] || ('U' + u));
+      var an = (okDate(a[3]) || '').slice(0, 4), mismoAn = misma.filter(function (j) { return (okDate(act[j][3]) || '').slice(0, 4) === an; });
+      return k + ' · ' + (an && mismoAn.length === 1 ? an : '#' + id);
+    };
     Object.keys(act).forEach(function (id) {
-      var a = act[id], g = G[id], rp = String(a[1]);
+      var a = act[id], g = G[id], rp = rpDe(id);
       var lp = g.pa.length ? g.pa[g.pa.length - 1] : null, lpf = lp ? lp[0] : '0000';
       var evs = g.ev.filter(function (e) { return e[0] > lpf; });
       var servs = evs.filter(function (e) { return e[1] === 'S'; });

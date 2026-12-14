@@ -56,7 +56,7 @@
     var qd = q.replace(/\s+/g, ''); if (!/^\d{5,8}$/.test(qd)) qd = null;
     animales.forEach(function (a) {
       var n = a._n || (a._n = norm(a.nombre)), r = norm(a.rp), score = 0; // caravana sin distinguir mayúsculas: TZ0079 se encuentra escribiendo tz0079
-      if (r === q) score = 100;
+      if (r === q || r.split(' · ')[0] === q) score = 100; // caravana repetida ("6692 · cardos"): el número solo también es exacto
       else if (r.indexOf(q) === 0) score = 80;
       else if (qd && a.idElec && a.idElec.slice(-8) === qd) score = 95;
       else if (qd && a.idElec && a.idElec.slice(-8).indexOf(qd) === 0) score = 70;
@@ -1015,11 +1015,16 @@
     // color de la caravana (1/12/2026): amarilla en ordeñe, gris desde el secado, celeste si es descarte (el descarte manda), roja la baja
     function tagCls(a) { return !a ? '' : a.rech ? 'desc' : a.cat === 'seca' ? 'seca' : ''; }
     function tagSVG(rp, w, tachada, cls) {
-      var s = String(rp), n = s.length, fs = n <= 3 ? 40 : n === 4 ? 34 : n === 5 ? 28 : 23;
-      return '<svg class="eartag' + (tachada ? ' baja' : cls ? ' ' + cls : '') + '" width="' + w + '" height="' + Math.round(w * 1.3) + '" viewBox="0 0 100 130" role="img" aria-label="Caravana ' + esc(s) + '">' +
+      // caravana repetida (opción B, 14/12/2026): la unidad (o el año) va chica dentro de la caravana, abajo del número
+      var full = String(rp), cut = full.indexOf(' · '), sub = cut > 0 ? full.slice(cut + 3) : '', s0 = cut > 0 ? full.slice(0, cut) : full;
+      var s = s0, n = s.length, fs = n <= 3 ? 40 : n === 4 ? 34 : n === 5 ? 28 : 23;
+      if (sub) fs = Math.round(fs * 0.85);
+      var fsub = sub.length <= 6 ? 12 : sub.length <= 9 ? 10 : 8.5;
+      return '<svg class="eartag' + (tachada ? ' baja' : cls ? ' ' + cls : '') + '" width="' + w + '" height="' + Math.round(w * 1.3) + '" viewBox="0 0 100 130" role="img" aria-label="Caravana ' + esc(full) + '">' +
         '<path class="tg" d="M38 14 L62 14 L62 33 C62 46 96 42 96 60 L96 119 Q96 127 88 127 L12 127 Q4 127 4 119 L4 60 C4 42 38 46 38 33 Z"/>' +
         '<circle class="tbtn" cx="50" cy="13" r="11"/><circle class="tbtn2" cx="50" cy="13" r="6"/><circle class="tbtn3" cx="50" cy="13" r="2.4"/>' +
-        '<text class="tgnum" x="50" y="' + (96 + fs * 0.18).toFixed(1) + '" text-anchor="middle" font-size="' + fs + '">' + esc(s) + '</text>' +
+        '<text class="tgnum" x="50" y="' + (sub ? 88 + fs * 0.18 : 96 + fs * 0.18).toFixed(1) + '" text-anchor="middle" font-size="' + fs + '">' + esc(s) + '</text>' +
+        (sub ? '<text class="tgnum tgsub" x="50" y="114" text-anchor="middle" font-size="' + fsub + '">' + esc(sub) + '</text>' : '') +
         '</svg>';
     }
 
@@ -1519,7 +1524,7 @@
     // teclado del buscador: numérico si todas las caravanas del tambo son solo números; si alguna tiene letras (p. ej. TZ0079), el de letras. El botón ABC/123 lo cambia a mano.
     function caravanasConLetras() {
       if (DB._kbF === DB.animales) return DB._kbL;
-      DB._kbF = DB.animales; DB._kbL = DB.animales.some(function (a) { return /[^0-9\s.\-\/]/.test(String(a.rp || '')); });
+      DB._kbF = DB.animales; DB._kbL = DB.animales.some(function (a) { return /[^0-9\s.\-\/]/.test(String(a.rp || '').split(' · ')[0]); });
       return DB._kbL;
     }
     function tecladoNum() { return state.kbForzado ? state.kbForzado === 'num' : !caravanasConLetras(); }
@@ -5860,6 +5865,8 @@
       c.classList.add('open'); c.style.cssText = 'border:0;padding:0;margin:0;background:transparent;box-shadow:none';
       Array.prototype.forEach.call(c.querySelectorAll('.shbtn,.shic,.pdesc,.infdd,.infrc,.chev,details.nota,.despbtn,.insbtns,.filters,.secfecha,button.lnk,p.cap,.ralhint,h2,.clclave,.secsel,.mxls,.noimg,.rvnav'), function (x) { x.remove(); });
       Array.prototype.forEach.call(c.querySelectorAll('.plgh'), function (x) { x.remove(); });
+      // la copia entra nueva al documento: con .nanim los textos del gráfico arrancaban su fundido en 0 y no salían en la imagen
+      Array.prototype.forEach.call(c.querySelectorAll('.nanim'), function (x) { x.classList.remove('nanim'); });
       return c;
     }
     // html2canvas no entiende color-mix(): en la copia para la imagen se quitan esas propiedades (incluidas las de @supports)
@@ -5893,7 +5900,10 @@
       document.body.appendChild(w);
       return cargarH2C().then(function (h2c) {
         return h2c(w, { scale: 2.7, backgroundColor: '#F0F2F3', logging: false,
-          onclone: function (doc) { Array.prototype.forEach.call(doc.styleSheets, function (sh) { var rs; try { rs = sh.cssRules; } catch (e) { return; } for (var q = rs.length - 1; q >= 0; q--) if (rs[q].media && /dark/.test(rs[q].media.mediaText)) sh.deleteRule(q); }); sinColorMix(doc); sinColorFn(doc); Array.prototype.forEach.call(doc.querySelectorAll('.lvtap'), function (el) { el.style.boxShadow = 'none'; el.style.border = '1px solid #D9DDE0'; }); } });
+          onclone: function (doc) {
+            // sin animaciones en la copia: los números que aparecen con un fundido (.nanim) arrancaban en opacidad 0 y no salían en la imagen (14/12/2026)
+            var sa = doc.createElement('style'); sa.textContent = '*,*::before,*::after{animation:none!important;transition:none!important}'; doc.head.appendChild(sa);
+            Array.prototype.forEach.call(doc.querySelectorAll('.nanim'), function (x) { x.classList.remove('nanim'); }); Array.prototype.forEach.call(doc.styleSheets, function (sh) { var rs; try { rs = sh.cssRules; } catch (e) { return; } for (var q = rs.length - 1; q >= 0; q--) if (rs[q].media && /dark/.test(rs[q].media.mediaText)) sh.deleteRule(q); }); sinColorMix(doc); sinColorFn(doc); Array.prototype.forEach.call(doc.querySelectorAll('.lvtap'), function (el) { el.style.boxShadow = 'none'; el.style.border = '1px solid #D9DDE0'; }); } });
       }).then(function (cv) { w.remove(); marcaAgua(cv); return new Promise(function (ok) { cv.toBlob(ok, 'image/png'); }); }, function (e) { w.remove(); throw e; });
     }
     // marca de agua: la firma repetida en diagonal, muy tenue, sobre toda la imagen (aunque la recorten, sigue estando)
@@ -9272,14 +9282,17 @@
     function planillaFila(a, ref, simple, secar) {
       var dl = a.pFecha ? A.diffDays(ref, a.pFecha) : '';
       var ev = prenConEvento(a);
-      if (ev && simple && !a.rech) { var lt0 = (a.pr || [])[0]; if ((secar && secar[a.rp]) || (typeof lt0 === 'number' && lt0 < secLts())) return [ev[1] === 'S' ? 'SECAR+SERV' : 'SECAR+CELO', A.diffDays(ref, ev[0]), true]; }
+      // las tres planillas (14/12/2026): las vacas marcadas en Tareas › Para secar (por preñez o por leche) dicen SECAR
+      if (secar && secar[a.rp]) {
+        var xs = secar[a.rp];
+        if (ev) return [ev[1] === 'S' ? 'SECAR+SERV' : 'SECAR+CELO', A.diffDays(ref, ev[0]), true];
+        return xs.porF || xs.lt == null ? ['SECAR', xs.dp != null ? xs.dp : ''] : ['SECAR LTS', Math.round(xs.lt * 10) / 10];
+      }
       if (ev && !(simple && a.rech)) return [ev[1] === 'S' ? 'PREÑ+SERV' : 'PREÑ+CELO', A.diffDays(ref, ev[0]), true];
       if (a.rech) return simple ? null : ['DESCARTE', ''];
       if (a.estado === 'prenada') {
         var pp = A.derive(a, ref).partoProb || a.partoProb;
         if (simple) {
-          if (secar && secar[a.rp]) return ['SECAR', secar[a.rp].dp];
-          var lt = (a.pr || [])[0]; if (typeof lt === 'number' && lt < secLts()) return ['SECAR LTS', Math.round(lt * 10) / 10];
           return null;
         }
         return [pp ? pp.slice(8, 10) + '-' + pp.slice(5, 7) + '-' + pp.slice(2, 4) : 'Preñada', ''];
@@ -9603,8 +9616,11 @@
     function planillaElegir(refV) {
       state.pltRef = refV || null;
       $('#sheetXTitle').textContent = 'Planilla de tacto' + (refV ? ' para el ' + A.fmt(refV) : '');
-      $('#xopts').innerHTML = '<p class="cap" style="margin:0 0 6px">Vacas en ordeñe por caravana, en tres columnas para imprimir y anotar en el corral.</p>' +
-        '<p class="cap"><b>Completa:</b> todas las vacas en ordeñe. <b>Para bastón:</b> ID de trazabilidad (858 0000 + los 8 números del ID electrónico), caravana y lo que dice la planilla completa, para cargar en el lector. <b>Simple:</b> sin preñadas, descartes ni paridas de menos de ' + PLT_PARIDA + ' días; de las preñadas solo van las que hay que secar (a ' + A.SECADO + ' días o menos del parto el día del tacto, o con menos de ' + secLts() + ' litros) y las que tienen celo o servicio después del tacto, que salen marcadas en rojo.</p>';
+      // aviso (opción A, 14/12/2026): las vacas para secar salen de lo marcado en Tareas › Para secar
+      var SM = secarMarcadas(), ks = Object.keys(SM), nF = ks.filter(function (k) { return SM[k].porF; }).length, nL = ks.length - nF;
+      var aviso = '<button class="pltsec" data-a="irsecar"><span><b>' + ks.length + '</b> para secar, marcadas en Para secar<small>' + (ks.length ? nF + ' por preñez · ' + nL + ' por leche' : 'Ninguna marcada') + '</small></span><em>Revisar ›</em></button>';
+      $('#xopts').innerHTML = aviso + '<p class="cap" style="margin:0 0 6px">Vacas en ordeñe por caravana, en tres columnas para imprimir y anotar en el corral.</p>' +
+        '<p class="cap"><b>Completa:</b> todas las vacas en ordeñe; las marcadas en Tareas › Para secar dicen SECAR. <b>Para bastón:</b> ID de trazabilidad (858 0000 + los 8 números del ID electrónico), caravana y lo que dice la planilla completa, para cargar en el lector. <b>Simple:</b> sin preñadas, descartes ni paridas de menos de ' + PLT_PARIDA + ' días; de las preñadas solo van las marcadas en Tareas › Para secar y las que tienen celo o servicio después del tacto, que salen marcadas en rojo.</p>';
       $('#xbtns').innerHTML = '<button class="btn primary big" data-a="plt" data-m="simple">Planilla simple</button><button class="btn big" data-a="plt" data-m="completa">Planilla completa</button><button class="btn big" data-a="plt" data-m="baston">Planilla para bastón</button><button class="btn" data-a="xcancel">Cancelar</button>';
       $('#sheetX').hidden = false;
     }
@@ -9816,17 +9832,19 @@
     }
     // ID de trazabilidad para el bastón: 858 0000 + los últimos 8 números del ID electrónico
     function idTraz(a) { var d = String(a.idElec || '').replace(/\D/g, ''); return d.length >= 8 ? '8580000' + d.slice(-8) : ''; }
+    // vacas marcadas hoy en Tareas › Para secar (la misma fecha, rango y litros que se ven ahí)
+    function secarMarcadas() { var M = {}; listaSecar(fechaSecado(), secLts()).filter(secSel).forEach(function (x) { M[x.a.rp] = x; }); return M; }
     function planillaBaston(refV) {
       var ref = refV || today(), L = DB.animales.filter(function (a) { return a.cat === 'vaca'; }).sort(numRp);
       if (!L.length) { toast('No hay vacas en ordeñe en este tambo.'); return; }
-      var desc = function (a) { var f = planillaFila(a, ref, false, {}); return (/^\d\d-\d\d-\d\d$/.test(f[0]) ? 'PARTO ' : '') + f[0] + (f[1] !== '' ? ' ' + String(f[1]).replace('.', ',') : ''); };
+      var SM = secarMarcadas(), desc = function (a) { var f = planillaFila(a, ref, false, SM); return (/^\d\d-\d\d-\d\d$/.test(f[0]) ? 'PARTO ' : '') + f[0] + (f[1] !== '' ? ' ' + String(f[1]).replace('.', ',') : ''); };
       var filas = L.map(function (a) { return [idTraz(a), /^\d+$/.test(a.rp) ? +a.rp : a.rp, desc(a)]; }), sinId = filas.filter(function (f) { return !f[0]; }).length;
       var blob = xlsxSimple('Baston', ['ID', 'Caravana', 'Tacto'], filas, [20, 11, 18]);
       var nombre = ('Baston ' + (PERFIL.nombre || '') + ' ' + ref).replace(/[\\/:*?"<>|]+/g, '').trim() + '.xlsx', file = null;
       try { file = new File([blob], nombre, { type: blob.type }); } catch (e) {}
       state.xout = { blob: blob, file: file, csv: null, nombre: nombre };
       $('#sheetXTitle').textContent = 'Planilla para bastón · ' + L.length + ' vacas';
-      $('#xopts').innerHTML = '<p class="cap" style="margin:0 0 6px">Columna A: ID de trazabilidad (858 0000 + los 8 números del ID electrónico) · B: caravana · C: lo que dice la planilla completa (parto de las preñadas, REVISAR, PARCHE, PARIDA, DESCARTE…).</p>' +
+      $('#xopts').innerHTML = '<p class="cap" style="margin:0 0 6px">Columna A: ID de trazabilidad (858 0000 + los 8 números del ID electrónico) · B: caravana · C: lo que dice la planilla completa (parto de las preñadas, SECAR en las marcadas en Para secar, REVISAR, PARCHE, PARIDA, DESCARTE…).</p>' +
         (sinId ? '<p class="ralerta">⚠ ' + sinId + (sinId === 1 ? ' vaca no tiene' : ' vacas no tienen') + ' ID electrónico en el respaldo: van sin ID y el bastón no las va a reconocer.' + (!esOperario() ? ' <button class="btn" data-a="idsxls" style="margin-top:6px">Cargar IDs desde Excel (caravana + ID)</button>' : '') + '</p>' : '') +
         '<div class="xprev">' + filas.map(function (f) { return '<div><b>' + esc(String(f[1])) + '</b><span>' + esc((f[0] || 'sin ID') + ' · ' + f[2]) + '</span></div>'; }).join('') + '</div><p class="cap">Archivo: ' + esc(nombre) + '</p>';
       var puede = !!(navigator.share && file);
@@ -9836,7 +9854,7 @@
     function planillaTacto(modo, refV) {
       if (modo === 'baston') { planillaBaston(refV); return; }
       var simple = modo === 'simple', ref = refV || today(), secar = {};
-      if (simple) listaSecado(ref).forEach(function (x) { secar[x.a.rp] = x; });
+      secar = secarMarcadas();
       var F = {}, L = DB.animales.filter(function (a) { if (a.cat !== 'vaca') return false; var f = planillaFila(a, ref, simple, secar); if (!f) return false; F[a.rp] = f; return true; }).sort(numRp);
       if (!L.length) { toast('No hay vacas para la planilla.'); return; }
       var X = function (v) { return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
@@ -9901,7 +9919,7 @@
       $('#sheetXTitle').textContent = (simple ? 'Planilla simple · ' : 'Planilla completa · ') + L.length + ' vacas';
       $('#xopts').innerHTML = '<p class="cap" style="margin:0 0 6px">Vacas en ordeñe por caravana, en tres columnas para imprimir (' + pags + (pags === 1 ? ' hoja' : ' hojas') + ').' + (simple ? ' Sin preñadas, descartes ni paridas de menos de ' + PLT_PARIDA + ' días.' : '') + '</p>' +
         (nAl ? '<p class="ralerta">⚠ ' + nAl + (nAl === 1 ? ' vaca preñada tiene' : ' vacas preñadas tienen') + ' celo o servicio después del tacto (en rojo en la planilla).</p>' : '') +
-        '<details class="nota"><summary>Qué dice cada vaca</summary><p class="cap">' + (simple ? '' : 'Preñada: fecha probable de parto · ') + 'REVISAR: servida hace ' + A.DX_MIN + ' días o más · PARCHE: servida hace menos de ' + A.DX_MIN + ' días (el número son los días de servida) · PARIDA: sin servicio ni tacto, con los días de parida · con tacto sin preñez: el resultado y los días de parida · ' + (simple ? 'SECAR: preñada a ' + A.SECADO + ' días o menos del parto el ' + A.fmt(ref) + ', día del tacto (días al parto) · SECAR LTS: preñada con menos de ' + secLts() + ' litros en el último control · ' : 'DESCARTE · ') + 'PREÑ+CELO / PREÑ+SERV: preñada con celo o servicio después del tacto (días desde ese celo o servicio)' + (simple ? ' · SECAR+CELO / SECAR+SERV: lo mismo, en una vaca que hay que secar' : '') + '. Al lado de cada vaca queda una columna en blanco para anotar.</p></details>' +
+        '<details class="nota"><summary>Qué dice cada vaca</summary><p class="cap">' + (simple ? '' : 'Preñada: fecha probable de parto · ') + 'REVISAR: servida hace ' + A.DX_MIN + ' días o más · PARCHE: servida hace menos de ' + A.DX_MIN + ' días (el número son los días de servida) · PARIDA: sin servicio ni tacto, con los días de parida · con tacto sin preñez: el resultado y los días de parida · ' + 'SECAR: marcada en Tareas › Para secar por preñez (días al parto) · SECAR LTS: marcada por leche (litros del último control) · ' + (simple ? '' : 'DESCARTE · ') + 'PREÑ+CELO / PREÑ+SERV: preñada con celo o servicio después del tacto (días desde ese celo o servicio) · SECAR+CELO / SECAR+SERV: lo mismo, en una vaca que hay que secar' + '. Al lado de cada vaca queda una columna en blanco para anotar.</p></details>' +
         '<p class="cap">' + ['Revisar', 'Parche', 'Paridas', 'Con tacto sin preñez', 'Para secar', 'Preñadas con celo o servicio', 'Preñadas', 'Descarte'].filter(function (k) { return cu[k]; }).map(function (k) { return '<b>' + cu[k] + '</b> ' + k.toLowerCase(); }).join(' · ') + '</p>' +
         '<div class="xprev">' + L.map(function (a) { var f = F[a.rp]; return '<div><b>' + esc(a.rp) + '</b><span' + (f[2] ? ' style="color:var(--vacia);font-weight:700"' : '') + '>' + esc(f[0] + (f[1] !== '' ? ' ' + String(f[1]).replace('.', ',') : '')) + '</span></div>'; }).join('') + '</div><p class="cap">Archivo: ' + esc(nombre) + '</p>';
       var puede = !!(navigator.share && file);
@@ -10222,6 +10240,7 @@
       else if (a === 'lnkwa') { window.open('https://wa.me/?text=' + encodeURIComponent(state.linkTxt || ''), '_blank'); }
       else if (a === 'lnkcopy') { (navigator.clipboard ? navigator.clipboard.writeText(state.linkTxt || '') : Promise.reject()).then(function () { toast('Copiado. Pegalo en WhatsApp.'); }, function () { prompt('Copiá el mensaje:', state.linkTxt || ''); }); }
       else if (a === 'xcancel') $('#sheetX').hidden = true;
+      else if (a === 'irsecar') { $('#sheetX').hidden = true; state.msec = state.msec || {}; state.msec.tareas = null; state.desp = state.desp || {}; state.desp.secar = true; setTab('tareas'); var es = document.querySelector('[data-desp="secar"]'); if (es) { var ss = es.closest('section') || es; ss.scrollIntoView({ block: 'start' }); } }
       else if (a === 'saned') { state.sanUno = null; sanEditor(true); }
       else if (a === 'sanadd' && state.sanUno == null) { state.sanDraft.push({ n: '', t: 'mes', m: [], g: ['vaca'] }); sanEditor(); }
       else if (a === 'sanbase') { if (state.sanDraft.length && !confirm('¿Reemplazar lo que hay por el plan base?')) return; state.sanDraft = sanBase(); sanEditor(); }
