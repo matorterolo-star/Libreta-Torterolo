@@ -1,5 +1,5 @@
-const CACHE = 'libreta-v131';
-const FILES = ['./', 'index.html', 'app.js?v=124', 'afosapp.js?v=1', 'xlsx.full.min.js', 'unrar.js', 'unrar-wasm.js', 'paradox.js?v=38', 'syscaw.js?v=48', 'fosapp.js?v=75', 'manifest.webmanifest', 'icon2-192.png', 'icon2-512.png'];
+const CACHE = 'libreta-v132';
+const FILES = ['./', 'index.html', 'app.js?v=125', 'afosapp.js?v=1', 'xlsx.full.min.js', 'unrar.js', 'unrar-wasm.js', 'paradox.js?v=38', 'syscaw.js?v=48', 'fosapp.js?v=75', 'manifest.webmanifest', 'icon2-192.png', 'icon2-512.png'];
 // al instalar, baja todo de nuevo (sin usar la memoria del navegador) para que no queden archivos de versiones distintas
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
