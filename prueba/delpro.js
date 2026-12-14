@@ -23,7 +23,7 @@
   var MUERTE8 = /^(death|meteorismo|general injury|hoof\/limb problems|injury\/trauma|fracture|downer cow|wounds and injuries)$/i;
   var SACRIF = /sacrific|muri[oó]|muert|desbolill|ca[ií]da|quebrad/i;
   var VENDE = /frigor|vendid|venta|descarte|remate|feria/i, CONSUMO = /consumo/i;
-  var TABLAS = ['_info.txt', 'BasicAnimal', 'AbstractAnimalEvent', 'XPObjectType', 'EventCalving', 'EventInsemination', 'EventPregCheck', 'EventExit', 'EventCullDecision', 'EventAbortion', 'Semen', 'User', 'PermissionPolicyUser', 'TextLookupItem', 'AbstractGroup', 'AnimalLactationSummary', 'HistoryAnimalDailyData', 'AnimalFarm', 'PedigreeInfo', 'EventBCS'];
+  var TABLAS = ['_info.txt', 'BasicAnimal', 'AbstractAnimalEvent', 'XPObjectType', 'EventCalving', 'EventInsemination', 'EventPregCheck', 'EventExit', 'EventCullDecision', 'EventAbortion', 'Semen', 'User', 'PermissionPolicyUser', 'TextLookupItem', 'AbstractGroup', 'AnimalLactationSummary', 'HistoryAnimalDailyData', 'AnimalFarm', 'PedigreeInfo', 'EventBCS', 'DiagnosisTreatmentEvent', 'Diagnosis', 'Treatment'];
 
   /* ---------- zip: se leen solo los archivos pedidos ---------- */
   function u16(u, i) { return u[i] | (u[i + 1] << 8); }
@@ -98,7 +98,7 @@
     var E = {}, maxF = '0000';
     V('AbstractAnimalEvent', function (g) { var f = fch(g('DateAndTime')); if (!f) return; E[g('OID')] = { f: f, a: g('BasicAnimal'), t: tipo[g('ObjectType')] || '', ln: +g('LactationNumber') || 0, c: g('Comment') || '' }; });
     var hembra = function (id) { var a = A[id]; return a && a.sex === 2 && a.obj !== 'Bull'; };
-    var G = {}, g = function (id) { return G[id] || (G[id] = { pa: [], ev: [], ta: [], la: [], ct: [], ab: [], sec: [], dia: [], cc: [] }); };
+    var G = {}, g = function (id) { return G[id] || (G[id] = { pa: [], ev: [], ta: [], la: [], ct: [], ab: [], sec: [], dia: [], cc: [], sa: [] }); };
     var visto = {}, unico = function (k) { if (visto[k]) return false; visto[k] = 1; return true; };
     var ver = function (f) { if (f > maxF) maxF = f; };
     var insem = {};
@@ -116,6 +116,25 @@
     V('EventPregCheck', function (r) { var e = E[r('OID')]; if (!e || !hembra(e.a) || !unico('T' + e.a + e.f)) return; ver(e.f); g(e.a).ta.push([e.f, r('Result') === '1' ? 1 : 2]); });
     // condición corporal (escala 1 a 5): EventBCS, unida a la tabla general de eventos por OID
     V('EventBCS', function (r) { var e = E[r('OID')], v = parseFloat(r('BCSValue')); if (!e || !(v > 0) || !hembra(e.a)) return; g(e.a).cc.push([e.f, Math.round(v * 100) / 100]); });
+    // sanidad (14/12/2026): diagnósticos y tratamientos (DiagnosisTreatmentEvent), unidos a la tabla general de eventos por OID.
+    // Mismo formato que FOSAPP: [fecha, tipo, diagnóstico, tratamiento]; tipo M = mastitis (con el cuarto si viene), S = tratamiento de secado, P = patas, E = otro
+    var diag = {}; V('Diagnosis', function (r) { diag[r('OID')] = tx(look[r('DiagnosisName')]) || tx(r('Description')) || ''; });
+    var trat = {}; V('Treatment', function (r) { trat[r('OID')] = tx(r('Name')) || ''; });
+    var DXES = { 'clinical mastitis': 'Mastitis clínica', 'septic mastitis': 'Mastitis séptica', 'subclinical mastitis': 'Mastitis subclínica', 'udder edema': 'Edema de ubre',
+      'bloody milk': 'Sangre en la leche', 'teat wounds': 'Heridas en pezones', 'diarrhea': 'Diarrea', 'wounds and injuries': 'Heridas y lesiones', 'hematoma': 'Hematoma',
+      'heat according to veterinarian': 'Celo según el veterinario', 'no heat activity': 'Sin actividad de celo', 'retained placenta': 'Retención de placenta',
+      'milk fever': 'Hipocalcemia', 'lameness': 'Renguera', 'ketosis': 'Cetosis', 'displaced abomasum': 'Desplazamiento de abomaso', 'metritis': 'Metritis', 'pneumonia': 'Neumonía' };
+    var CUARTO = { LF: 'AI', RF: 'AD', LR: 'PI', RR: 'PD' };
+    V('DiagnosisTreatmentEvent', function (r) {
+      var e = E[r('OID')]; if (!e || !hembra(e.a)) return;
+      var d = diag[r('Diagnosis')] || '', t = trat[r('Treatment')] || '', dr = tx(String(r('DescriptionReport') || '').replace(/;?\s*Recorded date:.*$/i, '')) || '';
+      if (!d && !t && !dr) return;
+      var dEs = DXES[d.toLowerCase()] || d, tipo = /^(secado|desleche)/i.test(t) || /^desleche/i.test(d) ? 'S' : /mastit/i.test(d + ' ' + t) ? 'M' : /reng|rengu|cojer|lame|pezu|hoof|pata/i.test(d + ' ' + t) ? 'P' : 'E';
+      var q = CUARTO[tx(look[r('DiagnosisLocation')]) || ''] || '';
+      var nom = tipo === 'M' ? (/s[eé]ptic/i.test(d) ? 'Mastitis séptica' : /subcl/i.test(d) ? 'Mastitis subclínica' : 'Mastitis clínica') + (q ? ' · ' + q : '') : (dEs || t || null);
+      var trx = dr || (t && t !== nom && t.toLowerCase() !== dEs.toLowerCase() ? t : '') || null;
+      if (unico('H' + e.a + e.f + '|' + nom + '|' + trx)) g(e.a).sa.push([e.f, tipo, nom, trx]);
+    });
     V('EventAbortion', function (r) { var e = E[r('OID')]; if (!e || !hembra(e.a)) return; ver(e.f); g(e.a).ab.push(e.f); });
     V('EventCalving', function (r) {
       var e = E[r('OID')]; if (!e || !hembra(e.a) || !unico('P' + e.a + e.f)) return; ver(e.f);
@@ -215,7 +234,7 @@
         bajas.push({ key: key, rp: rp, nombre: a.nom || null, cat: catB, u: null, dFecha: null, bFecha: bF, bTipo: tipoB, bCausa: s.m || null });
         var paB = x.pa.filter(function (p) { return p[0] >= desdeHist; }); if (!paB.length && x.pa.length) paB = [x.pa[x.pa.length - 1]];
         var dB = paB.length ? paB[0][0] : '0000', dE = function (e) { return e[0] >= dB; }, nros = paB.map(function (p) { return p[1]; });
-        hist[key] = { mv: null, ech: x.cc.filter(dE).length ? x.cc.filter(dE) : null, pa: paB, ev: x.ev.filter(dE), ta: x.ta.filter(dE), la: x.la.filter(function (l) { return nros.indexOf(l[0]) >= 0; }), ct: x.ct.filter(dE), ab: x.ab.filter(function (f) { return f >= dB; }), ult: true, fn: a.fn, ma: ma, pd: pd, vit: null };
+        hist[key] = { mv: null, ech: x.cc.filter(dE).length ? x.cc.filter(dE) : null, pa: paB, ev: x.ev.filter(dE), ta: x.ta.filter(dE), la: x.la.filter(function (l) { return nros.indexOf(l[0]) >= 0; }), ct: x.ct.filter(dE), sa: (x.sa || []).filter(function (e) { return dE(e); }), ab: x.ab.filter(function (f) { return f >= dB; }), ult: true, fn: a.fn, ma: ma, pd: pd, vit: null };
         return;
       }
       // activa en DelPro pero con más de 3 años y ningún registro en 2 años (nunca se le dio la baja): no va a la libreta
@@ -251,7 +270,7 @@
         dLac: lp && (cat === 'vaca' || cat === 'seca') ? diffDays(ref, lp[0]) : null,
         prodLts: curLac ? curLac[1] : null, mej: mejs.length ? Math.max.apply(null, mejs) : null
       });
-      hist[rp] = { mv: null, ec: x.cc.length ? x.cc[x.cc.length - 1] : null, ech: (function () { var c = x.cc.filter(function (e) { return e[0] >= desdeHist; }); return c.length ? c : null; })(), pa: x.pa, ev: x.ev, ta: x.ta, la: x.la, ct: x.ct, ab: x.ab, fn: a.fn, ma: ma, pd: pd, vit: null };
+      hist[rp] = { mv: null, ec: x.cc.length ? x.cc[x.cc.length - 1] : null, ech: (function () { var c = x.cc.filter(function (e) { return e[0] >= desdeHist; }); return c.length ? c : null; })(), pa: x.pa, ev: x.ev, ta: x.ta, la: x.la, ct: x.ct, ab: x.ab, sa: (x.sa || []).sort(function (p, q) { return p[0] < q[0] ? -1 : p[0] > q[0] ? 1 : 0; }), fn: a.fn, ma: ma, pd: pd, vit: null };
     });
     animales.sort(function (p, q) { return p.rp.localeCompare(q.rp, 'es', { numeric: true }); });
     bajas.sort(function (p, q) { return (q.bFecha || '') < (p.bFecha || '') ? -1 : 1; });
@@ -271,7 +290,7 @@
   function cargarBak() {
     if (root.DelproBak) return Promise.resolve(root.DelproBak);
     if (typeof document === 'undefined' && typeof require === 'function') return Promise.resolve(require('./delprobak.js'));
-    return new Promise(function (ok, mal) { var s = document.createElement('script'); s.src = 'delprobak.js?v=1'; s.onload = function () { root.DelproBak ? ok(root.DelproBak) : mal(new Error('no se pudo cargar el lector del respaldo de DelPro')); }; s.onerror = function () { mal(new Error('no se pudo descargar el lector del respaldo de DelPro (hace falta internet la primera vez)')); }; document.head.appendChild(s); });
+    return new Promise(function (ok, mal) { var s = document.createElement('script'); s.src = 'delprobak.js?v=2'; s.onload = function () { root.DelproBak ? ok(root.DelproBak) : mal(new Error('no se pudo cargar el lector del respaldo de DelPro')); }; s.onerror = function () { mal(new Error('no se pudo descargar el lector del respaldo de DelPro (hace falta internet la primera vez)')); }; document.head.appendChild(s); });
   }
 
   function fromFile(buf, nombre, op) {
