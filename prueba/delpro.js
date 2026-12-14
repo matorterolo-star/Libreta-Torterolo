@@ -117,7 +117,7 @@
     // condición corporal (escala 1 a 5): EventBCS, unida a la tabla general de eventos por OID
     V('EventBCS', function (r) { var e = E[r('OID')], v = parseFloat(r('BCSValue')); if (!e || !(v > 0) || !hembra(e.a)) return; g(e.a).cc.push([e.f, Math.round(v * 100) / 100]); });
     // sanidad (14/12/2026): diagnósticos y tratamientos (DiagnosisTreatmentEvent), unidos a la tabla general de eventos por OID.
-    // Mismo formato que FOSAPP: [fecha, tipo, diagnóstico, tratamiento]; tipo M = mastitis (con el cuarto si viene), S = tratamiento de secado, P = patas, E = otro
+    // Mismo formato que FOSAPP: [fecha, tipo, diagnóstico, tratamiento]; tipo M = mastitis (con el cuarto si viene), S = tratamiento de secado (o Fatroximin, que es de secado), P = patas, E = otro
     var diag = {}; V('Diagnosis', function (r) { diag[r('OID')] = tx(look[r('DiagnosisName')]) || tx(r('Description')) || ''; });
     var trat = {}; V('Treatment', function (r) { trat[r('OID')] = tx(r('Name')) || ''; });
     var DXES = { 'clinical mastitis': 'Mastitis clínica', 'septic mastitis': 'Mastitis séptica', 'subclinical mastitis': 'Mastitis subclínica', 'udder edema': 'Edema de ubre',
@@ -129,9 +129,10 @@
       var e = E[r('OID')]; if (!e || !hembra(e.a)) return;
       var d = diag[r('Diagnosis')] || '', t = trat[r('Treatment')] || '', dr = tx(String(r('DescriptionReport') || '').replace(/;?\s*Recorded date:.*$/i, '')) || '';
       if (!d && !t && !dr) return;
-      var dEs = DXES[d.toLowerCase()] || d, tipo = /^(secado|desleche)/i.test(t) || /^desleche/i.test(d) ? 'S' : /mastit/i.test(d + ' ' + t) ? 'M' : /reng|rengu|cojer|lame|pezu|hoof|pata/i.test(d + ' ' + t) ? 'P' : 'E';
+      var dEs = DXES[d.toLowerCase()] || d, tipo = /mastit/i.test(d + ' ' + t) ? 'M' : /^secado/i.test(t) || /fatroxim/i.test(dr) ? 'S' : /reng|rengu|cojer|lame|pezu|hoof|pata/i.test(d + ' ' + t) ? 'P' : 'E';
       var q = CUARTO[tx(look[r('DiagnosisLocation')]) || ''] || '';
-      var nom = tipo === 'M' ? (/s[eé]ptic/i.test(d) ? 'Mastitis séptica' : /subcl/i.test(d) ? 'Mastitis subclínica' : 'Mastitis clínica') + (q ? ' · ' + q : '') : (dEs || t || null);
+      if (/^desleche/i.test(d + ' ' + t)) dEs = 'Desleche'; // destete de las terneras (dejan de tomar leche), no es un secado
+      var nom = tipo === 'S' ? 'Secado' : tipo === 'M' ? (/s[eé]ptic/i.test(d) ? 'Mastitis séptica' : /subcl/i.test(d) ? 'Mastitis subclínica' : 'Mastitis clínica') + (q ? ' · ' + q : '') : (dEs || t || null);
       var trx = dr || (t && t !== nom && t.toLowerCase() !== dEs.toLowerCase() ? t : '') || null;
       if (unico('H' + e.a + e.f + '|' + nom + '|' + trx)) g(e.a).sa.push([e.f, tipo, nom, trx]);
     });
