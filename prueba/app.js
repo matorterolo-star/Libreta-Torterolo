@@ -9136,10 +9136,11 @@
       if (f.sinDesc && a.rech) return m;
       var serv = a.sFecha && !/^celo/i.test(a.toro || '');
       if (f.sdx > 0 && a.estado !== 'prenada' && serv && (!a.tFecha || a.tFecha < a.sFecha)) { var d = A.diffDays(hoy, a.sFecha); if (d >= f.sdx) m.push('Servida hace ' + d + ' días sin diagnóstico'); }
-      if (f.psv > 0 && a.pFecha && a.estado !== 'prenada' && (!a.sFecha || a.sFecha <= a.pFecha)) { var p = A.diffDays(hoy, a.pFecha); if (p >= f.psv) m.push('Parida hace ' + p + ' días sin servicio'); }
+      // no preñadas con más de N días de paridas (14/12/2026): todo lo que no está preñado (sin servicio, servidas, vacías, sucias, abortos…)
+      if (f.psv > 0 && a.pFecha && a.estado !== 'prenada') { var p = A.diffDays(hoy, a.pFecha); if (p >= f.psv) m.push('No preñada, ' + p + ' días de parida · ' + labelOf(a)); }
       // vacías al tacto (14/12/2026): último tacto vacío (o ciclando / apta) y sin servicio después; mismo criterio que en Parches
       if (f.vac && (a.estado === 'vacia' || a.estado === 'ciclando' || a.estado === 'apta') && !(a.sFecha && a.tFecha && a.sFecha > a.tFecha)) m.push('Vacía al tacto' + (a.tFecha ? ' del ' + A.fmt(a.tFecha) + ' (' + A.diffDays(hoy, a.tFecha) + ' días)' : '') + (a.result && !/^vac/i.test(a.result) ? ' · ' + a.result : ''));
-      if (f.celo && celoDe(a)) m.push('Preñada con celo posterior');
+      var pt9 = f.celo && a.estado === 'prenada' && postTacto(a); if (pt9) m.push(pt9[1] === 'S' ? 'Preñada con servicio posterior al tacto' : 'Preñada con celo posterior'); // también con servicio (probable aborto)
       if (f.secar && secar[a.rp]) { var xs9 = secar[a.rp]; m.push(xs9.porF || xs9.lt == null ? 'Para secar: ' + xs9.dp + ' días al parto' : 'Para secar por leche: ' + nf(xs9.lt, 1) + ' litros'); }
       return m;
     }
@@ -9177,8 +9178,8 @@
         '<div class="filters" style="margin-top:8px">' + chk('sinDesc', 'Excluir descartes') + '</div>' +
         '<p class="xlbl">Incluir (lo que quede vacío no se toma)</p>' +
         num('sdx', 'Servidas con más de', 'días sin diagnóstico') +
-        num('psv', 'Paridas con más de', 'días sin servicio') +
-        '<div class="filters" style="margin-top:8px">' + chk('vac', 'Vacías al tacto') + chk('celo', 'Preñadas con celo') + chk('secar', 'Para secar') + chk('venta', 'Para venta') + '</div>' +
+        num('psv', 'No preñadas con más de', 'días de paridas') +
+        '<div class="filters" style="margin-top:8px">' + chk('vac', 'Vacías al tacto') + chk('celo', 'Preñadas con celo o servicio') + chk('secar', 'Para secar') + chk('venta', 'Para venta') + '</div>' +
         (f.venta ? '<p class="cap">Para venta: ' + esc(vtaTxt()) + ' (se cambia en Tareas → Para venta).</p>' : '') +
         (f.secar ? '<p class="cap">Para secar: las vacas marcadas en Tareas → Para secar, por preñez y por leche (al ' + A.fmt(fechaSecado()) + ').</p>' : '') +
         '<p class="xcount"><b>' + n + '</b> ' + (n === 1 ? 'animal' : 'animales') + '</p>';
