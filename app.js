@@ -2566,7 +2566,7 @@
       if (!N) return '';
       var max = Math.max.apply(null, P.map(function (r) { return r.okSec ? r.ord + r.sec + r.pre : 0; })); if (!max) return '';
       // contra el año pasado (8/12/2026, intensidad 1): barra del año pasado al lado, apilada con los mismos colores apagados,
-      // y su total en una fila gris debajo de los meses (como Partos por mes)
+      // y en una fila gris debajo de los meses sus vacas en ordeñe (desde 14/12/2026; antes el total)
       var AN = state.rmAnt ? rodeoAnioAnt(P) : null, tAn = 0;
       if (AN) { AN = AN.map(function (o, i) { return P[i].okSec ? o : null; }); AN.forEach(function (o) { if (o) max = Math.max(max, o.ord + o.sec + o.pre); }); }
       var W = 320, H = 150, padx = 6, gap = 12, bw = (W - padx * 2 - gap * (N - 1)) / N, s = '', k = (H - 48) / max, BW = bw;
@@ -2575,7 +2575,7 @@
         var xl = padx + i * (BW + gap), x = xl, tot = r.ord + r.sec + r.pre, o = AN && AN[i];
         if (AN) { bw = BW * 0.58; x = xl + BW * 0.42; }
         if (o) { pila(xl, x - xl - 1, o, ' fill-opacity=".45"'); tAn++; }
-        if (AN && r.okSec) s += '<text class="mantv" x="' + (xl + BW / 2).toFixed(1) + '" y="' + (H + 13) + '" text-anchor="middle">' + (o ? o.ord + o.sec + o.pre : '–') + '</text>';
+        if (AN && r.okSec) s += '<text class="mantv" x="' + (xl + BW / 2).toFixed(1) + '" y="' + (H + 13) + '" text-anchor="middle">' + (o ? o.ord : '–') + '</text>'; // abajo: las vacas en ordeñe del año pasado (14/12/2026), no el total
         var y = r.okSec ? pila(x, bw, r, '') : H - 26;
         if (r.okSec) s += '<text class="mval" x="' + (x + bw / 2).toFixed(1) + '" y="' + (y - 4).toFixed(1) + '" text-anchor="middle">' + tot + '</text>';
         s += '<text class="mlbl" x="' + (xl + BW / 2).toFixed(1) + '" y="' + (H - 12) + '" text-anchor="middle">' + r.label + '</text>';
@@ -2596,7 +2596,7 @@
       return '<section class="card"><h2>Rodeo por mes</h2>' +
         '<label class="simsw"><input type="checkbox" id="simDesc"' + (sim ? ' checked' : '') + '><span>Simular descartes</span></label>' +
         '<div class="filters" style="padding:0 0 6px"><button class="fchip plain" data-a="rmant" aria-pressed="' + !!state.rmAnt + '" data-ctx="Contra el año pasado">Comparar con el año pasado</button></div>' +
-        '<div class="mleg"><span><i class="pord"></i>En ordeñe</span><span><i class="psec"></i>Secas</span><span><i class="ppre"></i>Preparto vacas</span><span><i class="pprq"></i>Preparto vaquillonas</span>' + (AN ? '<span><i class="pord" style="opacity:.45"></i>Año pasado <small style="font-weight:500">(más claro, total abajo)</small></span>' : '') + '</div>' +
+        '<div class="mleg"><span><i class="pord"></i>En ordeñe</span><span><i class="psec"></i>Secas</span><span><i class="ppre"></i>Preparto vacas</span><span><i class="pprq"></i>Preparto vaquillonas</span>' + (AN ? '<span><i class="pord" style="opacity:.45"></i>Año pasado <small style="font-weight:500">(más claro; abajo, en ordeñe)</small></span>' : '') + '</div>' +
         (state.rmAnt && !AN ? '<p class="hint">No hay historia del año pasado para estos meses.</p>' : '') +
         '<svg class="mchart" viewBox="0 0 ' + W + ' ' + (AN ? H + 18 : H) + '" role="img" aria-label="Proyección de vacas en ordeñe, secas y preparto por mes' + (AN ? ', contra el año pasado' : '') + '">' + (AN ? '<style>.mantv{fill:var(--muted,#5C656C);font-size:10.5px;font-weight:700}</style>' : '') + s + '</svg>' +
         '<table class="tbl ptbl ptbl6"><thead><tr><th>Mes</th><th>Ordeñe</th><th>DEL</th><th>Secas</th><th>Prep. vacas</th><th>Prep. vaq.</th></tr></thead><tbody>' + filas + '</tbody></table>' + simTxt +
