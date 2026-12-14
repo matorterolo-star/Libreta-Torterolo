@@ -2,7 +2,7 @@
    Devuelve lo mismo que SysCaw.build, así el resto de la libreta (índice, línea de vida, Rodeo, Leche, Población) funciona igual. */
 (function (root) {
   'use strict';
-  var GEST = 283;
+  var GEST = 278; // FOSAPP usa 278 días de gestación (14/12/2026)
   var T = { MASTITIS: 1, PARTO: 4, SERVICIO: 5, SECADO: 6, ABORTO: 7, CELO: 8, TACTO: 9, CONTROL: 10, BAJA: 11, DESCARTE: 12, CELULAS: 13, SANIDAD: 20 };
   // CELULAS (13) = análisis de leche: GRASA, PROTEINA y RCS, con su propia fecha (no siempre el mismo día del control)
   // SANIDAD (20): otro evento sanitario; lo usan las bases armadas desde otros programas (p. ej. DairyPlan), con SANTIPO (P patas, U otra de ubre, E otro), DIAGNOSTICO y TRATAMIENTO
@@ -144,7 +144,7 @@
       g.pa.forEach(function (p, i) { p[1] = ok ? L - (n - 1 - i) : i + 1; });
       g.pa.forEach(function (p, i) {
         var np = g.pa[i + 1], hasta = np ? np[0] : '9999';
-        // servicio de la preñez: el más cercano a 283 días antes del parto (±20)
+        // servicio de la preñez: el más cercano a 278 días antes del parto (±20)
         var est = addDays(p[0], -GEST), best = null;
         g.ev.forEach(function (e) { if (e[1] !== 'S' || e[0] >= p[0]) return; var d = Math.abs(diffDays(e[0], est)); if (d <= 20 && (!best || d < best[1])) best = [e[0], d]; });
         p[4] = best ? best[0] : null;
