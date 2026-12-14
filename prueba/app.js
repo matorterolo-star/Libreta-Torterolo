@@ -5865,6 +5865,8 @@
       c.classList.add('open'); c.style.cssText = 'border:0;padding:0;margin:0;background:transparent;box-shadow:none';
       Array.prototype.forEach.call(c.querySelectorAll('.shbtn,.shic,.pdesc,.infdd,.infrc,.chev,details.nota,.despbtn,.insbtns,.filters,.secfecha,button.lnk,p.cap,.ralhint,h2,.clclave,.secsel,.mxls,.noimg,.rvnav'), function (x) { x.remove(); });
       Array.prototype.forEach.call(c.querySelectorAll('.plgh'), function (x) { x.remove(); });
+      // la copia entra nueva al documento: con .nanim los textos del gráfico arrancaban su fundido en 0 y no salían en la imagen
+      Array.prototype.forEach.call(c.querySelectorAll('.nanim'), function (x) { x.classList.remove('nanim'); });
       return c;
     }
     // html2canvas no entiende color-mix(): en la copia para la imagen se quitan esas propiedades (incluidas las de @supports)
@@ -5898,7 +5900,10 @@
       document.body.appendChild(w);
       return cargarH2C().then(function (h2c) {
         return h2c(w, { scale: 2.7, backgroundColor: '#F0F2F3', logging: false,
-          onclone: function (doc) { Array.prototype.forEach.call(doc.styleSheets, function (sh) { var rs; try { rs = sh.cssRules; } catch (e) { return; } for (var q = rs.length - 1; q >= 0; q--) if (rs[q].media && /dark/.test(rs[q].media.mediaText)) sh.deleteRule(q); }); sinColorMix(doc); sinColorFn(doc); Array.prototype.forEach.call(doc.querySelectorAll('.lvtap'), function (el) { el.style.boxShadow = 'none'; el.style.border = '1px solid #D9DDE0'; }); } });
+          onclone: function (doc) {
+            // sin animaciones en la copia: los números que aparecen con un fundido (.nanim) arrancaban en opacidad 0 y no salían en la imagen (14/12/2026)
+            var sa = doc.createElement('style'); sa.textContent = '*,*::before,*::after{animation:none!important;transition:none!important}'; doc.head.appendChild(sa);
+            Array.prototype.forEach.call(doc.querySelectorAll('.nanim'), function (x) { x.classList.remove('nanim'); }); Array.prototype.forEach.call(doc.styleSheets, function (sh) { var rs; try { rs = sh.cssRules; } catch (e) { return; } for (var q = rs.length - 1; q >= 0; q--) if (rs[q].media && /dark/.test(rs[q].media.mediaText)) sh.deleteRule(q); }); sinColorMix(doc); sinColorFn(doc); Array.prototype.forEach.call(doc.querySelectorAll('.lvtap'), function (el) { el.style.boxShadow = 'none'; el.style.border = '1px solid #D9DDE0'; }); } });
       }).then(function (cv) { w.remove(); marcaAgua(cv); return new Promise(function (ok) { cv.toBlob(ok, 'image/png'); }); }, function (e) { w.remove(); throw e; });
     }
     // marca de agua: la firma repetida en diagonal, muy tenue, sobre toda la imagen (aunque la recorten, sigue estando)
