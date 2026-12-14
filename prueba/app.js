@@ -5906,9 +5906,9 @@
       return cargarH2C().then(function (h2c) {
         return h2c(w, { scale: 2.7, backgroundColor: '#F0F2F3', logging: false,
           onclone: function (doc) {
-            // sin animaciones en la copia: los números que aparecen con un fundido (.nanim) arrancaban en opacidad 0 y no salían en la imagen (14/12/2026)
-            var sa = doc.createElement('style'); sa.textContent = '*,*::before,*::after{animation:none!important;transition:none!important}'; doc.head.appendChild(sa);
-            Array.prototype.forEach.call(doc.querySelectorAll('.nanim'), function (x) { x.classList.remove('nanim'); }); Array.prototype.forEach.call(doc.styleSheets, function (sh) { var rs; try { rs = sh.cssRules; } catch (e) { return; } for (var q = rs.length - 1; q >= 0; q--) if (rs[q].media && /dark/.test(rs[q].media.mediaText)) sh.deleteRule(q); }); sinColorMix(doc); sinColorFn(doc); Array.prototype.forEach.call(doc.querySelectorAll('.lvtap'), function (el) { el.style.boxShadow = 'none'; el.style.border = '1px solid #D9DDE0'; }); } });
+            // sin el fundido de los números (.nanim) en la copia: arrancaba en opacidad 0 y los textos no salían en la imagen (14/12/2026).
+            // Solo dentro de la hoja: una regla para toda la página obligaba a recalcular los estilos de toda la copia y hacía lenta la imagen
+            Array.prototype.forEach.call(doc.querySelectorAll('[data-shhoja] .nanim'), function (x) { x.classList.remove('nanim'); }); Array.prototype.forEach.call(doc.styleSheets, function (sh) { var rs; try { rs = sh.cssRules; } catch (e) { return; } for (var q = rs.length - 1; q >= 0; q--) if (rs[q].media && /dark/.test(rs[q].media.mediaText)) sh.deleteRule(q); }); sinColorMix(doc); sinColorFn(doc); Array.prototype.forEach.call(doc.querySelectorAll('.lvtap'), function (el) { el.style.boxShadow = 'none'; el.style.border = '1px solid #D9DDE0'; }); } });
       }).then(function (cv) { w.remove(); marcaAgua(cv); return new Promise(function (ok) { cv.toBlob(ok, 'image/png'); }); }, function (e) { w.remove(); throw e; });
     }
     // marca de agua: la firma repetida en diagonal, muy tenue, sobre toda la imagen (aunque la recorten, sigue estando)
