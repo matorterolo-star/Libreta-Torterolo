@@ -9136,7 +9136,7 @@
       if (f.sinDesc && a.rech) return m;
       var serv = a.sFecha && !/^celo/i.test(a.toro || '');
       if (f.sdx > 0 && a.estado !== 'prenada' && serv && (!a.tFecha || a.tFecha < a.sFecha)) { var d = A.diffDays(hoy, a.sFecha); if (d >= f.sdx) m.push('Servida hace ' + d + ' días sin diagnóstico'); }
-      if (f.psv > 0 && a.pFecha && a.estado !== 'prenada' && (!a.sFecha || a.sFecha <= a.pFecha)) { var p = A.diffDays(hoy, a.pFecha); if (p >= f.psv) m.push('Parida hace ' + p + ' días sin servicio'); }
+      if (f.psv > 0 && a.pFecha && a.estado !== 'prenada' && (!a.sFecha || a.sFecha <= a.pFecha) && !dxNoPren(a)) { var p = A.diffDays(hoy, a.pFecha); if (p >= f.psv) m.push('Parida hace ' + p + ' días, sin servicio ni diagnóstico'); } // sin diagnóstico: las tactadas van por Diagnóstico no preñada sin servicio (14/12/2026)
       // diagnóstico no preñada (14/12/2026): último diagnóstico de la lactancia que no fue preñez (vacía, sucia, ciclando, apta, aborto por tacto
       // o aborto anotado como evento), sin días de parida; no entra si se sirvió después del diagnóstico
       if (f.vac) { var dx9 = dxNoPren(a); if (dx9) m.push(dx9); }
@@ -9185,14 +9185,16 @@
       }
       // pantalla ordenada (opción A, variante 1, 14/12/2026): grupos con título, botones del mismo ancho de a dos, cuántas vacas trae cada criterio
       var cuenta = xCuentaK;
-      var bx = function (k, t) { return '<button class="xb" data-xk="' + k + '" aria-pressed="' + !!f[k] + '"><span>' + t + '</span><small data-xc="' + k + '">' + cuenta(k) + '</small></button>'; };
-      var bc = function (k, t) { return '<button class="xb" data-xk="' + k + '" aria-pressed="' + !!f[k] + '"><span>' + t + '</span></button>'; };
+      // renglones blancos con casillero en la punta (opción 1, 14/12/2026): se toca el renglón entero
+      var CK = '<span class="xck" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
+      var bx = function (k, t) { return '<button class="xr" data-xk="' + k + '" role="checkbox" aria-checked="' + !!f[k] + '"><span class="xt">' + t + '</span><small data-xc="' + k + '">' + cuenta(k) + '</small>' + CK + '</button>'; };
+      var bc = function (k, t) { return '<button class="xr" data-xk="' + k + '" role="checkbox" aria-checked="' + !!f[k] + '"><span class="xt">' + t + '</span>' + CK + '</button>'; };
       var fn = function (k, t) { return '<label class="xfr"><span>' + t + '</span><span class="xfrr"><input type="number" inputmode="numeric" min="1" max="999" data-xn="' + k + '" value="' + (f[k] || '') + '" placeholder="–"><small data-xc="' + k + '">' + (f[k] > 0 ? cuenta(k) : '') + '</small></span></label>'; };
-      $('#xopts').innerHTML = '<p class="xh">Categoría</p><div class="xg2">' + bc('ord', 'Vacas en ordeñe') + bc('sec', 'Secas') + bc('vaq', 'Vaquillonas') + bc('sinDesc', 'Excluir descartes') + '</div>' +
-        '<p class="xh">Para tactar</p>' + fn('psv', 'Paridas con más de … días sin servicio') + fn('sdx', 'Servidas con más de … días sin diagnóstico') +
-        '<div class="xg2">' + bx('vac', 'Diagnóstico no preñada') + bx('celo', 'Preñada con celo o servicio') + '</div>' +
-        '<p class="xh">Otras tareas</p><div class="xg2">' + bx('secar', 'Para secar') + bx('venta', 'Para venta') + '</div>' +
-        (f.vac ? '<p class="cap">Diagnóstico no preñada: el último diagnóstico de la lactancia fue vacía, sucia, ciclando, apta o aborto (por tacto o anotado), y no se sirvió después.</p>' : '') +
+      $('#xopts').innerHTML = '<p class="xh">Categoría</p>' + bc('ord', 'Vacas en ordeñe') + bc('sec', 'Secas') + bc('vaq', 'Vaquillonas') + bc('sinDesc', 'Excluir descartes') +
+        '<p class="xh">Para tactar</p>' + fn('psv', 'Paridas con más de … días sin servicio ni diagnóstico') + fn('sdx', 'Servidas con más de … días sin diagnóstico') +
+        bx('vac', 'Diagnóstico <b class="xno">NO</b> preñada sin servicio') + bx('celo', 'Preñada con celo o servicio') +
+        '<p class="xh">Otras tareas</p>' + bx('secar', 'Para secar') + bx('venta', 'Para venta') +
+        (f.vac ? '<p class="cap">Diagnóstico <b>NO</b> preñada sin servicio: el último diagnóstico de la lactancia fue vacía, sucia, ciclando, apta o aborto (por tacto o anotado), y no se sirvió después.</p>' : '') +
         (f.venta ? '<p class="cap">Para venta: ' + esc(vtaTxt()) + ' (se cambia en Tareas → Para venta).</p>' : '') +
         (f.secar ? '<p class="cap">Para secar: las vacas marcadas en Tareas → Para secar, por preñez y por leche (al ' + A.fmt(fechaSecado()) + ').</p>' : '') +
         '<p class="xcount"><b>' + n + '</b> ' + (n === 1 ? 'animal' : 'animales') + '</p>';
