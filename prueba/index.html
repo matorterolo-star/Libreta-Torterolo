@@ -91,6 +91,9 @@ main{padding-top:16px;padding-bottom:calc(92px + env(safe-area-inset-bottom,0px)
 
 .eartag .tgnum{fill:var(--tag-ink);font-family:var(--sans);font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .eartag .tgsub{font-weight:700;letter-spacing:.06em}
+.pltsec{display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;background:#E3F6F4;border:0;border-radius:12px;padding:10px 12px;margin:0 0 10px;font:inherit;text-align:left;color:#0F2E2A;cursor:pointer}
+.pltsec b{font-size:22px;font-weight:800;color:#13877C;margin-right:4px}.pltsec small{display:block;color:#2E5C57;font-size:13px}.pltsec em{font-style:normal;font-weight:700;color:#13877C;white-space:nowrap}
+@media (prefers-color-scheme:dark){.pltsec{background:#173634;color:#E3F6F4}.pltsec b,.pltsec em{color:#3DD6C9}.pltsec small{color:#A9D8D3}}
 
 /* búsqueda */
 .searchbox{position:sticky;top:0;z-index:5;background:var(--bg);padding:2px 0 10px}
@@ -917,9 +920,9 @@ details.lac summary .l{flex:1}
 <div class="busy" id="busy" hidden><div id="busyMsg">Leyendo respaldo…</div></div>
 <script src="paradox.js?v=p95"></script>
 <script src="syscaw.js?v=p483"></script>
-<script src="fosapp.js?v=p484"></script>
+<script src="fosapp.js?v=p485"></script>
 <script src="unrar.js"></script>
 <script src="unrar-wasm.js"></script>
-<script src="app.js?v=p484"></script>
+<script src="app.js?v=p485"></script>
 </body>
 </html>
