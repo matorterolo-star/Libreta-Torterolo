@@ -1453,7 +1453,7 @@
     function subDefault(a) {
       var d = A.derive(a, today()), sub = '';
       if (a.estado === 'prenada' && d.partoProb) sub = (d.partoEstimado ? 'Parto estimado ' : 'Parto probable ') + A.fmt(d.partoProb);
-      else if (a.estado === 'servida' && a.sFecha) sub = 'Servicio ' + A.fmt(a.sFecha) + (a.toro && !/^celo/i.test(a.toro) ? ' · ' + a.toro : '');
+      else if (a.estado === 'servida' && a.sFecha) sub = 'Servicio ' + A.fmt(a.sFecha) + (a.toro && !/^celo/i.test(a.toro) && a.toro !== '???..' ? ' · ' + limpiaToro(a.toro) : '');
       else if (a.tFecha) sub = (a.result === 'Aborto' ? 'Aborto ' : 'Tacto ') + A.fmt(a.tFecha);
       else if (a.sFecha) sub = (/^celo/i.test(a.toro || '') ? 'Celo ' : 'Servicio ') + A.fmt(a.sFecha);
       return (a.cat && a.cat !== 'vaca' ? '<span class="catlbl">' + CATL[a.cat] + '</span>' + (sub ? ' · ' : '') : '') + (paraVenta(a) ? esc(nf(a.pr[0], 1) + ' lts · ' + nf(delDe(a)) + ' días en leche') + ' <span class="vta">VENTA</span>' : esc(sub) + (a.rech ? ' <span class="dsc">Descarte' + ': ' + esc(a.rechDet || a.rech) + '</span>' : ''));
@@ -1940,7 +1940,9 @@
       if (!state.evD0) state.evD0 = getP('evd0') || A.addDays(state.evD1, -30);
       return [state.evD0, state.evD1];
     }
-    function evNomToro(t) { var s = String(t || '').trim(); if (!s || s === '???..') return ''; var r = s.replace(/^\d+\s+/, ''); return r || s; }
+    // nombre del toro (14/12/2026): sin el número del programa, delante ("16956 SUNSEEKER") o detrás ("dotlom 17440", 4 cifras o más), y en mayúsculas; si es solo un número, queda el número
+    function limpiaToro(s) { s = String(s || '').trim(); var r = s.replace(/^\d+\s+/, '').replace(/\s+\d{4,}$/, '').trim(); return (/[a-záéíóúñ]/i.test(r) ? r : s).toUpperCase(); }
+    function evNomToro(t) { var s = String(t || '').trim(); if (!s || s === '???..') return ''; return limpiaToro(s); }
     function evCalc(tipo, d0, d1) {
       var R = [], dentro = function (f) { return f && f >= d0 && f <= d1; };
       infLista().forEach(function (x) {
@@ -2261,7 +2263,7 @@
       var lrow = function (a, t, d) { return '<button class="lrow" data-a="' + a + '"><span class="lico">' + xlsIco(28) + '</span><span class="pttl"><h2>' + t + '</h2><small class="pdesc">' + d + '</small></span><svg class="chev rt" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>'; };
       return '<h1 class="ptitle">Tareas</h1>' + (esVet() ? '<button class="voyent" data-a="voy"><span><b>Voy mañana ' + VTAG + '</b><small>Lo que hay que ver en la visita de mañana</small></span><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' : '') + '<button class="voyent ayuent" data-a="ayu"><span><b>Yo te ayudo</b><small>Programar secados y entradas a preparto</small></span><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' + grp('Para hacer',
         (function () {
-          var rowT = function (x) { return rowHTML(x.a, { right: '<span class="when late">hace ' + x.dias + ' días</span>', sub: 'Servicio ' + A.fmt(x.fecha) + (x.a.toro && !/^celo/i.test(x.a.toro) ? ' · ' + esc(x.a.toro) : '') }); };
+          var rowT = function (x) { return rowHTML(x.a, { right: '<span class="when late">hace ' + x.dias + ' días</span>', sub: 'Servicio ' + A.fmt(x.fecha) + (x.a.toro && !/^celo/i.test(x.a.toro) ? ' · ' + esc(limpiaToro(x.a.toro)) : '') }); };
           var nota = 'Servidas hace ' + A.DX_MIN + ' días o más, sin tacto posterior.';
           var vq = t.tactar.filter(function (x) { return x.a.cat === 'vaquillona'; }), vc = t.tactar.filter(function (x) { return x.a.cat !== 'vaquillona'; });
           return secTareas('tactar', 'Para tactar · vacas', nota, vc, rowT, 'No hay vacas pendientes de tacto.') +
@@ -2621,7 +2623,7 @@
       return P;
     }
     function gToros() { try { return JSON.parse(getP('gtoros') || '{}') || {}; } catch (e) { return {}; } }
-    function gNomToro(t) { if (!t || t === '???..' || /^celo/i.test(t)) return null; var s = String(t).trim(), r = s.replace(/^\d+\s+/, ''); return r || s; }
+    function gNomToro(t) { if (!t || t === '???..' || /^celo/i.test(t)) return null; return limpiaToro(t); }
     function gAutoTipo(t) { return /sexad|sexed|\bsx\b|\(s\)/i.test(t) ? 's' : null; }
     // toro del servicio fecundante: el servicio más cercano a la concepción (parto probable - gestación)
     function gToroFec(a, P) {
@@ -5596,14 +5598,14 @@
         '.rvchips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.rvchips .fchip{display:inline-flex;align-items:center;gap:6px}.rvchips .rdot{margin:0;cursor:inherit}' +
         '.rvsvg{display:block;font-size:11px;fill:var(--muted)}.rvleg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted);margin:6px 0 0}.rvleg span{display:inline-flex;align-items:center;gap:6px}' +
         '.rvtxt{font-size:14px;margin:10px 0 0;line-height:1.45}.rvbtns{display:flex;gap:8px;margin-top:14px}.rvbtns .btn{flex:1}</style>' +
-        '<section class="card fijo"><h2>Siempre abajo</h2>' +
+        '<section class="card fijo consh">' + '<button class="shic" data-a="cardimg" aria-label="Compartir como imagen" title="Compartir"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 14v5h14v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' + '<h2>Siempre abajo</h2>' +
         '<div class="rvhd">' + flecha(-1, 'Vaca anterior', 'M15 6l-6 6 6 6') + '<div class="rvcv"><b>' + esc(x.a.rp) + '</b><small>' + esc(labelOf(x.a)) + ' · ' + (i + 1) + ' de ' + L.length + '</small></div>' + flecha(1, 'Vaca siguiente', 'M9 6l6 6-6 6') + '</div>' +
         '<div class="rvchips">' + D.map(function (r) { return '<button class="fchip" data-rindlac="' + r.n + '" data-ctx="Vaca ' + esc(x.a.rp) + ' · lactancia ' + r.n + (r.curso ? ' (en curso)' : '') + '" aria-pressed="' + (r.n === sel.n) + '"><span class="rdot ' + r.c + (r.curso ? ' cur' : '') + '" aria-hidden="true"></span>L' + r.n + '</button>'; }).join('') + '</div>' +
         graf + nada +
         (graf ? '<div class="rvleg">' + (P.length ? '<span><svg width="18" height="8" aria-hidden="true"><line x1="0" x2="18" y1="4" y2="4" stroke="var(--navy)" stroke-width="2.4"/></svg>Ella</span>' : '') + '<span><svg width="18" height="8" aria-hidden="true"><line x1="0" x2="18" y1="4" y2="4" stroke="var(--gold)" stroke-width="2.2" stroke-dasharray="5 3"/></svg>Vaca del medio</span><span><svg width="18" height="10" aria-hidden="true"><rect width="18" height="10" rx="2" fill="var(--gold)" fill-opacity=".16"/></svg>Lo normal del tambo</span></div>' : '') +
         '<p class="rvtxt">Lactancia ' + sel.n + (sel.curso ? ', en curso' : '') + ': <b style="color:' + hx[sel.c] + '">' + sel.pc + '%</b> de la vaca del medio de su grupo' + (R_SOLTXT() ? ' (en ' + R_SOLTXT() + ')' : '') + '.</p>' +
         '<p class="cap" style="margin:6px 0 0">Curvas con los litros de cada control lechero, contra las ' + (sel.n >= 5 ? 'lactancias de 5ª o más' : sel.n + 'ª lactancias') + ' del tambo; la franja es lo normal del tambo: la mitad de sus compañeras, sin el cuarto que da menos ni el cuarto que da más.</p>' +
-        '<div class="rvbtns noimg"><button class="btn" data-rp="' + esc(x.a.rp) + '">Ver ficha</button><button class="btn primary" data-a="cardimg">Compartir imagen</button></div></section>';
+        '<div class="rvbtns noimg"><button class="btn" data-rp="' + esc(x.a.rp) + '">Ver ficha</button></div></section>'; // compartir: símbolo chico arriba (opción C, 14/12/2026)
     }
     function R_SOLTXT() { return rinde().sol ? 'kg de sólidos por día' : ''; }
     // ficha: franja "Siempre abajo" al pie del encabezado (opción C), con los puntos de sus lactancias; abre el visor de esa vaca
@@ -5621,12 +5623,12 @@
       // corte elegible por todos (veterinario, productor y operario), con botones: no se mueve sin querer al hacer scroll
       var per = '<p class="cap noimg" style="margin:4px 0 6px">Baja: menos de este % de su grupo</p><div class="rcut noimg" role="group" aria-label="Corte para lactancia baja">' + [60, 65, 70, 75, 80].map(function (v) { return '<button class="fchip" data-rindcut="' + v + '" aria-pressed="' + (v === c) + '">' + v + '%</button>'; }).join('') + '</div>' +
         '<style>.rcut{display:flex;gap:6px;margin:0 0 12px}.rcut .fchip{flex:1;padding:7px 0;text-align:center}</style>';
-      var fila = function (x) { return rowHTML(x.a, { right: '<span class="rdots">' + x.D.map(function (r) { return rindDot(r, false); }).join('') + '</span>' }).replace('data-rp=', 'data-rindver='); };
-      return RIND_CSS + '<section class="card fijo"><h2>Siempre abajo · ' + nf(L.length) + (L.length === 1 ? ' vaca' : ' vacas') + '</h2>' +
+      var fila = function (x) { return rowHTML(x.a, { sub: '<b class="rvest">' + esc(labelOf(x.a)) + '</b> · ' + subDefault(x.a).replace(/^<span class="catlbl">[^<]*<\/span>( · )?/, ''), right: '<span class="rdots">' + x.D.map(function (r) { return rindDot(r, false); }).join('') + '</span>' }).replace('data-rp=', 'data-rindver='); };
+      return RIND_CSS + '<section class="card fijo consh">' + '<button class="shic" data-a="cardimg" aria-label="Compartir como imagen" title="Compartir"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 14v5h14v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' + '<h2>Siempre abajo · ' + nf(L.length) + (L.length === 1 ? ' vaca' : ' vacas') + '</h2>' +
         '<p class="cap" style="margin:0 0 8px">Vacas con la mayoría de sus lactancias por debajo del ' + c + '% de la vaca del medio de su grupo (las lactancias cerradas del tambo con su mismo número), ' + (R.sol ? 'en kg de sólidos' : 'en litros') + ' por día de lactancia, hasta 305 días: una lactancia más corta porque la vaca volvió a parir rápido no la perjudica. La que está en curso se compara con las vacas en ordeñe de su lactancia con días en leche parecidos y cuenta para el listado desde los ' + RIND_VOTO + ' días en leche. Un punto por lactancia, de la 1ª a la última.</p>' + per +
         (L.length ? L.map(fila).join('') + rindLeyenda() +
           '<p class="cap" style="margin:10px 0 0">Tocá una vaca para ver su curva en cada lactancia contra sus compañeras.</p>' +
-          '<button class="btn share noimg" data-a="cardimg" style="margin-top:14px"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 4v11M7.5 8.5L12 4l4.5 4.5M5 14v5h14v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Compartir imagen del listado</span></button>'
+          ''
           : '<p class="hint">Ninguna vaca queda baja en la mayoría de sus lactancias.</p>') + '</section>';
     }
 
@@ -5674,7 +5676,7 @@
       var tacto = a.tFecha ? 'tacto ' + A.fmt(a.tFecha).slice(0, 5) : '';
       // casilleros (opción B, nov 2026): servicio con su número, toro y tacto, a todo el ancho y centrados
       var casi = function (L) { L = L.filter(function (x) { return x[1]; }); return L.length ? '<div class="fgrid">' + L.map(function (x) { return '<div><span>' + x[0] + '</span><b>' + x[1] + '</b></div>'; }).join('') + '</div>' : ''; };
-      var toroF = a.toro && a.toro !== '???..' && !/^celo/i.test(a.toro) ? esc(a.toro) : '';
+      var toroF = a.toro && a.toro !== '???..' && !/^celo/i.test(a.toro) ? esc(limpiaToro(a.toro)) : '';
       var servF = a.sFecha ? A.fmt(a.sFecha).slice(0, 5) + (a.sN ? ' · ' + a.sN + '.º' : '') : '', grid = '';
       if (a.estado === 'prenada') {
         var pp = d.partoProb, dias = pp ? (A.GEST || 283) - A.diffDays(pp, t) : null, seca = a.cat === 'seca';
@@ -5754,7 +5756,7 @@
     function fichaHTML(a) {
       if (a.bTipo) return fichaBajaHTML(a);
       var t = today(), d = A.derive(a, t);
-      var toro = a.toro ? (a.toro === '???..' ? 'Sin dato' : esc(a.toro)) : null;
+      var toro = a.toro ? (a.toro === '???..' ? 'Sin dato' : esc(limpiaToro(a.toro))) : null;
       var tacto = null;
       if (a.tFecha || a.result) tacto = (a.tFecha ? A.fmt(a.tFecha) : '') + (a.result ? (a.tFecha ? ' <small>' : '') + esc(a.result) + (a.tFecha ? '</small>' : '') : '');
       else if (a.partoProb) tacto = 'Preñada <small>parto probable ' + A.fmt(a.partoProb) + '</small>';
