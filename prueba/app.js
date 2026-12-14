@@ -9138,12 +9138,12 @@
       if (f.sdx > 0 && a.estado !== 'prenada' && serv && (!a.tFecha || a.tFecha < a.sFecha)) { var d = A.diffDays(hoy, a.sFecha); if (d >= f.sdx) m.push('Servida hace ' + d + ' días sin diagnóstico'); }
       if (f.psv > 0 && a.pFecha && a.estado !== 'prenada' && (!a.sFecha || a.sFecha <= a.pFecha)) { var p = A.diffDays(hoy, a.pFecha); if (p >= f.psv) m.push('Parida hace ' + p + ' días sin servicio'); }
       if (f.celo && celoDe(a)) m.push('Preñada con celo posterior');
-      if (f.secar && secar[a.rp]) m.push('Para secar: ' + secar[a.rp].dp + ' días al parto');
+      if (f.secar && secar[a.rp]) { var xs9 = secar[a.rp]; m.push(xs9.porF || xs9.lt == null ? 'Para secar: ' + xs9.dp + ' días al parto' : 'Para secar por leche: ' + nf(xs9.lt, 1) + ' litros'); }
       return m;
     }
     function xFiltradas() {
       var f = state.xf, hoy = today(), secar = {};
-      if (f.secar && state.xmode === 'lista') listaSecado(fechaSecado()).forEach(function (x) { secar[x.a.rp] = x; });
+      if (f.secar && state.xmode === 'lista') secar = secarMarcadas(); // las marcadas en Tareas › Para secar, por preñez y por leche (14/12/2026)
       var out = [];
       DB.animales.forEach(function (a) { var m = xMotivos(a, f, hoy, secar); if (m.length) out.push({ a: a, m: m }); });
       return out;
@@ -9176,9 +9176,9 @@
         '<p class="xlbl">Incluir (lo que quede vacío no se toma)</p>' +
         num('sdx', 'Servidas con más de', 'días sin diagnóstico') +
         num('psv', 'Paridas con más de', 'días sin servicio') +
-        '<div class="filters" style="margin-top:8px">' + chk('celo', 'Preñadas con celo') + chk('secar', 'Para secar por preñez') + chk('venta', 'Para venta') + '</div>' +
+        '<div class="filters" style="margin-top:8px">' + chk('celo', 'Preñadas con celo') + chk('secar', 'Para secar') + chk('venta', 'Para venta') + '</div>' +
         (f.venta ? '<p class="cap">Para venta: ' + esc(vtaTxt()) + ' (se cambia en Tareas → Para venta).</p>' : '') +
-        (f.secar ? '<p class="cap">Para secar: preñadas a ' + A.SECADO + ' días o menos del parto el ' + A.fmt(fechaSecado()) + ' (fecha de Tareas → Para secar).</p>' : '') +
+        (f.secar ? '<p class="cap">Para secar: las vacas marcadas en Tareas → Para secar, por preñez y por leche (al ' + A.fmt(fechaSecado()) + ').</p>' : '') +
         '<p class="xcount"><b>' + n + '</b> ' + (n === 1 ? 'animal' : 'animales') + '</p>';
       $('#btnXok').disabled = !n;
     }
