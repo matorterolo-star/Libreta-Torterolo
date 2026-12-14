@@ -9136,13 +9136,22 @@
       if (f.sinDesc && a.rech) return m;
       var serv = a.sFecha && !/^celo/i.test(a.toro || '');
       if (f.sdx > 0 && a.estado !== 'prenada' && serv && (!a.tFecha || a.tFecha < a.sFecha)) { var d = A.diffDays(hoy, a.sFecha); if (d >= f.sdx) m.push('Servida hace ' + d + ' días sin diagnóstico'); }
-      // no preñadas con más de N días de paridas (14/12/2026): todo lo que no está preñado (sin servicio, servidas, vacías, sucias, abortos…)
-      if (f.psv > 0 && a.pFecha && a.estado !== 'prenada') { var p = A.diffDays(hoy, a.pFecha); if (p >= f.psv) m.push('No preñada, ' + p + ' días de parida · ' + labelOf(a)); }
-      // vacías al tacto (14/12/2026): último tacto vacío (o ciclando / apta) y sin servicio después; mismo criterio que en Parches
-      if (f.vac && (a.estado === 'vacia' || a.estado === 'ciclando' || a.estado === 'apta') && !(a.sFecha && a.tFecha && a.sFecha > a.tFecha)) m.push('Vacía al tacto' + (a.tFecha ? ' del ' + A.fmt(a.tFecha) + ' (' + A.diffDays(hoy, a.tFecha) + ' días)' : '') + (a.result && !/^vac/i.test(a.result) ? ' · ' + a.result : ''));
+      if (f.psv > 0 && a.pFecha && a.estado !== 'prenada' && (!a.sFecha || a.sFecha <= a.pFecha)) { var p = A.diffDays(hoy, a.pFecha); if (p >= f.psv) m.push('Parida hace ' + p + ' días sin servicio'); }
+      // diagnóstico no preñada (14/12/2026): último diagnóstico de la lactancia que no fue preñez (vacía, sucia, ciclando, apta, aborto por tacto
+      // o aborto anotado como evento), sin días de parida; no entra si se sirvió después del diagnóstico
+      if (f.vac) { var dx9 = dxNoPren(a); if (dx9) m.push(dx9); }
       var pt9 = f.celo && a.estado === 'prenada' && postTacto(a); if (pt9) m.push(pt9[1] === 'S' ? 'Preñada con servicio posterior al tacto' : 'Preñada con celo posterior'); // también con servicio (probable aborto)
       if (f.secar && secar[a.rp]) { var xs9 = secar[a.rp]; m.push(xs9.porF || xs9.lt == null ? 'Para secar: ' + xs9.dp + ' días al parto' : 'Para secar por leche: ' + nf(xs9.lt, 1) + ' litros'); }
       return m;
+    }
+    function dxNoPren(a) {
+      if (a.estado === 'prenada') return null;
+      var ini = a.pFecha || '0000', h = DB.hist && DB.hist[a.rp], cand = null;
+      if (a.tFecha && a.tFecha >= ini && !(a.result && /^pr/i.test(a.result))) cand = [a.tFecha, (/^apta/i.test(a.result || '') ? 'Apta' : /^cicl/i.test(a.result || '') ? 'Ciclando' : (a.result || 'Vacía')) + ' al tacto del ' + A.fmt(a.tFecha)];
+      ((h && h.ab) || []).forEach(function (f) { if (f >= ini && (!cand || f > cand[0])) cand = [f, 'Aborto del ' + A.fmt(f)]; });
+      if (!cand) return null;
+      if (a.sFecha && a.sFecha > cand[0] && !/^celo/i.test(a.toro || '')) return null; // servida después: sale por servidas sin diagnóstico
+      return cand[1] + ' (' + A.diffDays(today(), cand[0]) + ' días)';
     }
     function xFiltradas() {
       var f = state.xf, hoy = today(), secar = {};
@@ -9174,18 +9183,24 @@
           '<p class="xcount"><b>' + n + '</b> ' + (n === 1 ? 'animal' : 'animales') + '</p>';
         $('#btnXok').disabled = !n; return;
       }
-      $('#xopts').innerHTML = '<p class="xlbl">Categoría</p><div class="filters">' + chk('ord', 'Vacas en ordeñe') + chk('sec', 'Secas') + chk('vaq', 'Vaquillonas') + '</div>' +
-        '<div class="filters" style="margin-top:8px">' + chk('sinDesc', 'Excluir descartes') + '</div>' +
-        '<p class="xlbl">Incluir (lo que quede vacío no se toma)</p>' +
-        num('sdx', 'Servidas con más de', 'días sin diagnóstico') +
-        num('psv', 'No preñadas con más de', 'días de paridas') +
-        '<div class="filters" style="margin-top:8px">' + chk('vac', 'Vacías al tacto') + chk('celo', 'Preñadas con celo o servicio') + chk('secar', 'Para secar') + chk('venta', 'Para venta') + '</div>' +
+      // pantalla ordenada (opción A, variante 1, 14/12/2026): grupos con título, botones del mismo ancho de a dos, cuántas vacas trae cada criterio
+      var cuenta = xCuentaK;
+      var bx = function (k, t) { return '<button class="xb" data-xk="' + k + '" aria-pressed="' + !!f[k] + '"><span>' + t + '</span><small data-xc="' + k + '">' + cuenta(k) + '</small></button>'; };
+      var bc = function (k, t) { return '<button class="xb" data-xk="' + k + '" aria-pressed="' + !!f[k] + '"><span>' + t + '</span></button>'; };
+      var fn = function (k, t) { return '<label class="xfr"><span>' + t + '</span><span class="xfrr"><input type="number" inputmode="numeric" min="1" max="999" data-xn="' + k + '" value="' + (f[k] || '') + '" placeholder="–"><small data-xc="' + k + '">' + (f[k] > 0 ? cuenta(k) : '') + '</small></span></label>'; };
+      $('#xopts').innerHTML = '<p class="xh">Categoría</p><div class="xg2">' + bc('ord', 'Vacas en ordeñe') + bc('sec', 'Secas') + bc('vaq', 'Vaquillonas') + bc('sinDesc', 'Excluir descartes') + '</div>' +
+        '<p class="xh">Para tactar</p>' + fn('psv', 'Paridas con más de … días sin servicio') + fn('sdx', 'Servidas con más de … días sin diagnóstico') +
+        '<div class="xg2">' + bx('vac', 'Diagnóstico no preñada') + bx('celo', 'Preñada con celo o servicio') + '</div>' +
+        '<p class="xh">Otras tareas</p><div class="xg2">' + bx('secar', 'Para secar') + bx('venta', 'Para venta') + '</div>' +
+        (f.vac ? '<p class="cap">Diagnóstico no preñada: el último diagnóstico de la lactancia fue vacía, sucia, ciclando, apta o aborto (por tacto o anotado), y no se sirvió después.</p>' : '') +
         (f.venta ? '<p class="cap">Para venta: ' + esc(vtaTxt()) + ' (se cambia en Tareas → Para venta).</p>' : '') +
         (f.secar ? '<p class="cap">Para secar: las vacas marcadas en Tareas → Para secar, por preñez y por leche (al ' + A.fmt(fechaSecado()) + ').</p>' : '') +
         '<p class="xcount"><b>' + n + '</b> ' + (n === 1 ? 'animal' : 'animales') + '</p>';
       $('#btnXok').disabled = !n;
     }
-    function xActualizarCuenta() { var n = xFiltradas().length; var c = $('#xopts .xcount'); if (c) c.innerHTML = '<b>' + n + '</b> ' + (n === 1 ? 'animal' : 'animales'); $('#btnXok').disabled = !n; }
+    // cuántas vacas trae cada criterio solo, con la misma categoría
+    function xCuentaK(k) { var f = state.xf, g = { ord: f.ord, sec: f.sec, vaq: f.vaq, sinDesc: f.sinDesc }; g[k] = f[k] > 0 ? f[k] : (k === 'sdx' || k === 'psv' ? 0 : true); if (!(g[k] > 0) && g[k] !== true) return ''; var c = 0, sm = k === 'secar' ? secarMarcadas() : {}; DB.animales.forEach(function (a) { if (xMotivos(a, g, today(), sm).length) c++; }); return c; }
+    function xActualizarCuenta() { Array.prototype.forEach.call(document.querySelectorAll('#xopts [data-xc]'), function (el) { el.textContent = xCuentaK(el.dataset.xc); }); var n = xFiltradas().length; var c = $('#xopts .xcount'); if (c) c.innerHTML = '<b>' + n + '</b> ' + (n === 1 ? 'animal' : 'animales'); $('#btnXok').disabled = !n; }
     function xKey() { return state.xmode === 'todos' ? 'libreta:xft' : state.xmode === 'parches' ? 'libreta:xfp' : 'libreta:xf'; }
     function abrirExport(modo) {
       state.xmode = modo === 'parches' || modo === 'todos' ? modo : 'lista';
