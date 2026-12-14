@@ -447,6 +447,8 @@
     return R;
   }
   function setSecado(n) { SECADO = n; api.SECADO = n; }
+  // días de gestación según el programa del tambo (14/12/2026): FOSAPP 278, SysCaw y los demás 283
+  function setGest(n) { n = +n || 283; if (n === GEST) return; GEST = n; api.GEST = n; }
   /* ===== índice del tambo (12/12/2026): reproducción + leche (15%) + edad al primer parto (10%, solo resta), comparado contra el propio tambo ===== */
   // restas aparte (12/12/2026): leche por debajo del 80% del tambo en su lactancia y células por encima de 200 mil (score lineal)
   // parto a primer celo fuera del índice (nov 2026): la mayoría de los tambos no anota celos y ese tramo ya está en los días abiertos;
@@ -780,7 +782,7 @@
     });
     return { vacas: U, por: por, n: U.length, k: n, prom: { rel: R.rel.m, da: R.da.m } };
   }
-  var api = { setTactoHasta: setTactoHasta, MESES: MESES, indice: indice, promesa: promesa, lineaVida: lineaVida, ciclos21: ciclos21, zafraPren: zafraPren, pren150: pren150, servRes: servRes, servDet: servDet, setSecado: setSecado, proyeccion: proyeccion, PREPARTO: PREPARTO, derive: derive, search: search, conteo: conteo, tareas: tareas, resumen: resumen, fmt: fmt, rel: rel, diffDays: diffDays, addDays: addDays, ymd: ymd, GEST: GEST, SECADO: SECADO, DX_MIN: DX_MIN };
+  var api = { setTactoHasta: setTactoHasta, MESES: MESES, indice: indice, promesa: promesa, lineaVida: lineaVida, ciclos21: ciclos21, zafraPren: zafraPren, pren150: pren150, servRes: servRes, servDet: servDet, setSecado: setSecado, proyeccion: proyeccion, PREPARTO: PREPARTO, derive: derive, search: search, conteo: conteo, tareas: tareas, resumen: resumen, fmt: fmt, rel: rel, diffDays: diffDays, addDays: addDays, ymd: ymd, GEST: GEST, setGest: setGest, SECADO: SECADO, DX_MIN: DX_MIN };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof document !== 'undefined') initUI(api);
 
@@ -1229,7 +1231,10 @@
       var M = db && db.idsMano; if (!M) return;
       (db.todos || db.animales || []).forEach(function (a) { var v = M[rpClave(a.rp)]; if (v) a.idElec = v; });
     }
+    var GEST_PROG = { fosapp: 278 };
+    function gestSync() { A.setGest(GEST_PROG[DB && DB.origen] || 283); }
     function aplicarUnidad() {
+      gestSync();
       aplicarIdsMano(DB);
       if (!DB.todos) return;
       var s = DB.sel && DB.sel.length ? DB.sel : null;
@@ -7600,7 +7605,7 @@
         }
         pobExtra(r);
       } catch (e) { r.error = String(e && e.message || e); }
-      finally { POBCALC = false; if (POBCORTE) POBCORTE.cont = false; o.sel = selAntes; o.fecha = fechaAntes; A.setTactoHasta(null); DB = g.DB; TAMBOS.activo = g.act; state.ini21 = g.ini21; state.pev = g.pev; }
+      finally { POBCALC = false; if (POBCORTE) POBCORTE.cont = false; o.sel = selAntes; o.fecha = fechaAntes; A.setTactoHasta(null); DB = g.DB; TAMBOS.activo = g.act; state.ini21 = g.ini21; state.pev = g.pev; gestSync(); }
       if (POBCORTE) { r.ref = POBCORTE.ref; r.resp = fechaAntes; delete r.zw; delete r.zDif; delete r.oto; delete r.proy; delete r.est0; }
       return r;
     }
@@ -7847,7 +7852,7 @@
             if (!esPren(t[1])) return;
             var T = t[0], pAnt = pa.filter(function (p) { return p[0] < T && !/^A/.test(p[2] || ''); }).pop(), desde = pAnt ? pAnt[0] : '0000';
             var ss = sv.filter(function (e) { return e[0] > desde && A.diffDays(T, e[0]) >= 28; }); if (!ss.length) return;
-            var conc = ss[ss.length - 1][0], esp = A.addDays(conc, 283); if (esp < e0 || esp > e1x) return;
+            var conc = ss[ss.length - 1][0], esp = A.addDays(conc, A.GEST); if (esp < e0 || esp > e1x) return;
             var k = (a.key || a.rp) + '|' + conc; if (vis[k]) return; vis[k] = 1;
             if (!enSel(unidadEn(x, T))) return;
             var vaq = !pAnt; PP.n++; if (vaq) PP.nQ++;
@@ -7954,7 +7959,7 @@
       { k: 'p12V', g: 'De la preñez al parto', t: 'Partos de vacas, últimos 12 meses', u: '%', alto: true, d: 0, sub: function (f) { return f.pv ? f.pv.reduce(function (a, b) { return a + b; }, 0) + ' partos · vaca masa ' + Math.round(f.vm) : ''; }, val: function (f) { return f.pv && f.vm >= 20 ? f.pv.reduce(function (a, b) { return a + b; }, 0) / f.vm * 100 : null; }, nota: 'Partos de vacas (2ª lactancia o más, sin abortos) de los últimos 12 meses en % de la vaca masa promedio (ordeñe + secas) de esos meses: la misma cuenta que la tarjeta Partos de cada tambo. En los tambos estacionales es la cosecha de la zafra pasada.' },
       { k: 'p12Q', g: 'De la preñez al parto', t: 'Partos de vaquillonas, últimos 12 meses', u: '%', alto: null, neutro: true, d: 0, sub: function (f) { return f.pq ? f.pq.reduce(function (a, b) { return a + b; }, 0) + ' partos' : ''; }, val: function (f) { return f.pq && f.vm >= 20 ? f.pq.reduce(function (a, b) { return a + b; }, 0) / f.vm * 100 : null; }, nota: 'Partos de vaquillonas (primer parto) de los últimos 12 meses en % de la vaca masa promedio: la reposición que entró.' },
       { k: 'p12T', g: 'De la preñez al parto', t: 'Partos totales, últimos 12 meses', u: '%', alto: true, d: 0, val: function (f) { return f.pv && f.pq && f.vm >= 20 ? (f.pv.reduce(function (a, b) { return a + b; }, 0) + f.pq.reduce(function (a, b) { return a + b; }, 0)) / f.vm * 100 : null; }, nota: 'Vacas más vaquillonas paridas en los últimos 12 meses en % de la vaca masa promedio.' },
-      { k: 'ppPar', todos: true, perPropio: true, cero: true, g: 'De la preñez al parto', t: 'Preñeces que terminaron en parto', u: '%', alto: true, d: 0, sub: function (f) { return f.pp ? f.pp.par + ' partos de ' + f.pp.n + ' preñeces confirmadas' : ''; }, val: function (f) { return f.pp ? f.pp.par / f.pp.n * 100 : null; }, nota: 'Preñeces confirmadas por tacto (vacas y vaquillonas) con parto esperado (concepción + 283 días) en el año (enero a diciembre): cuántas parieron (parto entre 240 y 320 días de la concepción).' },
+      { k: 'ppPar', todos: true, perPropio: true, cero: true, g: 'De la preñez al parto', t: 'Preñeces que terminaron en parto', u: '%', alto: true, d: 0, sub: function (f) { return f.pp ? f.pp.par + ' partos de ' + f.pp.n + ' preñeces confirmadas' : ''; }, val: function (f) { return f.pp ? f.pp.par / f.pp.n * 100 : null; }, nota: 'Preñeces confirmadas por tacto (vacas y vaquillonas) con parto esperado (concepción + 278 días en FOSAPP y 283 en los demás programas) en el año (enero a diciembre): cuántas parieron (parto entre 240 y 320 días de la concepción).' },
       { k: 'ppPer', todos: true, perPropio: true, cero: true, g: 'De la preñez al parto', t: 'Preñeces perdidas', u: '%', alto: false, d: 1, val: function (f) { return f.pp ? (f.pp.ab + f.pp.perd) / f.pp.n * 100 : null; }, nota: 'De esas preñeces: abortos anotados más las que quedaron vacías después del tacto (tacto vacía o un servicio nuevo antes del parto).' },
       { k: 'ppAb', todos: true, perPropio: true, cero: true, g: 'De la preñez al parto', t: 'Abortos anotados', u: '%', alto: false, d: 1, val: function (f) { return f.pp ? f.pp.ab / f.pp.n * 100 : null; }, nota: 'De esas preñeces, las que tienen un aborto anotado.' },
       { k: 'ppBaj', todos: true, perPropio: true, cero: true, g: 'De la preñez al parto', t: 'Vendidas o muertas preñadas', u: '%', alto: false, d: 1, sub: function (f) { return f.pp ? f.pp.ven + ' vendidas · ' + f.pp.mue + ' muertas' : ''; }, val: function (f) { return f.pp ? (f.pp.ven + f.pp.mue) / f.pp.n * 100 : null; }, nota: 'De esas preñeces, las vacas o vaquillonas que salieron del tambo preñadas, antes de parir.' },
@@ -9991,6 +9996,7 @@
     }
     function render() { renderBase(); try { animNums(); } catch (e) {} }
     function renderBase() {
+      gestSync();
       icarCt();
       try { var tv = esVet(); document.documentElement.classList.toggle('tvet', tv); var mt = document.querySelector('meta[name=theme-color]'); if (mt) mt.content = tv ? '#2B3034' : '#12274A'; } catch (e) {}
       if (suspendido()) {
