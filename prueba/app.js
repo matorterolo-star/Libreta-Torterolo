@@ -56,7 +56,7 @@
     var qd = q.replace(/\s+/g, ''); if (!/^\d{5,8}$/.test(qd)) qd = null;
     animales.forEach(function (a) {
       var n = a._n || (a._n = norm(a.nombre)), r = norm(a.rp), score = 0; // caravana sin distinguir mayúsculas: TZ0079 se encuentra escribiendo tz0079
-      if (r === q) score = 100;
+      if (r === q || r.split(' · ')[0] === q) score = 100; // caravana repetida ("6692 · cardos"): el número solo también es exacto
       else if (r.indexOf(q) === 0) score = 80;
       else if (qd && a.idElec && a.idElec.slice(-8) === qd) score = 95;
       else if (qd && a.idElec && a.idElec.slice(-8).indexOf(qd) === 0) score = 70;
@@ -1015,11 +1015,16 @@
     // color de la caravana (1/12/2026): amarilla en ordeñe, gris desde el secado, celeste si es descarte (el descarte manda), roja la baja
     function tagCls(a) { return !a ? '' : a.rech ? 'desc' : a.cat === 'seca' ? 'seca' : ''; }
     function tagSVG(rp, w, tachada, cls) {
-      var s = String(rp), n = s.length, fs = n <= 3 ? 40 : n === 4 ? 34 : n === 5 ? 28 : 23;
-      return '<svg class="eartag' + (tachada ? ' baja' : cls ? ' ' + cls : '') + '" width="' + w + '" height="' + Math.round(w * 1.3) + '" viewBox="0 0 100 130" role="img" aria-label="Caravana ' + esc(s) + '">' +
+      // caravana repetida (opción B, 14/12/2026): la unidad (o el año) va chica dentro de la caravana, abajo del número
+      var full = String(rp), cut = full.indexOf(' · '), sub = cut > 0 ? full.slice(cut + 3) : '', s0 = cut > 0 ? full.slice(0, cut) : full;
+      var s = s0, n = s.length, fs = n <= 3 ? 40 : n === 4 ? 34 : n === 5 ? 28 : 23;
+      if (sub) fs = Math.round(fs * 0.85);
+      var fsub = sub.length <= 6 ? 12 : sub.length <= 9 ? 10 : 8.5;
+      return '<svg class="eartag' + (tachada ? ' baja' : cls ? ' ' + cls : '') + '" width="' + w + '" height="' + Math.round(w * 1.3) + '" viewBox="0 0 100 130" role="img" aria-label="Caravana ' + esc(full) + '">' +
         '<path class="tg" d="M38 14 L62 14 L62 33 C62 46 96 42 96 60 L96 119 Q96 127 88 127 L12 127 Q4 127 4 119 L4 60 C4 42 38 46 38 33 Z"/>' +
         '<circle class="tbtn" cx="50" cy="13" r="11"/><circle class="tbtn2" cx="50" cy="13" r="6"/><circle class="tbtn3" cx="50" cy="13" r="2.4"/>' +
-        '<text class="tgnum" x="50" y="' + (96 + fs * 0.18).toFixed(1) + '" text-anchor="middle" font-size="' + fs + '">' + esc(s) + '</text>' +
+        '<text class="tgnum" x="50" y="' + (sub ? 88 + fs * 0.18 : 96 + fs * 0.18).toFixed(1) + '" text-anchor="middle" font-size="' + fs + '">' + esc(s) + '</text>' +
+        (sub ? '<text class="tgnum tgsub" x="50" y="114" text-anchor="middle" font-size="' + fsub + '">' + esc(sub) + '</text>' : '') +
         '</svg>';
     }
 
@@ -1519,7 +1524,7 @@
     // teclado del buscador: numérico si todas las caravanas del tambo son solo números; si alguna tiene letras (p. ej. TZ0079), el de letras. El botón ABC/123 lo cambia a mano.
     function caravanasConLetras() {
       if (DB._kbF === DB.animales) return DB._kbL;
-      DB._kbF = DB.animales; DB._kbL = DB.animales.some(function (a) { return /[^0-9\s.\-\/]/.test(String(a.rp || '')); });
+      DB._kbF = DB.animales; DB._kbL = DB.animales.some(function (a) { return /[^0-9\s.\-\/]/.test(String(a.rp || '').split(' · ')[0]); });
       return DB._kbL;
     }
     function tecladoNum() { return state.kbForzado ? state.kbForzado === 'num' : !caravanasConLetras(); }
