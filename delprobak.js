@@ -9,7 +9,7 @@
   var PAGE = 8192;
   var TABLAS = ['BasicAnimal', 'AbstractAnimalEvent', 'XPObjectType', 'EventCalving', 'EventInsemination', 'EventPregCheck', 'EventExit',
     'EventCullDecision', 'EventAbortion', 'Semen', 'User', 'PermissionPolicyUser', 'TextLookupItem', 'AbstractGroup',
-    'AnimalLactationSummary', 'HistoryAnimalDailyData', 'AnimalFarm', 'PedigreeInfo', 'EventBCS'];
+    'AnimalLactationSummary', 'HistoryAnimalDailyData', 'AnimalFarm', 'PedigreeInfo', 'EventBCS', 'DiagnosisTreatmentEvent', 'Diagnosis', 'Treatment'];
   var DIARIA = ['OID', 'DayDate', 'Animal', 'Group', 'LactationNumber', 'ReproStatus', 'DIM', 'DailyYield', 'Milkings', 'BasicAnimal'];
   // tablas del sistema de SQL Server (catálogo): unidades de asignación fijas
   var AU_ALLOC = '458752', AU_ROWSETS = '327680', AU_RSCOLS = '196608';
