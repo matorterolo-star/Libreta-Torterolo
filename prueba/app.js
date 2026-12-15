@@ -5862,19 +5862,23 @@
       var rv = main.querySelector('.rvolver');
       if (rv && !main.querySelector('.prtall')) rv.insertAdjacentHTML('beforebegin', '<button class="prtall" data-a="tabprt" data-prttab="' + tab + '">' + PRT_IC + 'Imprimir</button>');
     }
+    var PRT_FIN = null;
     function imprimir(sec) {
       var main = $('#main'); if (!main) return;
+      if (PRT_FIN) PRT_FIN();
       var t = tamboAct(), tab = state.tab === 'leche' ? 'Leche' : state.tab === 'rodeo' ? 'Rodeo' : '', sub = state.msec && state.msec[state.tab];
       var h2 = sec && sec.querySelector('h2'), qu = sec ? (h2 ? h2.textContent.trim() : '') : sub || '';
       var nom = (t && t.nombre) || DB.unidad || DB.tambo || '';
       var cab = document.createElement('div'); cab.className = 'prthead';
       cab.innerHTML = '<b>' + esc(nom || 'Tambo') + '</b><span>' + esc([tab, qu].filter(Boolean).join(' · ')) + ' · datos al ' + A.fmt(DB.fecha || today()) + ' (' + SRC() + ') · impreso el ' + A.fmt(today()) + '</span>';
       main.insertBefore(cab, main.firstChild);
-      if (sec) { document.body.classList.add('prt1'); sec.classList.add('prtsel'); }
+      document.body.classList.add('prtx'); if (sec) { document.body.classList.add('prt1'); sec.classList.add('prtsel'); }
       var tt = document.title; document.title = [nom, tab, qu].filter(Boolean).join(' - ');
-      var hecho = false, fin = function () { if (hecho) return; hecho = true; document.title = tt; document.body.classList.remove('prt1'); if (sec) sec.classList.remove('prtsel'); if (cab.parentNode) cab.parentNode.removeChild(cab); window.removeEventListener('afterprint', fin); };
-      window.addEventListener('afterprint', fin);
-      setTimeout(function () { window.print(); setTimeout(fin, 60000); }, 50);
+      // en Android la vista previa se arma después de que print() vuelve: no se limpia al terminar sino al volver a tocar la pantalla
+      // (el encabezado no se ve en pantalla, así que puede quedar)
+      var t0 = Date.now(), toque = function () { if (Date.now() - t0 > 1500) PRT_FIN(); };
+      PRT_FIN = function () { PRT_FIN = null; document.title = tt; document.body.classList.remove('prt1', 'prtx'); if (sec) sec.classList.remove('prtsel'); if (cab.parentNode) cab.parentNode.removeChild(cab); document.removeEventListener('pointerdown', toque, true); };
+      setTimeout(function () { document.addEventListener('pointerdown', toque, true); window.print(); }, 50);
     }
     function cargarH2C() {
       if (root.html2canvas) return Promise.resolve(root.html2canvas);
