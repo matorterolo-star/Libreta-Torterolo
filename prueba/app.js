@@ -3561,7 +3561,7 @@
           }).join('') + '</tr>';
         }
         cic = '<button class="evcic" data-a="evocic" aria-expanded="' + abC + '"><span>Ciclos de 21 días</span><small>comparar las zafras ciclo a ciclo</small><em>' + (abC ? '▴' : '▾') + '</em></button>' +
-          (!abC ? '' : '<div class="evcicb"><div class="evcick">' + [['s', 'Servicio'], ['c', 'Concepción'], ['p', 'Preñez']].map(function (o) { return '<button data-a="evocick" data-k="' + o[0] + '" aria-pressed="' + (kC === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>' +
+          (!abC ? '' : '<div class="evcicb"><div class="evcick">' + [['s', 'Servicio'], ['c', 'Concepción'], ['p', 'Preñez']].map(function (o) { return '<button data-a="evocick" data-cick="' + o[0] + '" aria-pressed="' + (kC === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>' +
             (nMax ? '<table class="evlac"><thead><tr><th>Ciclo</th>' + cols.map(function (c) { return '<th' + (c.cur ? ' class="evcur"' : '') + '>' + c.lbl.replace('Zafra ', 'Z') + '</th>'; }).join('') + '</tr></thead><tbody>' + filasC + '</tbody></table>' +
               '<p class="cap">' + (kC === 's' ? 'Servicio: servidas sobre las aptas de cada ciclo.' : kC === 'c' ? 'Concepción: servicios preñados sobre los servicios con tacto de cada ciclo cerrado.' : 'Preñez: preñadas sobre las aptas de cada ciclo cerrado.') + ' La zafra en curso, resaltada; rojo o verde si está 5 puntos o más abajo o arriba del promedio de las zafras anteriores en ese ciclo. Las cerradas quedan como estaban al cierre.</p>'
               : '<p class="cap">Todavía no hay ciclos guardados para comparar.</p>') + '</div>');
@@ -10264,7 +10264,7 @@
       else if (a === 'infc') { state.infC = b.dataset.rinf; render(); }
       else if (a === 'infins') { var il = state.infInsL || []; state.infIns = b.dataset.rinf === '' ? null : il[+b.dataset.rinf] || null; render(); }
       else if (a === 'evocic') { state.evoCic = !state.evoCic; render(); }
-      else if (a === 'evocick') { state.evoCicK = b.dataset.k; render(); }
+      else if (a === 'evocick') { state.evoCicK = b.dataset.cick; render(); } // data-cick: data-k lo agarraba antes el manejador de las secciones plegables
       else if (a === 'c21') { var nc2 = +b.dataset.n; state.cicloPq = state.cicloPq === nc2 ? null : nc2; render(); }
       else if (a === 'ini21def') ini21Default();
       else if (a === 'pzab') { state.pzAb = !state.pzAb; render(); }
