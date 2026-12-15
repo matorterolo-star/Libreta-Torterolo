@@ -6292,7 +6292,7 @@
       });
       return '<svg class="mchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Curva de lactancia: litros por día según días en leche">' + s + '</svg>';
     }
-    // Estructura del rodeo (15/12/2026, opción B): el día del control de cada mes (el último del mes), vacas controladas, días en leche promedio,
+    // Estructura del rodeo (15/12/2026, opción A): el día del control de cada mes (el último del mes), vacas controladas, días en leche promedio,
     // proporción por etapa (0–60, 61–150, 151–305, +305) y de primera lactancia; debajo, en gris, el mismo mes del año anterior
     var EST_ET = [[0, 60, '0–60'], [61, 150, '61–150'], [151, 305, '151–305'], [306, 99999, '+305']];
     function estructuraHTML() {
@@ -6315,20 +6315,42 @@
       var ref = (DB.fecha || today()).slice(0, 7), meses = [];
       for (var q = 0; q < 12; q++) { var y = +ref.slice(0, 4), m = +ref.slice(5, 7) - q; while (m < 1) { m += 12; y--; } meses.push(y + '-' + pad2(m)); }
       if (!meses.some(function (k) { return porMes[k]; })) return '';
-      var pc = function (n, t) { return t ? Math.round(n / t * 100) + '%' : '–'; };
-      var cel = function (a, b) { return '<td>' + a + (b != null ? '<small>' + b + '</small>' : '<small>&nbsp;</small>') + '</td>'; };
+      // opción A (15/12/2026): gráfico de barras por etapa (100%) con los días en leche promedio arriba, y la tabla debajo; botón para comparar con el año anterior
+      var cmp = state.estCmp === true, pc = function (n, t) { return t ? Math.round(n / t * 100) + '%' : '–'; };
+      var cel = function (a, b) { return '<td>' + a + (cmp ? (b != null ? '<small>' + b + '</small>' : '<small>&nbsp;</small>') : '') + '</td>'; };
+      var ms = meses.slice().reverse(), W = 340, H = 190, x0 = 8, yT = 30, yB = 150, sw = (W - x0 * 2) / 12;
+      var COL = ['var(--est0)', 'var(--est1)', 'var(--est2)', 'var(--est3)'], g = '';
+      var barra = function (r, x, w, op) { var y = yB; for (var i = 0; i < 4; i++) { var hh = r.n ? r.et[i] / r.n * (yB - yT) : 0; y -= hh; if (hh > 0) g += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + hh.toFixed(1) + '" style="fill:' + COL[i] + '"' + (op ? ' opacity="' + op + '"' : '') + '><title>' + EST_ET[i][2] + ' días: ' + pc(r.et[i], r.n) + '</title></rect>'; } };
+      var maxD = 0; ms.forEach(function (k) { var M = porMes[k]; if (M) maxD = Math.max(maxD, M.r.del / M.r.n); });
+      var pts = [];
+      ms.forEach(function (k, q) {
+        var M = porMes[k], P = porMes[(+k.slice(0, 4) - 1) + k.slice(4)], cx = x0 + sw * q;
+        if (cmp && P) barra(P.r, cx + 2, sw * 0.32, 0.4);
+        if (M) { var bx = cmp ? cx + 2 + sw * 0.36 : cx + sw * 0.18, bw = cmp ? sw * 0.5 : sw * 0.64; barra(M.r, bx, bw); var dv = M.r.del / M.r.n; pts.push([bx + bw / 2, dv]); }
+        g += '<text x="' + (cx + sw / 2).toFixed(1) + '" y="' + (yB + 13) + '" text-anchor="middle" class="mlbl">' + A.MESES[+k.slice(5, 7) - 1].slice(0, 3) + '</text>';
+        if (k.slice(5, 7) === '01' || q === 0) g += '<text x="' + (cx + sw / 2).toFixed(1) + '" y="' + (yB + 25) + '" text-anchor="middle" class="myear">' + k.slice(2, 4) + '</text>';
+      });
+      // días en leche promedio: línea turquesa en la franja de arriba, con el número
+      var yD = function (v) { return 6 + (1 - v / (maxD || 1)) * 14 + 8; };
+      if (pts.length) {
+        g += '<polyline fill="none" style="stroke:var(--est-del)" stroke-width="2" points="' + pts.map(function (p) { return p[0].toFixed(1) + ',' + yD(p[1]).toFixed(1); }).join(' ') + '"/>';
+        pts.forEach(function (p) { g += '<text x="' + p[0].toFixed(1) + '" y="' + (yD(p[1]) - 3).toFixed(1) + '" text-anchor="middle" class="estdv">' + Math.round(p[1]) + '</text>'; });
+      }
+      var graf = '<svg class="mchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Proporción de vacas por etapa de lactancia y días en leche promedio, mes a mes">' + g + '</svg>' +
+        '<p class="estlg">' + EST_ET.map(function (e, i) { return '<span><i style="background:' + COL[i] + '"></i>' + e[2] + (i === 0 ? ' días' : '') + '</span>'; }).join('') + '<span class="estdl">━ días en leche promedio</span>' + (cmp ? '<span class="estant">barra clara: año anterior</span>' : '') + '</p>';
       var filas = meses.map(function (k) {
-        var M = porMes[k], ka = (+k.slice(0, 4) - 1) + k.slice(4), P = porMes[ka]; if (!M && !P) return '';
+        var M = porMes[k], ka = (+k.slice(0, 4) - 1) + k.slice(4), P = porMes[ka]; if (!M && !(cmp && P)) return '';
         var r = M && M.r, o = P && P.r;
-        return '<tr><td>' + A.MESES[+k.slice(5, 7) - 1].slice(0, 3) + ' ' + k.slice(2, 4) + (M ? '<small>' + A.fmt(M.d).slice(0, 5) + '</small>' : '<small>&nbsp;</small>') + '</td>' +
+        return '<tr><td>' + A.MESES[+k.slice(5, 7) - 1].slice(0, 3) + ' ' + k.slice(2, 4) + (M ? '<small>' + A.fmt(M.d).slice(0, 5) + '</small>' : '') + '</td>' +
           cel(r ? r.n : '–', o ? o.n : null) + cel(r ? Math.round(r.del / r.n) : '–', o ? Math.round(o.del / o.n) : null) +
           [0, 1, 2, 3].map(function (i) { return cel(r ? pc(r.et[i], r.n) : '–', o ? pc(o.et[i], o.n) : null); }).join('') +
           cel(r ? pc(r.l1, r.n) : '–', o ? pc(o.l1, o.n) : null) + '</tr>';
       }).join('');
       return '<section class="card"><h2>Estructura del rodeo</h2>' +
-        '<p class="cap" style="margin-top:0">El día del control de cada mes. Debajo, en gris, el mismo mes del año anterior.</p>' +
-        '<div class="estwrap"><table class="tbl esttbl"><thead><tr><th>Mes</th><th>Vacas</th><th>DEL</th>' + EST_ET.map(function (e) { return '<th>' + e[2] + '</th>'; }).join('') + '<th>1ª lact.</th></tr></thead><tbody>' + filas + '</tbody></table></div>' +
-        '<p class="cap">Vacas: las que tuvieron control ese día. DEL: días en leche promedio. Las etapas son días en leche. 1ª lact.: vacas de primera lactancia. Si en el mes hubo más de un control, se toma el último.</p></section>';
+        '<div class="estsg"><button data-a="estcmp" data-v="0" aria-pressed="' + !cmp + '">Últimos 12 meses</button><button data-a="estcmp" data-v="1" aria-pressed="' + cmp + '">Contra el año anterior</button></div>' +
+        graf +
+        '<div class="estwrap"><table class="tbl esttbl"><thead><tr><th>Mes</th><th>Vacas</th><th>DEL</th>' + EST_ET.map(function (e) { return '<th>' + e[2].replace('–', '–<br>') + '</th>'; }).join('') + '<th>1ª<br>lact.</th></tr></thead><tbody>' + filas + '</tbody></table></div>' +
+        '<p class="cap">El día del control de cada mes (si hubo más de uno, el último). Vacas: las que tuvieron control ese día. DEL: días en leche promedio. Las etapas son días en leche. 1ª lact.: vacas de primera lactancia.' + (cmp ? ' En gris, debajo de cada número, el mismo mes del año anterior.' : '') + '</p></section>';
     }
     var CL_PER = [['12', 'Este año'], ['24', 'Año anterior'], ['h', 'Histórico']];
     function curvasHTML() {
@@ -10301,6 +10323,7 @@
       else if (a === 'infz') { state.infZ = b.dataset.rinf === 'evo' ? 'evo' : +b.dataset.rinf; render(); }
       else if (a === 'infc') { state.infC = b.dataset.rinf; render(); }
       else if (a === 'infins') { var il = state.infInsL || []; state.infIns = b.dataset.rinf === '' ? null : il[+b.dataset.rinf] || null; render(); }
+      else if (a === 'estcmp') { state.estCmp = b.dataset.v === '1'; render(); }
       else if (a === 'evocic') { state.evoCic = !state.evoCic; render(); }
       else if (a === 'evocick') { state.evoCicK = b.dataset.cick; render(); } // data-cick: data-k lo agarraba antes el manejador de las secciones plegables
       else if (a === 'c21') { var nc2 = +b.dataset.n; state.cicloPq = state.cicloPq === nc2 ? null : nc2; render(); }
