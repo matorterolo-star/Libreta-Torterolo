@@ -1,4 +1,4 @@
-const CACHE = 'prueba-v533';
+const CACHE = 'prueba-v534';
 const FILES = ['./', 'index.html', 'app.js?v=p507', 'afosapp.js?v=1', 'xlsx.full.min.js', 'unrar.js', 'unrar-wasm.js', 'paradox.js?v=p95', 'syscaw.js?v=p507', 'fosapp.js?v=p507', 'manifest.webmanifest', 'icon2-192.png', 'icon2-512.png'];
 // al instalar, baja todo de nuevo (sin usar la memoria del navegador) para que no queden archivos de versiones distintas
 self.addEventListener('install', e => {
