@@ -5848,6 +5848,34 @@
       var pan = main.querySelector('.panel');
       var pt = main.querySelector('h1.ptitle'); if (pan && pt && !pt.querySelector('.shic')) { pt.classList.add('ptsh'); pt.insertAdjacentHTML('beforeend', '<button class="shic" data-a="panelimg" aria-label="Compartir resumen de visita" title="Compartir resumen de visita">' + ico + '</button>'); }
     }
+    /* ----- imprimir (15/12/2026, opciones A + B): en Leche, una impresora al lado de compartir en cada tarjeta (imprime esa sola)
+       y un botón «Imprimir» arriba que imprime toda la pestaña abierta; arriba de la hoja, el tambo, la fecha y el programa ----- */
+    var PRT_IC = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    function vetImprimir(main, tab) {
+      if (!esVet()) return;
+      var cards = main.querySelectorAll('section.card.consh'); if (!cards.length) return;
+      Array.prototype.forEach.call(cards, function (sec) {
+        if (sec.querySelector('.pric')) return;
+        sec.classList.add('conpr');
+        var sh = sec.querySelector('.shic'); if (sh) sh.insertAdjacentHTML('afterend', '<button class="shic pric" data-a="cardprt" aria-label="Imprimir este informe" title="Imprimir">' + PRT_IC + '</button>');
+      });
+      var rv = main.querySelector('.rvolver');
+      if (rv && !main.querySelector('.prtall')) rv.insertAdjacentHTML('beforebegin', '<button class="prtall" data-a="tabprt" data-prttab="' + tab + '">' + PRT_IC + 'Imprimir</button>');
+    }
+    function imprimir(sec) {
+      var main = $('#main'); if (!main) return;
+      var t = tamboAct(), tab = state.tab === 'leche' ? 'Leche' : state.tab === 'rodeo' ? 'Rodeo' : '', sub = state.msec && state.msec[state.tab];
+      var h2 = sec && sec.querySelector('h2'), qu = sec ? (h2 ? h2.textContent.trim() : '') : sub || '';
+      var nom = (t && t.nombre) || DB.unidad || DB.tambo || '';
+      var cab = document.createElement('div'); cab.className = 'prthead';
+      cab.innerHTML = '<b>' + esc(nom || 'Tambo') + '</b><span>' + esc([tab, qu].filter(Boolean).join(' · ')) + ' · datos al ' + A.fmt(DB.fecha || today()) + ' (' + SRC() + ') · impreso el ' + A.fmt(today()) + '</span>';
+      main.insertBefore(cab, main.firstChild);
+      if (sec) { document.body.classList.add('prt1'); sec.classList.add('prtsel'); }
+      var tt = document.title; document.title = [nom, tab, qu].filter(Boolean).join(' - ');
+      var hecho = false, fin = function () { if (hecho) return; hecho = true; document.title = tt; document.body.classList.remove('prt1'); if (sec) sec.classList.remove('prtsel'); if (cab.parentNode) cab.parentNode.removeChild(cab); window.removeEventListener('afterprint', fin); };
+      window.addEventListener('afterprint', fin);
+      setTimeout(function () { window.print(); setTimeout(fin, 60000); }, 50);
+    }
     function cargarH2C() {
       if (root.html2canvas) return Promise.resolve(root.html2canvas);
       return new Promise(function (ok, mal) { var sc = document.createElement('script'); sc.src = 'html2canvas.min.js?v=1'; sc.onload = function () { ok(root.html2canvas); }; sc.onerror = function () { mal(new Error('sin conexión')); }; document.head.appendChild(sc); });
@@ -10194,7 +10222,7 @@
       var err = iosTipHTML() + (state.error ? '<p class="error" role="alert">' + esc(state.error) + '</p>' : '');
       if (state.tab === 'tareas') main.innerHTML = err + tareasHTML();
       else if (state.tab === 'rodeo') { main.innerHTML = err + rodeoHTML(); plegarFicha(main); vetCompartir(main); }
-      else if (state.tab === 'leche') { main.innerHTML = err + lecheHTML(); plegarFicha(main); vetCompartir(main); }
+      else if (state.tab === 'leche') { main.innerHTML = err + lecheHTML(); plegarFicha(main); vetCompartir(main); vetImprimir(main, 'leche'); }
       else if (state.tab === 'panel' && panelOK()) { main.innerHTML = err + panelHTML(); vetCompartir(main); }
       else { main.innerHTML = err + buscarHTML(); updateResults(); }
       plegarNotas(main);
@@ -10426,6 +10454,8 @@
       else if (a === 'lnklista') { linksLista(); leerBloqLinks(); }
       else if (a === 'lnkbloq') { var lidb = b.dataset.l, ya = (state.bloqLinks || BLOQL).indexOf(lidb) >= 0, xr = linksMandados().filter(function (q) { return q.l === lidb; })[0]; bloquearLink(lidb, !ya, xr ? xr.n + (xr.r === 'op' ? ' (operario)' : '') + (xr.para ? ' · para ' + xr.para : '') + ' · ' + xr.f : ''); }
       else if (a === 'lnkpegbloq') { var tx = prompt('Pegá el link que querés bloquear'); var mt = tx && /#libreta=[a-f0-9]+\.[A-Za-z0-9_\-]+\.([A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+)/.exec(tx); if (tx && !mt) toast('Eso no es un link de libreta.'); else if (mt) { var pj = null; try { pj = JSON.parse(new TextDecoder().decode(unb64u(mt[1].split('.')[0]))); } catch (e) {} bloquearLink(linkId(mt[1]), true, (pj && pj.n ? pj.n + (pj.r === 'op' ? ' (operario)' : '') + ' · ' + pj.f : 'pegado')); } }
+      else if (a === 'cardprt') { var spr = b.closest('section.card'); if (spr) imprimir(spr); }
+      else if (a === 'tabprt') imprimir(null);
       else if (a === 'cardimg') { var scd = b.closest('section.card'); if (scd) compartirCard(scd); }
       else if (a === 'shdos') shDesdeSheet('gt');
       else if (a === 'shgraf') shDesdeSheet('g');
