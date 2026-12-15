@@ -6347,7 +6347,7 @@
           cel(r ? pc(r.l1, r.n) : '–', o ? pc(o.l1, o.n) : null) + '</tr>';
       }).join('');
       return '<section class="card"><h2>Estructura del rodeo</h2>' +
-        '<div class="estsg"><button data-a="estcmp" data-v="0" aria-pressed="' + !cmp + '">Últimos 12 meses</button><button data-a="estcmp" data-estv="1" aria-pressed="' + cmp + '">Contra el año anterior</button></div>' +
+        '<div class="estsg"><button data-a="estcmp" data-estv="0" aria-pressed="' + !cmp + '">Últimos 12 meses</button><button data-a="estcmp" data-estv="1" aria-pressed="' + cmp + '">Contra el año anterior</button></div>' +
         graf +
         '<div class="estwrap"><table class="tbl esttbl"><thead><tr><th>Mes</th><th>Vacas</th><th>DEL</th>' + EST_ET.map(function (e) { return '<th>' + e[2].replace('–', '–<br>') + '</th>'; }).join('') + '<th>1ª<br>lact.</th></tr></thead><tbody>' + filas + '</tbody></table></div>' +
         '<p class="cap">El día del control de cada mes (si hubo más de uno, el último). Vacas: las que tuvieron control ese día. DEL: días en leche promedio. Las etapas son días en leche. 1ª lact.: vacas de primera lactancia.' + (cmp ? ' En gris, debajo de cada número, el mismo mes del año anterior.' : '') + '</p></section>';
