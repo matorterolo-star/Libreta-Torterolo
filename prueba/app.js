@@ -6060,7 +6060,7 @@
       'Lectura del tambo': 'Lo que dicen los números, en palabras', 'Proyección de guachera': 'Terneras en la guachera, semana a semana', 'Partos por mes': 'Los partos que se vienen', 'Rodeo por mes': 'Ordeñe, secas y preparto que se vienen',
       'Tasas cada 21 días': 'Servicio y concepción de cada ciclo', 'Reproducción por lactancia': 'Servidas, concepción y preñez de 1ª a 4ª+', 'Evolución': 'La zafra en curso y las cerradas, lado a lado', 'Tactos de la zafra': 'Preñez de cada tacto de la temporada',
       'Índice del tambo': 'Las mejores y las peores vacas', 'Condición corporal': 'Al secado, al parto, a los 30 días y en la lactancia',
-      'Últimos 12 meses': 'Litros y sólidos por vaca, mes a mes', 'Por lote': 'Litros y días en leche de cada lote', 'Mastitis': 'Casos, repetidos y cuándo aparecen', 'Curva de lactancia': 'Primíparas y multíparas según días en leche',
+      'Últimos 12 meses': 'Litros y sólidos por vaca, mes a mes', 'Por lote': 'Litros y días en leche de cada lote', 'Mastitis': 'Casos, repetidos y cuándo aparecen', 'Curva de lactancia': 'Primíparas y multíparas según días en leche', 'Estructura del rodeo': 'El día del control, mes a mes: etapas de lactancia y primíparas',
       'Top 5 del control': 'Las que más litros dieron', 'Cayeron más': 'Las que bajaron 20% o más', 'Por lactancia y por tercio': 'Litros según lactancia y días en leche',
       'tactarvq': 'Servidas sin tacto posterior', 'secar': 'Preñadas cerca del parto', 'partos': 'Partos probables de las próximas semanas', 'atrasados': 'Preñadas con el parto vencido hace más de 30 días',
       'venta': 'Las que cumplen tu criterio de venta', 'insem': 'Liquidación por número de servicio'
@@ -6292,6 +6292,44 @@
       });
       return '<svg class="mchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Curva de lactancia: litros por día según días en leche">' + s + '</svg>';
     }
+    // Estructura del rodeo (15/12/2026, opción B): el día del control de cada mes (el último del mes), vacas controladas, días en leche promedio,
+    // proporción por etapa (0–60, 61–150, 151–305, +305) y de primera lactancia; debajo, en gris, el mismo mes del año anterior
+    var EST_ET = [[0, 60, '0–60'], [61, 150, '61–150'], [151, 305, '151–305'], [306, 99999, '+305']];
+    function estructuraHTML() {
+      if (!DB.hist) return '';
+      var porDia = {};
+      var suma = function (h) {
+        if (!h || !h.ct || !h.ct.length || !h.pa || !h.pa.length) return;
+        h.ct.forEach(function (c) {
+          if (!(c[1] > 0)) return;
+          var p = null; for (var i = h.pa.length - 1; i >= 0; i--) if (h.pa[i][0] <= c[0]) { p = h.pa[i]; break; } if (!p) return;
+          var del = A.diffDays(c[0], p[0]); if (del < 0 || del > 1000) return;
+          var lac = p[1] || (h.pa.indexOf(p) + 1), D = porDia[c[0]] || (porDia[c[0]] = { n: 0, del: 0, et: [0, 0, 0, 0], l1: 0 });
+          D.n++; D.del += del; D.et[del <= 60 ? 0 : del <= 150 ? 1 : del <= 305 ? 2 : 3]++; if (lac === 1) D.l1++;
+        });
+      };
+      DB.animales.forEach(function (a) { suma(DB.hist[a.rp]); });
+      (DB.bajas || []).forEach(function (b) { suma(DB.hist[b.key]); });
+      // el último control del mes con al menos 10 vacas
+      var porMes = {}; Object.keys(porDia).sort().forEach(function (d) { if (porDia[d].n >= 10) porMes[d.slice(0, 7)] = { d: d, r: porDia[d] }; });
+      var ref = (DB.fecha || today()).slice(0, 7), meses = [];
+      for (var q = 0; q < 12; q++) { var y = +ref.slice(0, 4), m = +ref.slice(5, 7) - q; while (m < 1) { m += 12; y--; } meses.push(y + '-' + pad2(m)); }
+      if (!meses.some(function (k) { return porMes[k]; })) return '';
+      var pc = function (n, t) { return t ? Math.round(n / t * 100) + '%' : '–'; };
+      var cel = function (a, b) { return '<td>' + a + (b != null ? '<small>' + b + '</small>' : '<small>&nbsp;</small>') + '</td>'; };
+      var filas = meses.map(function (k) {
+        var M = porMes[k], ka = (+k.slice(0, 4) - 1) + k.slice(4), P = porMes[ka]; if (!M && !P) return '';
+        var r = M && M.r, o = P && P.r;
+        return '<tr><td>' + A.MESES[+k.slice(5, 7) - 1].slice(0, 3) + ' ' + k.slice(2, 4) + (M ? '<small>' + A.fmt(M.d).slice(0, 5) + '</small>' : '<small>&nbsp;</small>') + '</td>' +
+          cel(r ? r.n : '–', o ? o.n : null) + cel(r ? Math.round(r.del / r.n) : '–', o ? Math.round(o.del / o.n) : null) +
+          [0, 1, 2, 3].map(function (i) { return cel(r ? pc(r.et[i], r.n) : '–', o ? pc(o.et[i], o.n) : null); }).join('') +
+          cel(r ? pc(r.l1, r.n) : '–', o ? pc(o.l1, o.n) : null) + '</tr>';
+      }).join('');
+      return '<section class="card"><h2>Estructura del rodeo</h2>' +
+        '<p class="cap" style="margin-top:0">El día del control de cada mes. Debajo, en gris, el mismo mes del año anterior.</p>' +
+        '<div class="estwrap"><table class="tbl esttbl"><thead><tr><th>Mes</th><th>Vacas</th><th>DEL</th>' + EST_ET.map(function (e) { return '<th>' + e[2] + '</th>'; }).join('') + '<th>1ª lact.</th></tr></thead><tbody>' + filas + '</tbody></table></div>' +
+        '<p class="cap">Vacas: las que tuvieron control ese día. DEL: días en leche promedio. Las etapas son días en leche. 1ª lact.: vacas de primera lactancia. Si en el mes hubo más de un control, se toma el último.</p></section>';
+    }
     var CL_PER = [['12', 'Este año'], ['24', 'Año anterior'], ['h', 'Histórico']];
     function curvasHTML() {
       if (!document.getElementById('clCss')) { var st = document.createElement('style'); st.id = 'clCss'; st.textContent = ':root{--cl1:#C9A227;--cl2:#12274A;--clm:#0E7C86}@media (prefers-color-scheme:dark){:root{--cl1:#E3B84A;--cl2:#7FA8EE;--clm:#5FD0D8}}.clp{fill:none;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}.cltbl{font-size:14px}.cltbl th,.cltbl td{padding-left:4px;padding-right:4px}.cltbl td small{color:var(--muted);font-weight:600}.cltbl tr[data-clmes]{cursor:pointer}.cltbl tr.on td{background:color-mix(in srgb,var(--clm) 16%,transparent)}.clclave{margin:6px 0 0;font-size:14px;color:var(--ink);line-height:1.45}.cltbl td:first-child{white-space:nowrap}.cltbl td:first-child small{font-size:11px}.cltbl tr.clvac td,.cltbl tr.clpoco td{color:var(--muted)}.cltbl tr.clpoco td b{color:var(--muted)}.cltbl th small{font-weight:600}'; document.head.appendChild(st); }
@@ -6473,7 +6511,7 @@
             sub: (i + 1) + 'º · ' + (pv != null ? 'antes ' + nf(pv, 1) + ' L (' + (d >= 0 ? '+' : '−') + nf(Math.abs(d), 1) + ')' : 'sin control anterior') + ' · ' + v.del + ' días en leche · ' + (v.n === 1 ? '1ª lactancia' : v.n + 'ª lactancia') });
         }).join('') + '</section>';
       var grp = function (t, html) { return html ? '<p class="grp">' + t + '</p><div class="glist">' + html + '</div>' : ''; };
-      return '<h1 class="ptitle">Leche</h1>' + mosaicoHTML('leche', [['Control', res + ctlGrafHTML(V)], ['Evolución', evolHTML() + curvasHTML()], ['Las vacas', porLote + top5 + caida + tabla], ['Mastitis', mastitisHTML()], ['RCS', celulasHTML()], (function () { var vh = state.rindVer ? rindVisorHTML() : null; return vh ? ['Siempre abajo', vh, true, '<button class="rvolver" data-rindver=""><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver al listado</button>'] : ['Siempre abajo', rindListaHTML()]; })()]);
+      return '<h1 class="ptitle">Leche</h1>' + mosaicoHTML('leche', [['Control', res + ctlGrafHTML(V)], ['Evolución', evolHTML() + curvasHTML() + estructuraHTML()], ['Las vacas', porLote + top5 + caida + tabla], ['Mastitis', mastitisHTML()], ['RCS', celulasHTML()], (function () { var vh = state.rindVer ? rindVisorHTML() : null; return vh ? ['Siempre abajo', vh, true, '<button class="rvolver" data-rindver=""><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver al listado</button>'] : ['Siempre abajo', rindListaHTML()]; })()]);
     }
 
     /* ----- activación por tambo: links firmados por el Dr. Mauro Torterolo ----- */
