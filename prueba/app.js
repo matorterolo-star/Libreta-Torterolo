@@ -3381,12 +3381,15 @@
         return y;
       });
     }
+    // ciclos de 21 días de una zafra, compactos para la foto (15/12/2026): [n, aptas, servidas, servicios preñados, servicios vacíos, preñadas, cerrado]
+    function cicComp(C, fin) { return C.filter(function (c) { return c.ini <= fin; }).map(function (c) { return [c.n, c.aptas, c.serv, c.sOk, c.sMal, c.pren, c.cerrado ? 1 : 0]; }); }
     function fotoZafra(an, i0, f0, corte, pev, ref) {
       var A2 = anAl(an, corte, ref), Z = A.zafraPren(A2, esPren, esVacia, i0, f0, pev, corte);
       var Q = A.pren150(A2, esPren, esVacia, i0, f0 < corte ? f0 : corte, pev, corte), R = zafResumen(Z, i0, Q), Q2 = [];
       try { Q2 = A.pren150(A2, esPren, esVacia, i0, f0 < corte ? f0 : corte, pev, corte, 200).filter(function (r) { return !r.excl; }); } catch (e) {}
       R.n200 = Q2.length; R.ok200 = Q2.filter(function (r) { return r.ok; }).length;
-      return { ini: i0, fin: f0, corte: corte, hecha: ref, rec: A.diffDays(ref, corte) > 60, cont: esCont(), pev: pev, R: R, L: lacResumen(Z) };
+      var CC = null; try { CC = cicComp(A.ciclos21(A2, esPren, i0, pev, corte), f0); } catch (e) {}
+      return { ini: i0, fin: f0, corte: corte, hecha: ref, rec: A.diffDays(ref, corte) > 60, cont: esCont(), pev: pev, R: R, L: lacResumen(Z), CC: CC };
     }
     // arma las fotos que faltan de las zafras cerradas (hasta 5 para atrás, con la historia que tenga el respaldo)
     function fotosZafras(an, ini, pev, ref) {
@@ -3398,6 +3401,8 @@
         var corte = zafCorte(i0, ref); if (!corte) continue;
         try { F[k] = fotoZafra(an, i0, finZaf(i0), corte, pev, ref); nuevo = true; } catch (e) {}
       }
+      // fotos hechas antes de guardar los ciclos: se les suman con la historia cortada a su fecha de cierre (como una zafra reconstruida)
+      Object.keys(F).forEach(function (k) { var f = F[k]; if (k.slice(-sk.length - 1) !== '|' + sk || !f || f.CC || f.ini < desde) return; try { f.CC = cicComp(A.ciclos21(anAl(an, f.corte, ref), esPren, f.ini, f.pev || pev, f.corte), f.fin); nuevo = true; } catch (e) {} });
       if (nuevo) { DB.fotosZaf = F; setTimeout(function () { saveDB(); }, 0); }
       return nuevo;
     }
@@ -3453,7 +3458,7 @@
       if (!document.getElementById('lzCss')) {
         var st = document.createElement('style'); st.id = 'lzCss';
         st.textContent = '.lztbl td.lzm{color:#B3261E}.lztbl td.lzm small{color:#B3261E;opacity:.85}@media (prefers-color-scheme:dark){.lztbl td.lzm,.lztbl td.lzm small{color:#F2B8B5}}' +
-          '.evlac{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:3px;font-size:14px;margin:4px 0 2px}.evlac th{font-size:12px;color:var(--muted);font-weight:600;text-align:center}.evlac th:first-child{width:24%}.evlac td:first-child{font-weight:600;text-align:left}.evlac td.evc{text-align:center;padding:7px 0;border-radius:8px;background:var(--chip,rgba(127,127,127,.10))}.evlac td.evtot{background:transparent;font-weight:700}.evlac td.evmal{background:rgba(226,75,74,.16);color:#A32D2D}.evlac td.evbien{background:rgba(29,158,117,.16);color:#0F6E56}.evlac td.evpoc{color:var(--muted)}.evlac .evcur{opacity:.6}@media (prefers-color-scheme:dark){.evlac td.evmal{color:#F2B8B5}.evlac td.evbien{color:#9FE1CB}}' +
+          '.evcic{display:flex;width:100%;align-items:center;gap:8px;margin:14px 0 6px;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer}.evcic span{font-weight:700}.evcic small{flex:1;color:var(--muted);font-size:12.5px}.evcic em{font-style:normal;color:var(--muted)}.evcick{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0 8px}.evcick button{min-height:38px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-size:13.5px;font-weight:600}.evcick button[aria-pressed=true]{background:var(--navy);border-color:var(--navy);color:#fff}' + '.evlac{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:3px;font-size:14px;margin:4px 0 2px}.evlac th{font-size:12px;color:var(--muted);font-weight:600;text-align:center}.evlac th:first-child{width:24%}.evlac td:first-child{font-weight:600;text-align:left}.evlac td.evc{text-align:center;padding:7px 0;border-radius:8px;background:var(--chip,rgba(127,127,127,.10))}.evlac td.evtot{background:transparent;font-weight:700}.evlac td.evmal{background:rgba(226,75,74,.16);color:#A32D2D}.evlac td.evbien{background:rgba(29,158,117,.16);color:#0F6E56}.evlac td.evpoc{color:var(--muted)}.evlac .evcur{opacity:.6}@media (prefers-color-scheme:dark){.evlac td.evmal{color:#F2B8B5}.evlac td.evbien{color:#9FE1CB}}' +
           '.evotbl{font-size:14px}.evotbl th:first-child{width:31%}.evotbl tr.pzest td{font-size:12px;color:var(--muted);font-weight:600}.evotbl td:not(:first-child){white-space:nowrap}.evotbl td small{display:block!important}.evotbl td:first-child small{display:inline!important}.pzin{margin:0 0 14px}.evotbl tr[data-evo]{cursor:pointer}.evotbl tr[data-evo]>td:first-child b{border-bottom:1.5px dotted currentColor}.lztbl tr[data-lz]{cursor:pointer}.lztbl tr[data-lz]>td:first-child b{border-bottom:1.5px dotted currentColor}.lztbl tr.lzab>td{background:var(--chip,rgba(127,127,127,.12))}' +
           '.lztbl tr.lzdet td{text-align:left;white-space:normal;padding:4px 6px 10px;font-size:13.5px;border-top:0}.lzvs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.lzvs button{font:inherit;font-size:13px;padding:4px 9px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}';
         document.head.appendChild(st);
@@ -3504,9 +3509,9 @@
       if (DB.fuente !== 'syscaw' || !DB.hist || esOperario()) return '';
       var D; try { D = prenDatos(); } catch (e) { return ''; }
       var F = DB.fotosZaf || {}, sk = '|' + fotoSel();
-      var cols = Object.keys(F).filter(function (k) { return k.slice(-sk.length) === sk; }).sort().slice(-4).map(function (k) { var f = F[k]; return { y: +k.slice(0, 4), lbl: zafLbl(f.ini) + (f.rec ? '*' : ''), L: f.L, R: f.R, estado: 'Cerrada' }; });
+      var cols = Object.keys(F).filter(function (k) { return k.slice(-sk.length) === sk; }).sort().slice(-4).map(function (k) { var f = F[k]; return { y: +k.slice(0, 4), lbl: zafLbl(f.ini) + (f.rec ? '*' : ''), L: f.L, R: f.R, CC: f.CC, estado: 'Cerrada' }; });
       var Z0 = D.Zs[0];
-      if (Z0 && !Z0.F && Z0.Z && Z0.R && Z0.R.n0 && (!cols.length || cols[cols.length - 1].y < +Z0.ini.slice(0, 4))) cols.push({ y: +Z0.ini.slice(0, 4), lbl: zafLbl(Z0.ini), L: lacResumen(Z0.Z), R: Z0.R, cur: true, estado: Z0.estado });
+      if (Z0 && !Z0.F && Z0.Z && Z0.R && Z0.R.n0 && (!cols.length || cols[cols.length - 1].y < +Z0.ini.slice(0, 4))) cols.push({ y: +Z0.ini.slice(0, 4), lbl: zafLbl(Z0.ini), L: lacResumen(Z0.Z), R: Z0.R, cur: true, estado: Z0.estado, ini: Z0.ini });
       if (!cols.length) return '';
       cols = cols.slice(-4);
       var gris = 'color:var(--muted)';
@@ -3538,10 +3543,33 @@
           '<p class="cap">' + (dias ? 'Rojo: 10 días o más arriba del tambo en esa zafra. Verde: 10 días o más abajo.' : 'Rojo: 5 puntos o más abajo del tambo en esa zafra. Verde: 5 o más arriba.') + ' Sin color los grupos de menos de 10 vacas. Más claro, la zafra que todavía no cerró.</p>';
       }
       var pev = D.pev;
+      // Ciclos de 21 días por zafra (15/12/2026): desplegable, cerrado por defecto; tabla ciclo × zafra (opción 1) con Servicio / Concepción / Preñez
+      var cic = '';
+      if (cols.some(function (c) { return c.CC && c.CC.length; }) || cols.some(function (c) { return c.cur; })) {
+        var abC = !!state.evoCic, kC = state.evoCicK || 'p';
+        if (abC) cols.forEach(function (c) { if (c.cur && !c.CC) { try { c.CC = cicComp(A.ciclos21(D.an, esPren, c.ini, pev, D.ref), finZaf(c.ini)); } catch (e) { c.CC = []; } } });
+        var val = function (r) { if (!r) return null; if (kC === 's') return r[1] ? r[2] / r[1] * 100 : null; if (kC === 'c') return r[6] && r[3] + r[4] ? r[3] / (r[3] + r[4]) * 100 : null; return r[6] && r[1] ? r[5] / r[1] * 100 : null; };
+        var nMax = 0; cols.forEach(function (c) { (c.CC || []).forEach(function (r) { if (r[0] > nMax) nMax = r[0]; }); });
+        var filasC = '';
+        for (var n = 1; n <= nMax; n++) {
+          var prev = cols.filter(function (c) { return !c.cur; }).map(function (c) { return val((c.CC || []).filter(function (r) { return r[0] === n; })[0]); }).filter(function (x) { return x != null; });
+          var pm = prev.length >= 2 ? prev.reduce(function (a, b) { return a + b; }, 0) / prev.length : null;
+          filasC += '<tr><td>' + n + '</td>' + cols.map(function (c) {
+            var r = (c.CC || []).filter(function (x) { return x[0] === n; })[0], v = val(r), cls = '';
+            if (v != null && c.cur && pm != null) cls = v - pm <= -5 ? ' evmal' : v - pm >= 5 ? ' evbien' : '';
+            return '<td class="evc' + cls + (c.cur ? ' evcur' : '') + '">' + (v == null ? (r && c.cur && kC !== 's' ? '<small>en curso</small>' : '–') : Math.round(v) + '%') + '</td>';
+          }).join('') + '</tr>';
+        }
+        cic = '<button class="evcic" data-a="evocic" aria-expanded="' + abC + '"><span>Ciclos de 21 días</span><small>comparar las zafras ciclo a ciclo</small><em>' + (abC ? '▴' : '▾') + '</em></button>' +
+          (!abC ? '' : '<div class="evcicb"><div class="evcick">' + [['s', 'Servicio'], ['c', 'Concepción'], ['p', 'Preñez']].map(function (o) { return '<button data-a="evocick" data-k="' + o[0] + '" aria-pressed="' + (kC === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>' +
+            (nMax ? '<table class="evlac"><thead><tr><th>Ciclo</th>' + cols.map(function (c) { return '<th' + (c.cur ? ' class="evcur"' : '') + '>' + c.lbl.replace('Zafra ', 'Z') + '</th>'; }).join('') + '</tr></thead><tbody>' + filasC + '</tbody></table>' +
+              '<p class="cap">' + (kC === 's' ? 'Servicio: servidas sobre las aptas de cada ciclo.' : kC === 'c' ? 'Concepción: servicios preñados sobre los servicios con tacto de cada ciclo cerrado.' : 'Preñez: preñadas sobre las aptas de cada ciclo cerrado.') + ' La zafra en curso, resaltada; rojo o verde si está 5 puntos o más abajo o arriba del promedio de las zafras anteriores en ese ciclo. Las cerradas quedan como estaban al cierre.</p>'
+              : '<p class="cap">Todavía no hay ciclos guardados para comparar.</p>') + '</div>');
+      }
       return '<section class="card"><h2>Evolución</h2>' + (prenOK() ? prenHTML(true) : '') +
         '<h3 class="vh3">Zafras</h3><p class="cap" style="margin-top:0">' + (cols.some(function (c) { return /\*/.test(c.lbl); }) ? '* reconstruida con la historia del respaldo · ' : '') + 'en gris, la zafra que todavía no cerró</p>' +
         '<table class="tbl rtbl titbl lztbl evotbl"><thead><tr><th></th>' + cols.map(function (c) { return '<th' + (c.cur ? ' style="' + gris + '"' : '') + '>' + c.lbl.replace('Zafra ', 'Z') + '</th>'; }).join('') + '</tr></thead><tbody>' + filas + '</tbody></table>' +
-        graf + '<p class="cap">Tocá Servidas, Preñez total, Concepción o los intervalos para verlos por lactancia. Parto–1er servicio: abajo, el de las paridas dentro de la zafra. ' +
+        graf + cic + '<p class="cap">Tocá Servidas, Preñez total, Concepción o los intervalos para verlos por lactancia. Parto–1er servicio: abajo, el de las paridas dentro de la zafra. ' +
         '<b>En curso</b> hasta el último servicio que cuenta; <b>provisoria</b> hasta que se cierra; <b>cerrada</b>: ' + (esCont() ? 'el 15 de marzo del año siguiente' : 'con el último tacto antes del primer servicio de la zafra siguiente') + '. Al cerrarse sus números se guardan fijos y ya no cambian. ' +
         '<b>Vacas en la zafra:</b> vacas con al menos un parto, en el rodeo al inicio de servicios o paridas después, no preñadas al inicio y paridas al menos ' + pev + ' días (espera voluntaria) antes del último servicio que cuenta. Las vaquillonas entran cuando paren. ' +
         '<b>Servidas:</b> vacas en la zafra con al menos un servicio. ' +
@@ -10235,6 +10263,8 @@
       else if (a === 'infz') { state.infZ = b.dataset.rinf === 'evo' ? 'evo' : +b.dataset.rinf; render(); }
       else if (a === 'infc') { state.infC = b.dataset.rinf; render(); }
       else if (a === 'infins') { var il = state.infInsL || []; state.infIns = b.dataset.rinf === '' ? null : il[+b.dataset.rinf] || null; render(); }
+      else if (a === 'evocic') { state.evoCic = !state.evoCic; render(); }
+      else if (a === 'evocick') { state.evoCicK = b.dataset.k; render(); }
       else if (a === 'c21') { var nc2 = +b.dataset.n; state.cicloPq = state.cicloPq === nc2 ? null : nc2; render(); }
       else if (a === 'ini21def') ini21Default();
       else if (a === 'pzab') { state.pzAb = !state.pzAb; render(); }
