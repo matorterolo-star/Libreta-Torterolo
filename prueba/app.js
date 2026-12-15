@@ -6347,7 +6347,7 @@
           cel(r ? pc(r.l1, r.n) : '–', o ? pc(o.l1, o.n) : null) + '</tr>';
       }).join('');
       return '<section class="card"><h2>Estructura del rodeo</h2>' +
-        '<div class="estsg"><button data-a="estcmp" data-v="0" aria-pressed="' + !cmp + '">Últimos 12 meses</button><button data-a="estcmp" data-v="1" aria-pressed="' + cmp + '">Contra el año anterior</button></div>' +
+        '<div class="estsg"><button data-a="estcmp" data-v="0" aria-pressed="' + !cmp + '">Últimos 12 meses</button><button data-a="estcmp" data-estv="1" aria-pressed="' + cmp + '">Contra el año anterior</button></div>' +
         graf +
         '<div class="estwrap"><table class="tbl esttbl"><thead><tr><th>Mes</th><th>Vacas</th><th>DEL</th>' + EST_ET.map(function (e) { return '<th>' + e[2].replace('–', '–<br>') + '</th>'; }).join('') + '<th>1ª<br>lact.</th></tr></thead><tbody>' + filas + '</tbody></table></div>' +
         '<p class="cap">El día del control de cada mes (si hubo más de uno, el último). Vacas: las que tuvieron control ese día. DEL: días en leche promedio. Las etapas son días en leche. 1ª lact.: vacas de primera lactancia.' + (cmp ? ' En gris, debajo de cada número, el mismo mes del año anterior.' : '') + '</p></section>';
@@ -10323,7 +10323,7 @@
       else if (a === 'infz') { state.infZ = b.dataset.rinf === 'evo' ? 'evo' : +b.dataset.rinf; render(); }
       else if (a === 'infc') { state.infC = b.dataset.rinf; render(); }
       else if (a === 'infins') { var il = state.infInsL || []; state.infIns = b.dataset.rinf === '' ? null : il[+b.dataset.rinf] || null; render(); }
-      else if (a === 'estcmp') { state.estCmp = b.dataset.v === '1'; render(); }
+      else if (a === 'estcmp') { state.estCmp = b.dataset.estv === '1'; render(); }
       else if (a === 'evocic') { state.evoCic = !state.evoCic; render(); }
       else if (a === 'evocick') { state.evoCicK = b.dataset.cick; render(); } // data-cick: data-k lo agarraba antes el manejador de las secciones plegables
       else if (a === 'c21') { var nc2 = +b.dataset.n; state.cicloPq = state.cicloPq === nc2 ? null : nc2; render(); }
