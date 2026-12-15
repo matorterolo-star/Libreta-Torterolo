@@ -1443,6 +1443,14 @@
     // preñada con celo después del tacto preñada (con la historia; sin historia, lo que dijo el respaldo)
     function celoDe(a) { if (!DB.hist || !DB.hist[a.rp]) return !!a.celo; var pt = postTacto(a); return !!(pt && pt[1] === 'C'); }
     var ALR_SVG = '<svg class="alr-ic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3.5 2.5 20h19z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M12 10v4.5M12 17.2v.3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+    // nombre para la ficha (14/12/2026): SysCaw arma el nombre como "PADRE MADRE-letra" ("VIPER 4480-C", "Desc 4711-" = padre desconocido);
+    // eso ya está en Identificación y "Desc" se confundía con descarte: no se muestra. Los nombres de verdad, sí
+    function nombreVis(a) {
+      var n = String(a.nombre || '').trim(); if (!n) return '';
+      var m = /^(\S+)\s+(\d+)-\w*$/.exec(n), h = DB.hist && DB.hist[a.rp];
+      if (m && (!h || !h.ma || String(h.ma) === m[2] || /^desc$/i.test(m[1]))) return '';
+      return n;
+    }
     function labelOf(a) {
       var pt = postTacto(a); if (pt) return pt[1] === 'S' ? 'Preñada + servicio' : 'Preñada + celo';
       if (a.cat === 'ternera' && a.estado === 'sin') return 'Ternera';
@@ -5727,7 +5735,7 @@
         col = 'vacia'; tit = 'Descarte' + (mot ? ' por ' + String(mot).toLowerCase() : '');
         // opción B2 (nov 2026): motivo en el título; casilleros desde, último servicio y tacto
         var dD = a.dFecha ? A.diffDays(t, a.dFecha) : null, servD = a.sFecha && (!a.pFecha || a.sFecha > a.pFecha) && !/^celo/i.test(a.toro || '') ? A.fmt(a.sFecha).slice(0, 5) + (a.sFecha.slice(0, 4) !== String(t).slice(0, 4) ? '/' + a.sFecha.slice(2, 4) : '') : '';
-        extra = ''; grid = '<div class="fgrid">' + [[a.dFecha ? 'Desde ' + A.fmt(a.dFecha).slice(0, 5) : 'Desde', a.dFecha ? (dD != null && dD >= 0 ? dD + (dD === 1 ? ' día' : ' días') : A.fmt(a.dFecha).slice(0, 5)) : ''], ['Último servicio', servD], [a.tFecha ? 'Tacto ' + A.fmt(a.tFecha).slice(0, 5) : 'Tacto', a.tFecha ? esc(a.result || '') || '–' : 'sin tacto']].filter(function (x) { return x[1]; }).map(function (x) { return '<div><span>' + x[0] + '</span><b>' + x[1] + '</b></div>'; }).join('') + '</div>';
+        extra = ''; grid = '<div class="fgrid">' + [[a.dFecha ? 'Descartada el ' + A.fmt(a.dFecha) : 'Descartada', a.dFecha ? (dD != null && dD >= 0 ? 'hace ' + dD + (dD === 1 ? ' día' : ' días') : A.fmt(a.dFecha)) : ''], ['Último servicio', servD], [a.tFecha ? 'Tacto ' + A.fmt(a.tFecha).slice(0, 5) : 'Tacto', a.tFecha ? esc(a.result || '') || '–' : 'sin tacto']].filter(function (x) { return x[1]; }).map(function (x) { return '<div><span>' + x[0] + '</span><b>' + x[1] + '</b></div>'; }).join('') + '</div>';
         if (grid === '<div class="fgrid"></div>') grid = '';
       }
       return '<section class="fest" style="--c:var(--' + col + ')"><div class="ftit">' + tit + '</div>' + (grid || (sub ? '<div class="fsub">' + sub + '</div>' : '')) + extra + '</section>';
@@ -5739,7 +5747,7 @@
       var ls = h && h.ev.length ? h.ev[h.ev.length - 1] : null, lt = h && h.ta.length ? h.ta[h.ta.length - 1] : null;
       var codes = DB.codes || {};
       return '<button class="backbtn" data-a="back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver</button>' +
-        '<header class="fh baja"><div class="fhtag">' + tagSVG(a.rp, 118, true) + '</div><div class="fhinfo"><div class="nm">' + esc(a.nombre || 'Sin nombre') + '</div>' +
+        '<header class="fh baja"><div class="fhtag">' + tagSVG(a.rp, 118, true) + '</div><div class="fhinfo">' + (nombreVis(a) ? '<div class="nm">' + esc(nombreVis(a)) + '</div>' : '') + '' +
         '<div class="fhchips">' + (a.cat ? '<span class="chip cat">' + CATL[a.cat] + '</span>' : '') + '<span class="chip ' + a.bTipo + '">' + BAJA[a.bTipo] + '</span></div></div></header>' +
         '<div class="bajabox"><b>' + esc(bajaTxt(a).toUpperCase()) + '</b>' + (a.bCausa ? '<span>Causa: ' + esc(a.bCausa) + '</span>' : '') + '</div>' +
         (function (x) { return x ? '<section class="card datos">' + x + '</section>' : ''; })(kv([
@@ -5784,7 +5792,7 @@
       var madre = madreHTML(h);
       return '<button class="backbtn" data-a="back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver</button>' +
         // debajo de la caravana, una sola palabra: ordeñe, seca, vaquillona o ternera
-        '<header class="fh"><div class="fhtag">' + tagSVG(a.rp, 118, false, tagCls(a)) + '<div class="fhlote" style="text-align:center;margin-top:6px;max-width:118px;font-size:15px;font-weight:700;line-height:1.2">' + (enPreparto(a) ? 'Preparto' : ({ vaca: 'Ordeñe', seca: 'Seca', vaquillona: 'Vaquillona', ternera: 'Ternera' }[a.cat] || '')) + '</div>' + (a.pN > 0 && a.cat !== 'vaquillona' && a.cat !== 'ternera' ? '<div class="fhlac" style="text-align:center;max-width:118px;margin-top:1px;font-size:14px;font-weight:500;color:var(--muted)">' + a.pN + 'ª lactancia</div>' : '') + '</div><div class="fhinfo"><div class="nm">' + esc(a.nombre || 'Sin nombre') + '</div>' +
+        '<header class="fh"><div class="fhtag">' + tagSVG(a.rp, 118, false, tagCls(a)) + '<div class="fhlote" style="text-align:center;margin-top:6px;max-width:118px;font-size:15px;font-weight:700;line-height:1.2">' + (enPreparto(a) ? 'Preparto' : ({ vaca: 'Ordeñe', seca: 'Seca', vaquillona: 'Vaquillona', ternera: 'Ternera' }[a.cat] || '')) + '</div>' + (a.pN > 0 && a.cat !== 'vaquillona' && a.cat !== 'ternera' ? '<div class="fhlac" style="text-align:center;max-width:118px;margin-top:1px;font-size:14px;font-weight:500;color:var(--muted)">' + a.pN + 'ª lactancia</div>' : '') + '</div><div class="fhinfo">' + (nombreVis(a) ? '<div class="nm">' + esc(nombreVis(a)) + '</div>' : '') + '' +
         '<div class="fhchips">' + chip(a) + (repetidora(a) ? SELLO_REP : '') + (a.rech && (a.cat === 'ternera' || atrasoFicha(a)) ? '<span class="chip descarte">Descarte</span>' : '') + (!esOperario() && paraVenta(a) ? '<span class="chip venta2">Para venta</span>' : '') + (atrasoFicha(a) ? '<span class="chip venta2">Parto atrasado</span>' : '') + '</div></div>' + idxBadge(a) + '</header>' + idxInfoHTML(a) +
         rindFranja(a) + fest + (datos ? '<section class="card datos">' + datos + '</section>' : '') +
         (h && h.ct.length ? '<section class="card"><h2>Control lechero</h2>' + prodHistHTML(a, h) + '</section>' : (bars(a.pr || []) ? '<section class="card"><h2>Control lechero</h2>' + bars(a.pr) + '</section>' : '')) +
