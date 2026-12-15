@@ -310,7 +310,8 @@
         var key = 'd' + id, cat = x.pa.length ? 'vaca' : 'vaquillona';
         bajas.push({ key: key, rp: rp, nombre: tx(a.Ani_Nombre) || null, cat: cat, u: a.Est_IdEstablecimiento, dFecha: null, bFecha: bF, bTipo: tipo, bCausa: causa && !/sin dato|desconoc|otro/i.test(causa) ? causa : null });
         if (bF >= desdeHist) {
-          var paB = x.pa.filter(function (p) { return p[0] >= desdeHist; }); if (!paB.length && x.pa.length) paB = [x.pa[x.pa.length - 1]];
+          // también la lactancia que estaba en curso al empezar la ventana (si no, faltan sus controles del primer año: Estructura del rodeo)
+        var paB = x.pa.filter(function (p, i) { return p[0] >= desdeHist || !x.pa[i + 1] || x.pa[i + 1][0] > desdeHist; });
           var dB = paB.length ? paB[0][0] : '0000', dE = function (e) { return e[0] >= dB; }, nros = paB.map(function (p) { return p[1]; });
           hist[key] = { mv: mvBy[id] || null, pa: paB, ev: x.ev.filter(dE), ta: x.ta.filter(dE), la: x.la.filter(function (l) { return nros.indexOf(l[0]) >= 0; }), ct: x.ct.filter(dE), sa: x.sa.filter(dE), ab: x.ab.filter(function (f) { return f >= dB; }), ult: true, fn: fn, ma: ma, pd: pd, vit: a.Ani_ProduccionVitalicia > 0 ? Math.round(a.Ani_ProduccionVitalicia) : null };
         } else hist[key] = { pa: [], ev: [], ta: [], la: [], ct: [], fn: fn, ma: ma, pd: pd, vit: null, corto: true };

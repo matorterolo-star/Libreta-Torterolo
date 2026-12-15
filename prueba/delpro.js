@@ -233,7 +233,8 @@
         var t = s.t || a.exitT, tipoB = t === 6 ? 'venta' : t === 7 ? 'muerte' : t === 8 ? 'transferencia' : 'baja';
         var key = 'd' + id, catB = x.pa.length ? 'vaca' : 'vaquillona';
         bajas.push({ key: key, rp: rp, nombre: a.nom || null, cat: catB, u: null, dFecha: null, bFecha: bF, bTipo: tipoB, bCausa: s.m || null });
-        var paB = x.pa.filter(function (p) { return p[0] >= desdeHist; }); if (!paB.length && x.pa.length) paB = [x.pa[x.pa.length - 1]];
+        // también la lactancia que estaba en curso al empezar la ventana (si no, faltan sus controles del primer año: Estructura del rodeo)
+        var paB = x.pa.filter(function (p, i) { return p[0] >= desdeHist || !x.pa[i + 1] || x.pa[i + 1][0] > desdeHist; });
         var dB = paB.length ? paB[0][0] : '0000', dE = function (e) { return e[0] >= dB; }, nros = paB.map(function (p) { return p[1]; });
         hist[key] = { mv: null, ech: x.cc.filter(dE).length ? x.cc.filter(dE) : null, pa: paB, ev: x.ev.filter(dE), ta: x.ta.filter(dE), la: x.la.filter(function (l) { return nros.indexOf(l[0]) >= 0; }), ct: x.ct.filter(dE), sa: (x.sa || []).filter(function (e) { return dE(e); }), ab: x.ab.filter(function (f) { return f >= dB; }), ult: true, fn: a.fn, ma: ma, pd: pd, vit: null };
         return;
