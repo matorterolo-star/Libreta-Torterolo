@@ -350,7 +350,8 @@
       if (g) {
         var m = byId[r[4]];
         // de las bajas se guardan los partos de los últimos 2 años (al menos el último) y lo ocurrido desde el primero de ellos
-        var paB = g.pa.filter(function (p) { return p[0] >= desdeHist; }); if (!paB.length && g.pa.length) paB = [g.pa[g.pa.length - 1]];
+        // también la lactancia que estaba en curso al empezar la ventana (si no, faltan sus controles del primer año: Estructura del rodeo)
+        var paB = g.pa.filter(function (p, i) { return p[0] >= desdeHist || !g.pa[i + 1] || g.pa[i + 1][0] > desdeHist; });
         var lpB = paB.length ? paB[paB.length - 1] : null, desdeB = paB.length ? paB[0][0] : '0000';
         var desdeEv = function (e) { return e[0] >= desdeB; };
         var nros = paB.map(function (p) { return p[1]; });
