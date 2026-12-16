@@ -1400,7 +1400,7 @@
     /* ----- navegación ----- */
     function setTab(t) {
       if (t === 'buscar') state.bInf = false; // Buscar abre siempre en caravanas
-      state.tab = t; state.rp = null; state.informe = false; state.pobl = false; state.voy = false; state.voyLista = null; state.ayu = false;
+      state.tab = t; state.ctlIdx = 0; state.rp = null; state.informe = false; state.pobl = false; state.voy = false; state.voyLista = null; state.ayu = false;
       try { if (location.hash) location.hash = ''; } catch (e) {}
       render(); window.scrollTo(0, 0);
     }
@@ -6149,13 +6149,17 @@
     var LOGO_LIBRETA = '<svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true"><rect x="11" y="6" width="28" height="36" rx="3" fill="#F4D823"/><rect x="11" y="6" width="6" height="36" rx="2" fill="#C9A227"/><path d="M8 12h6M8 19h6M8 26h6M8 33h6" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/><rect x="21" y="14" width="13" height="3" rx="1.5" fill="#12274A"/><rect x="21" y="21" width="10" height="3" rx="1.5" fill="#12274A" opacity=".6"/><rect x="21" y="28" width="12" height="3" rx="1.5" fill="#12274A" opacity=".6"/></svg>';
     /* ----- pestaña Leche: último control lechero ----- */
     function solidos(c) { return c[2] >= 2 && c[2] <= 7 && c[3] >= 2 && c[3] <= 5.5 ? c[1] * (c[2] + c[3]) / 100 : null; }
-    function controlLechero() {
+    function controlLechero(idx) {
+      idx = idx > 0 ? idx | 0 : 0;
       /* qué control mostrar (2/12/2026): se cuentan las vacas de cada fecha de control y las fechas separadas por hasta 7 días
          forman una ronda (en "todo el tambo" cada unidad puede controlar otro día). Una ronda vale si tiene al menos la mitad de
          las vacas de la ronda más grande del último año: así un control suelto o unas pocas vacas (p.ej. caravanas repetidas en
          otra unidad) no pasan a ser "el último control". Se usa la última ronda válida y se compara con la anterior válida. */
       var H = DB.hist || {}, cnt = {}, quien = {};
-      DB.animales.forEach(function (a) { var h = H[a.rp]; if (h) h.ct.forEach(function (x) { if (x[1] > 0) { cnt[x[0]] = (cnt[x[0]] || 0) + 1; (quien[x[0]] || (quien[x[0]] = [])).push(a.rp); } }); });
+      // controles anteriores (16/12/2026): también cuentan las vacas que se fueron después (con su clave de baja)
+      var TODAS = DB.animales.map(function (a) { return { a: a, k: a.rp, h: H[a.rp] }; });
+      (DB.bajas || []).forEach(function (b) { if (H[b.key]) TODAS.push({ a: b, k: 'b|' + b.key, h: H[b.key], baja: true }); });
+      TODAS.forEach(function (t) { var h = t.h; if (h) (h.ct || []).forEach(function (x) { if (x[1] > 0) { cnt[x[0]] = (cnt[x[0]] || 0) + 1; (quien[x[0]] || (quien[x[0]] = [])).push(t.k); } }); });
       var fs = Object.keys(cnt).sort().reverse(), R = [], cur = null;
       // una fecha con muy pocas vacas al lado de un control grande (menos del 10%) no cuenta: son vacas sueltas
       fs = fs.filter(function (f) { var m = 0; fs.forEach(function (g) { if (Math.abs(A.diffDays(f, g)) <= 7 && cnt[g] > m) m = cnt[g]; }); return cnt[f] >= m * 0.1; });
@@ -6169,10 +6173,11 @@
       if (R.length) {
         var tope = 0; R.forEach(function (r) { if (A.diffDays(R[0].fin, r.fin) <= 365 && r.n > tope) tope = r.n; });
         var val = R.filter(function (r) { return r.n >= tope * 0.5; });
-        var RL = val[0], RP = val[1] || null;
+        if (idx >= val.length) idx = 0;
+        var RL = val[idx], RP = val[idx + 1] || null;
         var enR = function (x, r) { return r && x[0] >= r.ini && x[0] <= r.fin; };
-        DB.animales.forEach(function (a) {
-          var h = H[a.rp]; if (!h) return;
+        TODAS.forEach(function (t) {
+          var a = t.a, h = t.h; if (!h || (t.baja && !idx)) return;
           var c = null, cp = null;
           h.ct.forEach(function (x) { if (enR(x, RL)) c = x; if (enR(x, RP)) cp = x; });
           if (!c || !(c[1] > 0)) return;
@@ -6181,7 +6186,7 @@
           if (cp && cp[0] < parto[0]) cp = null; // el control anterior era de otra lactancia
           V.push({ a: a, del: A.diffDays(c[0], parto[0]), n: parto[1], lt: c[1], g: c[2], p: c[3], cs: c[4], sol: solidos(c), prev: cp });
         });
-        return { fecha: RL.fin, ini: RL.ini, ant: RP ? RP.fin : null, antIni: RP ? RP.ini : null, V: V };
+        return { fecha: RL.fin, ini: RL.ini, ant: RP ? RP.fin : null, antIni: RP ? RP.ini : null, V: V, idx: idx, rondas: val.map(function (r) { return r.fin; }) };
       }
       // libreta en Excel: último control de cada vaca, sin fechas
       DB.animales.forEach(function (a) { if ((a.cat === 'vaca' || !a.cat) && a.dLac != null && typeof (a.pr || [])[0] === 'number' && a.pr[0] > 0) V.push({ a: a, del: a.dLac, n: a.pN || 2, lt: a.pr[0], g: null, p: null, cs: null, sol: null, prev: null }); });
@@ -6516,7 +6521,7 @@
       if (!mejor) return;
       var m = svg.querySelector('.ctlmark'); m.setAttribute('cx', mejor.getAttribute('cx')); m.setAttribute('cy', mejor.getAttribute('cy'));
       var q = mejor.getAttribute('data-ctlb').split('|'), gr = +q[0], d0 = +q[1];
-      var V = controlLechero().V.filter(function (v) { return ctlGrupo(v) === gr && v.del >= d0 && v.del < d0 + CTL_PASO; }).sort(function (a, b) { return a.lt - b.lt; });
+      var V = controlLechero(state.ctlIdx).V.filter(function (v) { return ctlGrupo(v) === gr && v.del >= d0 && v.del < d0 + CTL_PASO; }).sort(function (a, b) { return a.lt - b.lt; });
       var box = svg.closest('.ctlgraf').nextElementSibling; if (!box || !box.classList.contains('ctlsel')) return;
       box.innerHTML = '<section class="card"><h2>' + (gr === 1 ? 'Primíparas' : 'Multíparas') + ' de ' + d0 + ' a ' + (d0 + CTL_PASO) + ' días · ' + V.length + ' vacas</h2>' +
         '<p class="cap" style="margin:0 0 8px">Promedio ' + nf(prom(V, function (v) { return v.lt; }), 1) + ' L. De menos a más litros.</p>' +
@@ -6525,7 +6530,11 @@
       box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
     function lecheHTML() {
-      var C = controlLechero(), V = C.V;
+      var C = controlLechero(state.ctlIdx), V = C.V;
+      // elegir el control (opción B, 16/12/2026): fila de fechas, el más nuevo a la izquierda
+      var ctlFs = C.rondas && C.rondas.length > 1 ? '<div class="ctlfs" role="tablist" aria-label="Control">' + C.rondas.map(function (f, i) {
+        return '<button class="fchip plain" data-ctlf="' + i + '" aria-pressed="' + (i === C.idx) + '">' + A.fmt(f).slice(0, 5) + (f.slice(0, 4) !== C.rondas[0].slice(0, 4) ? '/' + f.slice(2, 4) : '') + '</button>';
+      }).join('') + '</div>' : '';
       if (!V.length) { var ev0 = evolHTML() + curvasHTML(); return '<h1 class="ptitle">Leche</h1>' + (evolHTML() ? '<p class="grp">Evolución</p><div class="glist">' + ev0 + '</div>' : curvasHTML() + '<section class="card"><p class="hint" style="margin:0">Este respaldo no trae controles lecheros.</p></section>'); }
       var lt = prom(V, function (v) { return v.lt; }), sol = prom(V, function (v) { return v.sol; });
       var conPrev = V.filter(function (v) { return v.prev && v.prev[1] > 0; });
@@ -6542,8 +6551,8 @@
       }).join('');
       var tabla = '<section class="card"><h2>Por lactancia y por tercio</h2><table class="tbl"><thead><tr><th></th><th>Vacas</th><th>L/vaca</th><th>Kg sól.</th></tr></thead><tbody>' + filas + '</tbody></table></section>';
       // por lote: el lote (rodeo) de cada vaca según el respaldo, con el último control
-      var LT = {}; V.forEach(function (v) { var k = v.a.rod || 'Sin lote'; (LT[k] = LT[k] || []).push(v); });
-      var lks = Object.keys(LT).sort(function (x, y) { return x === 'Sin lote' ? 1 : y === 'Sin lote' ? -1 : x.localeCompare(y, 'es', { numeric: true }); });
+      var LT = {}; V.forEach(function (v) { var k = v.a.bTipo ? 'Ya no están' : v.a.rod || 'Sin lote'; (LT[k] = LT[k] || []).push(v); });
+      var lks = Object.keys(LT).sort(function (x, y) { return x === 'Ya no están' ? 1 : y === 'Ya no están' ? -1 : x === 'Sin lote' ? 1 : y === 'Sin lote' ? -1 : x.localeCompare(y, 'es', { numeric: true }); });
       var porLote = lks.length > 1 ? (function () {
         var fl = function (nom, l, cls) {
           var cp = l.filter(function (v) { return v.prev && v.prev[1] > 0; }), d = cp.length ? prom(cp, function (v) { return v.lt - v.prev[1]; }) : null;
@@ -6565,7 +6574,7 @@
             sub: (i + 1) + 'º · ' + (pv != null ? 'antes ' + nf(pv, 1) + ' L (' + (d >= 0 ? '+' : '−') + nf(Math.abs(d), 1) + ')' : 'sin control anterior') + ' · ' + v.del + ' días en leche · ' + (v.n === 1 ? '1ª lactancia' : v.n + 'ª lactancia') });
         }).join('') + '</section>';
       var grp = function (t, html) { return html ? '<p class="grp">' + t + '</p><div class="glist">' + html + '</div>' : ''; };
-      return '<h1 class="ptitle">Leche</h1>' + mosaicoHTML('leche', [['Control', res + ctlGrafHTML(V)], ['Evolución', evolHTML() + curvasHTML() + estructuraHTML()], ['Las vacas', porLote + top5 + caida + tabla], ['Mastitis', mastitisHTML()], ['RCS', celulasHTML()], (function () { var vh = state.rindVer ? rindVisorHTML() : null; return vh ? ['Siempre abajo', vh, true, '<button class="rvolver" data-rindver=""><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver al listado</button>'] : ['Siempre abajo', rindListaHTML()]; })()]);
+      return '<h1 class="ptitle">Leche</h1>' + mosaicoHTML('leche', [['Control', ctlFs + res + ctlGrafHTML(V)], ['Evolución', evolHTML() + curvasHTML() + estructuraHTML()], ['Las vacas', ctlFs + porLote + top5 + caida + tabla], ['Mastitis', mastitisHTML()], ['RCS', celulasHTML()], (function () { var vh = state.rindVer ? rindVisorHTML() : null; return vh ? ['Siempre abajo', vh, true, '<button class="rvolver" data-rindver=""><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver al listado</button>'] : ['Siempre abajo', rindListaHTML()]; })()]);
     }
 
     /* ----- activación por tambo: links firmados por el Dr. Mauro Torterolo ----- */
@@ -10241,6 +10250,7 @@
       var cpt = e.target.closest('[data-ctlsvg]');
       if (cpt) { ctlToque(cpt, e); return; }
       if ((cpt = e.target.closest('[data-ctlmax]'))) { setP('ctlmax', cpt.dataset.ctlmax); render(); return; }
+      if ((cpt = e.target.closest('[data-ctlf]'))) { state.ctlIdx = +cpt.dataset.ctlf || 0; render(); return; }
       if ((cpt = e.target.closest('[data-ctlmas]'))) { var mm = cpt.previousElementSibling; if (mm) mm.hidden = false; cpt.remove(); return; }
       if ((cpt = e.target.closest('[data-rtip]'))) { var rsec = cpt.closest('section'), rt = rsec && rsec.querySelector('.rtip'); if (rt) { var ya = cpt.classList.contains('sel'); Array.prototype.forEach.call(rsec.querySelectorAll('.rdot.sel'), function (x) { x.classList.remove('sel'); }); if (ya) rt.hidden = true; else { cpt.classList.add('sel'); rt.textContent = cpt.dataset.rtip; rt.hidden = false; } } return; }
       if ((cpt = e.target.closest('[data-rindficha]'))) { var rrp = cpt.dataset.rindficha; state.msec = state.msec || {}; state.msec.leche = 'Siempre abajo'; setTab('leche'); state.rindVer = rrp; state.rindLac = null; render(); return; }
