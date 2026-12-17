@@ -718,7 +718,7 @@
       por[V.a.rp] = V;
     });
     var prom = { pe: ref0.pe.m, da: ref0.da.m, spc: ref0.spc.m, pc: ref0.pc.m, ep: ref0.ep.m, le: ref0.leProm, lit: ref0.litProm, sol: ref0.solProm };
-    return { vacas: vacas, por: por, n: n, k10: k10, hayCel: vacas.some(function (V) { return V.nCel > 0; }), usaSol: usaSol, minAn: MIN_AN, hayAn: ultAn.length > 0, pesos: w, prom: prom, celoBajo: cobCelo < 0.5 };
+    return { vacas: vacas, por: por, n: n, k10: k10, hayCel: vacas.some(function (V) { return V.nCel > 0; }), usaSol: usaSol, pctT: pctT, minAn: MIN_AN, hayAn: ultAn.length > 0, pesos: w, prom: prom, celoBajo: cobCelo < 0.5 };
   }
   // Promesa (13–14/12/2026): vacas de primera lactancia con 100 días de leche o más, comparadas solo contra las de primera.
   // El índice del tambo pide una lactancia cerrada a 305 días y casi no las ve; acá cuenta lo que ya tienen:
@@ -5496,9 +5496,24 @@
       var L = [], H = DB.hist || {};
       (DB.animales || []).forEach(function (a) { var h = H[a.rp]; if (h && h.la && h.la.length) L.push({ a: a, h: h }); });
       (DB.bajas || []).forEach(function (b) { var h = H[b.key]; if (h && h.la && h.la.length) L.push({ a: b, h: h, baja: true }); });
-      var nT = 0, nS = 0; L.forEach(function (x) { x.h.la.forEach(function (l) { nT++; if (l[3] > 0 && l[4] > 0) nS++; }); });
-      var sol = nT > 0 && nS / nT >= 0.5;
-      var val = function (l, v) { if (!(v > 0)) return null; if (!sol) return v; return l[3] > 0 && l[4] > 0 ? v * (l[3] + l[4]) / 100 : null; };
+      // sólidos o litros: la misma decisión y la misma cuenta que el Índice del tambo (17/12/2026), para que nunca comparen en unidades distintas.
+      // Sólidos solo si el tambo hace análisis regulares; % de grasa + proteína de los controles de la lactancia si tiene 4 análisis o más,
+      // si no el total del programa; con pocos análisis o sin dato, el % promedio del tambo (no queda ninguna lactancia afuera)
+      var IR = IDX(), sol = !!(IR && IR.usaSol && IR.pctT), pctT = sol ? IR.pctT : null;
+      var pctDe = function (h, l) {
+        var pa = h.pa || [], i = -1; pa.forEach(function (p, j) { if (p[1] === l[0]) i = j; });
+        var nAn = null, pctC = null;
+        if (i >= 0 && h.ct && h.ct.length && i >= pa.length - 2) {
+          var hasta = pa[i + 1] ? pa[i + 1][0] : '9999';
+          var cc = h.ct.filter(function (c) { return c[0] >= pa[i][0] && c[0] < hasta && c[1] > 0 && c[2] >= 2 && c[2] <= 7 && c[3] >= 2 && c[3] <= 5.5; });
+          nAn = cc.length;
+          if (nAn) { var sl = 0, ss = 0; cc.forEach(function (c) { sl += c[1]; ss += c[1] * (c[2] + c[3]); }); pctC = ss / sl; }
+        }
+        if (nAn != null && nAn >= 4) return pctC;
+        if (nAn == null && l[3] >= 2 && l[3] <= 7 && l[4] >= 2 && l[4] <= 5.5) return l[3] + l[4];
+        return pctT;
+      };
+      var val = function (l, v, h) { if (!(v > 0)) return null; if (!sol) return v; return v * pctDe(h, l) / 100; };
       var fP = function (h, n) { var f = null; (h.pa || []).forEach(function (p) { if (p[1] === n) f = p[0]; }); return f; };
       // largo de la lactancia: hasta el cierre que trae el programa, o hasta el parto siguiente menos 60 días de seca
       var largo = function (h, n) {
@@ -5513,14 +5528,14 @@
         x.h.la.forEach(function (l) {
           var ult = l[0] === maxN;
           if (ult && !x.baja && (x.a.cat === 'vaca' || !x.a.cat) && !l[2]) {
-            var d = delDe(x.a), v = val(l, l[1]);
+            var d = delDe(x.a), v = val(l, l[1], x.h);
             if (d >= 30 && v) (E[gk(l[0])] = E[gk(l[0])] || []).push({ h: x.h, n: l[0], d: d, v: v / d, tot: v });
             return;
           }
           if (ult && x.baja && !l[2]) return; // salió del tambo con la lactancia sin terminar
           // por día de lactancia: las de 305 días o más, con lo de los primeros 305; las más cortas (240 días o más), por sus días,
           // así una vaca que se secó antes porque volvió a parir rápido no queda baja; menos de 240 días cuenta como 305 (lactancia corta de verdad)
-          var bruto = l[2] || l[1], ln = l[2] ? 305 : largo(x.h, l[0]), dias = l[2] ? 305 : ln && ln >= 240 ? ln : 305, v2 = val(l, bruto);
+          var bruto = l[2] || l[1], ln = l[2] ? 305 : largo(x.h, l[0]), dias = l[2] ? 305 : ln && ln >= 240 ? ln : 305, v2 = val(l, bruto, x.h);
           if (!v2 || bruto < 500) return;
           (C[gk(l[0])] = C[gk(l[0])] || []).push({ h: x.h, n: l[0], v: v2 / dias, f: fP(x.h, l[0]) });
         });
@@ -5551,7 +5566,7 @@
           put(y.h, { n: y.n, pc: pc, c: col(pc), curso: true, d: y.d, tip: 'Lactancia ' + y.n + ', en curso (' + y.d + ' días en leche): ' + pc + '% de la vaca del medio de las vacas en ordeñe de ' + nomG(E, +k) + ' lactancia con días en leche parecidos (' + nf(y.v, sol ? 2 : 1) + ' contra ' + nf(m, sol ? 2 : 1) + ' ' + un + ' por día).' + (y.d < RIND_VOTO ? ' Todavía no cuenta para el listado: cuenta desde los ' + RIND_VOTO + ' días en leche.' : '') });
         });
       });
-      RIND = { db: DB, corte: corte, sol: sol, M: M };
+      RIND = { db: DB, corte: corte, sol: sol, hayAn: !!(IR && IR.hayAn), M: M };
       return RIND;
     }
     function rindDot(r, tip) {
@@ -5666,7 +5681,7 @@
         '<style>.rcut{display:flex;gap:6px;margin:0 0 12px}.rcut .fchip{flex:1;padding:7px 0;text-align:center}</style>';
       var fila = function (x) { return rowHTML(x.a, { sub: '<b class="rvest">' + esc(labelOf(x.a)) + '</b> · ' + subDefault(x.a).replace(/^<span class="catlbl">[^<]*<\/span>( · )?/, ''), right: '<span class="rdots">' + x.D.map(function (r) { return rindDot(r, false); }).join('') + '</span>' }).replace('data-rp=', 'data-rindver='); };
       return RIND_CSS + '<section class="card fijo consh">' + '<button class="shic" data-a="cardimg" aria-label="Compartir como imagen" title="Compartir"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 14v5h14v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' + '<h2>Siempre abajo · ' + nf(L.length) + (L.length === 1 ? ' vaca' : ' vacas') + '</h2>' +
-        '<p class="cap" style="margin:0 0 8px">Vacas con la mayoría de sus lactancias por debajo del ' + c + '% de la vaca del medio de su grupo (las lactancias cerradas del tambo con su mismo número), ' + (R.sol ? 'en kg de sólidos' : 'en litros') + ' por día de lactancia, hasta 305 días: una lactancia más corta porque la vaca volvió a parir rápido no la perjudica. La que está en curso se compara con las vacas en ordeñe de su lactancia con días en leche parecidos y cuenta para el listado desde los ' + RIND_VOTO + ' días en leche. Un punto por lactancia, de la 1ª a la última.</p>' + per +
+        '<p class="cap" style="margin:0 0 8px">Vacas con la mayoría de sus lactancias por debajo del ' + c + '% de la vaca del medio de su grupo (las lactancias cerradas del tambo con su mismo número), ' + (R.sol ? 'en kg de sólidos (como en el Índice del tambo: con menos de 4 análisis, con el % de grasa y proteína promedio del tambo)' : R.hayAn ? 'en litros (como en el Índice del tambo: en este tambo los análisis de sólidos no son regulares)' : 'en litros') + ' por día de lactancia, hasta 305 días: una lactancia más corta porque la vaca volvió a parir rápido no la perjudica. La que está en curso se compara con las vacas en ordeñe de su lactancia con días en leche parecidos y cuenta para el listado desde los ' + RIND_VOTO + ' días en leche. Un punto por lactancia, de la 1ª a la última.</p>' + per +
         (L.length ? L.map(fila).join('') + rindLeyenda() +
           '<p class="cap" style="margin:10px 0 0">Tocá una vaca para ver su curva en cada lactancia contra sus compañeras.</p>' +
           ''
