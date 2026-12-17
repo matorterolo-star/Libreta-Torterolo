@@ -1075,7 +1075,7 @@
     function cargarDhm() {
       if (root.Dhm && root.MDBReader) return Promise.resolve(root.Dhm);
       var uno = function (src) { return new Promise(function (ok, mal) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { mal(new Error('no se pudo descargar el lector de DHM (hace falta internet la primera vez)')); }; document.head.appendChild(s); }); };
-      return (root.MDBReader ? Promise.resolve() : uno('mdb-reader.js?v=1')).then(function () { return root.Dhm ? null : uno('dhm.js?v=16'); }).then(function () { if (!root.Dhm || !root.MDBReader) throw new Error('no se pudo cargar el lector de DHM'); return root.Dhm; });
+      return (root.MDBReader ? Promise.resolve() : uno('mdb-reader.js?v=1')).then(function () { return root.Dhm ? null : uno('dhm.js?v=17'); }).then(function () { if (!root.Dhm || !root.MDBReader) throw new Error('no se pudo cargar el lector de DHM'); return root.Dhm; });
     }
     // DelPro (DeLaval): .zip con las tablas en CSV o respaldo automático (.zip con DelPro.bak); el lector se baja recién la primera vez
     function cargarDelpro() {
@@ -5162,9 +5162,14 @@
       var S = (h && h.sa) || []; if (!S.length) return '';
       var lp = sanPartoAntes(h, '9999'), nL = 0, nT = 0;
       S.forEach(function (e) { if (e[1] === 'M') { nT++; if (lp && e[0] >= lp[0]) nL++; } });
-      var filas = S.slice().reverse().map(function (e) {
-        var p = sanPartoAntes(h, e[0]), der = e[1] === 'S' ? (p && p[1] ? 'Lact. ' + p[1] : '') : (p ? A.diffDays(e[0], p[0]) + ' dpp' : '');
-        return '<li><span class="f">' + A.fmt(e[0]) + '</span><span><span class="' + (e[1] === 'M' ? 'ma' : e[1] === 'S' ? 'se' : 'ot') + '">' + esc(sanNombre(e)) + '</span>' + (e[3] ? '<small>' + esc(String(e[3]).replace(/\s*\+\s*/g, ' + ')) + '</small>' : '') + '</span><span class="d">' + der + '</span></li>';
+      // dic 2026 (opción C): el parto como separador entre los eventos, para ver de un vistazo qué es de esta lactancia
+      var PA = (h.pa || []).slice().sort(function (a, b) { return a[0] < b[0] ? 1 : -1; }), Ev = S.slice().reverse(), ip = 0, viejo = Ev.length ? Ev[Ev.length - 1][0] : '';
+      var sep = function (p) { return '<li class="sanp' + (p === lp ? ' act' : '') + '"><span>Parto ' + A.fmt(p[0]) + (p[1] ? ' · Lact. ' + p[1] : '') + '</span></li>'; };
+      var filas = Ev.map(function (e) {
+        var pre = '';
+        while (ip < PA.length && PA[ip][0] > e[0]) { if (PA[ip][0] > viejo) pre += sep(PA[ip]); ip++; }
+        var p = sanPartoAntes(h, e[0]), la = p && p[1] ? 'Lact. ' + p[1] : '', der = e[1] === 'S' ? la : (p ? (la ? la + ' · ' : '') + A.diffDays(e[0], p[0]) + ' dpp' : '');
+        return pre + '<li><span class="f">' + A.fmt(e[0]) + '</span><span><span class="' + (e[1] === 'M' ? 'ma' : e[1] === 'S' ? 'se' : 'ot') + '">' + esc(sanNombre(e)) + '</span>' + (e[3] ? '<small>' + esc(String(e[3]).replace(/\s*\+\s*/g, ' + ')) + '</small>' : '') + '</span><span class="d">' + der + '</span></li>';
       }).join('');
       return '<section class="card"><h2>Sanidad</h2><ul class="sanl">' + filas + '</ul>' +
         (nT ? '<p class="cap" style="margin-top:8px">' + (lp ? nL + (nL === 1 ? ' mastitis' : ' mastitis') + ' en esta lactancia · ' : '') + nT + ' en toda la vida</p>' : '') + '</section>';
@@ -6532,9 +6537,12 @@
     function lecheHTML() {
       var C = controlLechero(state.ctlIdx), V = C.V;
       // elegir el control (opción B, 16/12/2026): fila de fechas, el más nuevo a la izquierda
-      var ctlFs = C.rondas && C.rondas.length > 1 ? '<div class="ctlfs" role="tablist" aria-label="Control">' + C.rondas.map(function (f, i) {
-        return '<button class="fchip plain" data-ctlf="' + i + '" aria-pressed="' + (i === C.idx) + '">' + A.fmt(f).slice(0, 5) + (f.slice(0, 4) !== C.rondas[0].slice(0, 4) ? '/' + f.slice(2, 4) : '') + '</button>';
-      }).join('') + '</div>' : '';
+      // elegir el control (16/12/2026): flechas, la de la izquierda va a controles anteriores, la de la derecha a los más nuevos
+      var ctlFs = '';
+      if (C.rondas && C.rondas.length > 1) {
+        var nR = C.rondas.length, iC = C.idx, flc = function (dir, to, ok) { return ok ? '<button class="ctlar" data-ctlf="' + to + '" aria-label="' + (dir < 0 ? 'Control anterior' : 'Control siguiente') + '">' + (dir < 0 ? '‹' : '›') + '</button>' : '<span class="ctlar off" aria-hidden="true">' + (dir < 0 ? '‹' : '›') + '</span>'; };
+        ctlFs = '<div class="ctlnav">' + flc(-1, iC + 1, iC + 1 < nR) + '<div class="ctlmid"><b>' + A.fmt(C.rondas[iC]) + '</b><span>' + (iC === 0 ? 'último control' : iC === 1 ? 'el control anterior' : iC + ' controles atrás') + '</span></div>' + flc(1, iC - 1, iC > 0) + '</div>';
+      }
       if (!V.length) { var ev0 = evolHTML() + curvasHTML(); return '<h1 class="ptitle">Leche</h1>' + (evolHTML() ? '<p class="grp">Evolución</p><div class="glist">' + ev0 + '</div>' : curvasHTML() + '<section class="card"><p class="hint" style="margin:0">Este respaldo no trae controles lecheros.</p></section>'); }
       var lt = prom(V, function (v) { return v.lt; }), sol = prom(V, function (v) { return v.sol; });
       var conPrev = V.filter(function (v) { return v.prev && v.prev[1] > 0; });

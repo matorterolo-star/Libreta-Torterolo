@@ -298,6 +298,12 @@
       T(t[0], ['Ani_IdAnimal', t[1] + '_Fecha', t[1] + '_CondicionCorporal']).forEach(function (r) { ccPon(r.Ani_IdAnimal, fch(r[t[1] + '_Fecha']), r[t[1] + '_CondicionCorporal']); });
     });
     T('DHM_Animales', ['Ani_IdAnimal', 'Ani_FechaScoreCorporal', 'Ani_ScoreCorporal']).forEach(function (a) { ccPon(a.Ani_IdAnimal, fch(a.Ani_FechaScoreCorporal), a.Ani_ScoreCorporal); });
+    // marcada para descarte (17/12/2026): DHM no tiene marca de descarte para vacas en el tambo (su «descarte» es la salida);
+    // si en un tacto o en un evento sanitario le ponen un diagnóstico de descarte («DESCARTE», «a descarte», «refugo»), se toma como
+    // marcada para descarte desde esa fecha, mientras no haya parido después.
+    var marcaD = {}, esDesc = function (i) { return i != null && /descart|refugo/i.test(diag[i] || ''); }, ponD = function (id, f) { if (mio[id] && f && (!marcaD[id] || f > marcaD[id])) marcaD[id] = f; };
+    T('DHM_ExamenesGenitales', ['Ani_IdAnimal', 'Ege_Fecha', 'Dia_IdDiagnosticoOvario', 'Dia_IdDiagnosticoUtero']).forEach(function (e) { if (esDesc(e.Dia_IdDiagnosticoOvario) || esDesc(e.Dia_IdDiagnosticoUtero)) ponD(e.Ani_IdAnimal, fch(e.Ege_Fecha)); });
+    T('DHM_EvSanitarios', ['Ani_IdAnimal', 'Evs_Fecha', 'Dia_IdDiagnostico']).forEach(function (e) { if (esDesc(e.Dia_IdDiagnostico)) ponD(e.Ani_IdAnimal, fch(e.Evs_Fecha)); });
     var ccDe = function (id) { var m = CC[id]; if (!m) return null; return Object.keys(m).sort().map(function (f) { return [f, m[f]]; }); };
     var animales = [], hist = {}, bajas = [], vacio = { pa: [], ev: [], ta: [], la: [], ct: [], ab: [], sa: [] }, usados = {};
     var pa2 = function (P) { return P.filter(function (p) { return !/^A/.test(p[2] || ''); }).map(function (p) { return [p[0], p[5] || null]; }); }, VL = [];
@@ -347,13 +353,14 @@
       var curLac = null; x.la.forEach(function (l) { if (lp && l[0] === lp[1]) curLac = l; });
       var mejs = x.la.map(function (l) { return l[2] || l[1]; }).filter(Boolean);
       var pr = lp ? x.ct.filter(function (cc) { return cc[0] >= lpf; }).map(function (cc) { return cc[1]; }).reverse().slice(0, 10) : [];
+      var mDes = marcaD[id] && (!lp || marcaD[id] >= lp[0]) ? marcaD[id] : null;
       animales.push({
         rp: rp, nombre: tx(a.Ani_Nombre) || null, cat: cat, edad: fn ? Math.round(diffDays(ref, fn) / 365.25 * 10) / 10 : null,
         rod: lotes[a.Lot_IdLote] || null, idElec: tx(a.Ani_IdElectronico) || tx(a.Ani_CaravanaSENASA) || null,
         pFecha: lp ? lp[0] : null, pN: lp ? lp[1] : null, r1: lp ? (lp[2].split('/')[0] || null) : null, r2: lp ? (lp[2].split('/')[1] || null) : null,
         sFecha: le ? le[0] : null, sN: le ? sv.length : null, toro: le ? (le[1] === 'C' ? 'Celo' : (le[2] || null)) : null,
         tFecha: lt ? lt[0] : null, result: res, partoProb: conc ? addDays(conc, GEST) : null, estado: estado,
-        u: a.Est_IdEstablecimiento, dFecha: null, rech: null, rechDet: null, pr: pr, celo: estado === 'prenada' && !!le && le[1] === 'C' && (!lt || le[0] > lt[0]),
+        u: a.Est_IdEstablecimiento, dFecha: mDes, rech: mDes ? 'Descarte' : null, rechDet: null, pr: pr, celo: estado === 'prenada' && !!le && le[1] === 'C' && (!lt || le[0] > lt[0]),
         dLac: lp && (cat === 'vaca' || cat === 'seca') ? diffDays(ref, lp[0]) : null,
         prodLts: curLac ? curLac[1] : null, mej: mejs.length ? Math.max.apply(null, mejs) : null
       });
