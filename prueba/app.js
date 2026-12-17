@@ -6581,6 +6581,23 @@
           return V.slice(0, 10).map(f).join('') + (V.length > 10 ? '<div class="ctlmas" hidden>' + V.slice(10).map(f).join('') + '</div><button class="lnk" data-ctlmas="1" style="display:block;margin:10px 0 0">Ver las ' + V.length + '</button>' : ''); })() + '</section>';
       box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
+    /* Vacas por lactancia (17/12/2026, opción B): proporción de vacas del control por número de lactancia (1ª a 6ª y más) y la
+       lactancia promedio; sigue al control elegido con las flechas */
+    function lacMixHTML(V) {
+      var L = (V || []).filter(function (v) { return v.n > 0; }); if (L.length < 5) return '';
+      var c = [0, 0, 0, 0, 0, 0], sum = 0; L.forEach(function (v) { c[Math.min(v.n, 6) - 1]++; sum += v.n; });
+      var n = L.length, prom = sum / n, mx = Math.max.apply(null, c) || 1, W = 340, H = 150, gap = 12, bw = (W - gap * 7) / 6, base = H - 24, s = '';
+      c.forEach(function (k, i) {
+        var x = gap + i * (bw + gap), h = Math.max(k ? 3 : 0, k / mx * (base - 22)), pc = Math.round(k / n * 100);
+        s += '<rect class="lmx" x="' + x.toFixed(1) + '" y="' + (base - h).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="3"><title>' + (i + 1) + (i === 5 ? 'ª y más' : 'ª') + ': ' + k + ' vacas</title></rect>';
+        s += '<text class="mval" x="' + (x + bw / 2).toFixed(1) + '" y="' + (base - h - 5).toFixed(1) + '" text-anchor="middle">' + pc + '%</text>';
+        s += '<text class="mlbl" x="' + (x + bw / 2).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle">' + (i + 1) + (i === 5 ? 'ª+' : 'ª') + '</text>';
+      });
+      return '<section class="card"><h2>Vacas por lactancia</h2>' +
+        '<div class="kpis kpis2"><div><b>' + nf(prom, 1, 1) + '</b><span>Lactancia promedio</span></div><div><b>' + Math.round(c[0] / n * 100) + '%</b><span>De primera lactancia</span></div></div>' +
+        '<svg class="mchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Proporción de vacas por número de lactancia">' + s + '</svg>' +
+        '<p class="cap">' + nf(n) + ' vacas del control: ' + c.map(function (k, i) { return (i + 1) + (i === 5 ? 'ª y más ' : 'ª ') + k; }).join(' · ') + '.</p></section>';
+    }
     function lecheHTML() {
       var C = controlLechero(state.ctlIdx), V = C.V;
       // elegir el control (opción B, 16/12/2026): fila de fechas, el más nuevo a la izquierda
@@ -6629,7 +6646,7 @@
             sub: (i + 1) + 'º · ' + (pv != null ? 'antes ' + nf(pv, 1) + ' L (' + (d >= 0 ? '+' : '−') + nf(Math.abs(d), 1) + ')' : 'sin control anterior') + ' · ' + v.del + ' días en leche · ' + (v.n === 1 ? '1ª lactancia' : v.n + 'ª lactancia') });
         }).join('') + '</section>';
       var grp = function (t, html) { return html ? '<p class="grp">' + t + '</p><div class="glist">' + html + '</div>' : ''; };
-      return '<h1 class="ptitle">Leche</h1>' + mosaicoHTML('leche', [['Control', ctlFs + res + ctlGrafHTML(V)], ['Evolución', evolHTML() + curvasHTML() + estructuraHTML()], ['Las vacas', ctlFs + porLote + top5 + caida + tabla], ['Mastitis', mastitisHTML()], ['RCS', celulasHTML()], (function () { var vh = state.rindVer ? rindVisorHTML() : null; return vh ? ['Siempre abajo', vh, true, '<button class="rvolver" data-rindver=""><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver al listado</button>'] : ['Siempre abajo', rindListaHTML()]; })()]);
+      return '<h1 class="ptitle">Leche</h1>' + mosaicoHTML('leche', [['Control', ctlFs + res + lacMixHTML(V) + ctlGrafHTML(V)], ['Evolución', evolHTML() + curvasHTML() + estructuraHTML()], ['Las vacas', ctlFs + porLote + top5 + caida + tabla], ['Mastitis', mastitisHTML()], ['RCS', celulasHTML()], (function () { var vh = state.rindVer ? rindVisorHTML() : null; return vh ? ['Siempre abajo', vh, true, '<button class="rvolver" data-rindver=""><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver al listado</button>'] : ['Siempre abajo', rindListaHTML()]; })()]);
     }
 
     /* ----- activación por tambo: links firmados por el Dr. Mauro Torterolo ----- */
