@@ -48,8 +48,37 @@
     };
   }
 
+  /* lotes como tambos (17/12/2026): algunos productores tienen varios tambos dentro de un mismo establecimiento de DHM,
+     separados por lote (Malan: LAS ACACIAS, LA PROPUESTA y COSMOPOLITA en BRUNO MALAN). Si un establecimiento tiene 2 o más
+     lotes con 30 vacas o más, cada uno puede ser una unidad (id = establecimiento × 1000 + n); los lotes con el mismo nombre
+     son la misma unidad, y la recría y los lotes chicos van a la unidad «Recría y otros» (id = establecimiento × 1000). */
+  function lotesTambo(D) {
+    var desc = {}, est = {}, nom2 = function (t) { return tx(t).toUpperCase(); };
+    D.table('DHM_Lotes', ['Lot_IdLote', 'Lot_Descripcion', 'Est_IdEstablecimiento', 'Lot_Numero']).forEach(function (l) { desc[l.Lot_IdLote] = { d: nom2(l.Lot_Descripcion), n: l.Lot_Numero }; });
+    var cnt = {};
+    D.table('DHM_Animales', ['Est_IdEstablecimiento', 'Lot_IdLote', 'Ani_Sexo', 'Ean_IdEstadoAnimal', 'Tia_IdTipoAnimal']).forEach(function (a) {
+      if (a.Ean_IdEstadoAnimal !== 1 || a.Ani_Sexo !== 2 || a.Tia_IdTipoAnimal !== 1 || !desc[a.Lot_IdLote] || !desc[a.Lot_IdLote].d) return;
+      var c = cnt[a.Est_IdEstablecimiento] || (cnt[a.Est_IdEstablecimiento] = {}); c[desc[a.Lot_IdLote].d] = (c[desc[a.Lot_IdLote].d] || 0) + 1;
+    });
+    var LT = {};
+    Object.keys(cnt).forEach(function (e) {
+      var g = Object.keys(cnt[e]).filter(function (d) { return cnt[e][d] >= 30; }); if (g.length < 2) return;
+      var numDe = function (d) { var n = Infinity; Object.keys(desc).forEach(function (id) { if (desc[id].d === d && desc[id].n != null && +desc[id].n < n) n = +desc[id].n; }); return n; };
+      g.sort(function (a, b) { return numDe(a) - numDe(b) || a.localeCompare(b); });
+      var x = { porLote: {}, nombres: {}, vacas: {} };
+      g.forEach(function (d, i) { x.nombres[+e * 1000 + i + 1] = d; x.vacas[+e * 1000 + i + 1] = cnt[e][d]; });
+      Object.keys(desc).forEach(function (id) { var i = g.indexOf(desc[id].d); if (i >= 0) x.porLote[id] = +e * 1000 + i + 1; });
+      LT[e] = x;
+    });
+    return LT;
+  }
+  // unidad de un animal: la del establecimiento, o la de su lote si los lotes de ese establecimiento son tambos
+  function unidadDe(LT, est, lote) { var x = LT && LT[est]; return x ? (x.porLote[lote] || est * 1000) : est; }
+  // nombre de lote en minúscula con mayúscula inicial («LA PROPUESTA» → «La Propuesta»)
+  function nomLote(d) { return String(d).toLowerCase().replace(/(^|[\s(\-])([a-záéíóúñ])/g, function (m, a, b) { return a + b.toUpperCase(); }); }
+
   // unidades (establecimientos) con hembras activas
-  function unidades(D) {
+  function unidades(D, LT) {
     // número del establecimiento (código de control lechero / remitente) para identificar al productor en los links; si es un relleno (9999, NN, 000…), el id de la base
     var nomE = {}, nroE = {}; D.table('DHM_Establecimientos', ['Est_IdEstablecimiento', 'Est_Nombre', 'Est_Numero']).forEach(function (e) {
       nomE[e.Est_IdEstablecimiento] = nom(e.Est_Nombre);
@@ -57,9 +86,11 @@
       nroE[e.Est_IdEstablecimiento] = /^[A-Z0-9]{3,12}$/.test(n) && !/^(0+|9+|NAN|NN)$/.test(n) ? 'D' + n : 'DE' + e.Est_IdEstablecimiento;
     });
     var U = {};
-    D.table('DHM_Animales', ['Est_IdEstablecimiento', 'Ani_Sexo', 'Ean_IdEstadoAnimal', 'Tia_IdTipoAnimal', 'Ani_EstadoProductivo']).forEach(function (a) {
+    D.table('DHM_Animales', ['Est_IdEstablecimiento', 'Lot_IdLote', 'Ani_Sexo', 'Ean_IdEstadoAnimal', 'Tia_IdTipoAnimal', 'Ani_EstadoProductivo']).forEach(function (a) {
       if (a.Ean_IdEstadoAnimal !== 1 || a.Ani_Sexo !== 2) return;
-      var id = a.Est_IdEstablecimiento, u = U[id] || (U[id] = { id: id, nombre: nomE[id] || 'Establecimiento ' + id, nro: nroE[id] || 'DE' + id, total: 0, vaca: 0, seca: 0, vaquillona: 0, ternera: 0 });
+      var e = a.Est_IdEstablecimiento, id = unidadDe(LT, e, a.Lot_IdLote), x = LT && LT[e];
+      var u = U[id] || (U[id] = x ? { id: id, est: e, nombre: id % 1000 ? nomLote(x.nombres[id]) : 'Recría y otros', estNombre: nomE[e] || null, nro: (nroE[e] || 'DE' + e) + '-' + (id % 1000), total: 0, vaca: 0, seca: 0, vaquillona: 0, ternera: 0 }
+        : { id: id, nombre: nomE[id] || 'Establecimiento ' + id, nro: nroE[id] || 'DE' + id, total: 0, vaca: 0, seca: 0, vaquillona: 0, ternera: 0 });
       u.total++; u[catDe(a, null)]++;
     });
     return Object.keys(U).map(function (k) { return U[k]; }).sort(function (a, b) { return a.id - b.id; });
@@ -96,7 +127,7 @@
   function build(D, opts) {
     var codes = {}; Object.keys(CODES).forEach(function (k) { codes[k] = CODES[k]; });
     opts = opts || {};
-    var us = opts.unidades || unidades(D), sel = {};
+    var LT = opts.lt || null, us = opts.unidades || unidades(D, LT), sel = {};
     (opts.sel && opts.sel.length ? opts.sel : us.map(function (u) { return u.id; })).forEach(function (id) { sel[id] = 1; });
     var T = function (n, cols) { return D.table(n, cols); };
     var by = function (rows, k) { var o = {}; rows.forEach(function (r) { o[r[k]] = r; }); return o; };
@@ -104,7 +135,18 @@
     var anim = T('DHM_Animales', ['Ani_IdAnimal', 'Est_IdEstablecimiento', 'Ani_RP', 'Ani_Nombre', 'Ani_Apodo', 'Ani_RC', 'Ani_IdElectronico', 'Ani_CaravanaSENASA', 'Ani_Sexo', 'Ani_FechaNacimiento', 'Ani_IdMadre', 'Ani_IdPadre', 'Ani_ApodoPadreX', 'Ani_RPMadreX', 'Ean_IdEstadoAnimal', 'Ani_EstadoProductivo', 'Tia_IdTipoAnimal', 'Lot_IdLote', 'Ani_FechaDescarte', 'Ani_ProduccionVitalicia']);
     var A = {}; anim.forEach(function (a) { A[a.Ani_IdAnimal] = a; });
     // hembras de las unidades elegidas (activas o dadas de baja allí)
-    var mio = {}; anim.forEach(function (a) { if (a.Ani_Sexo === 2 && sel[a.Est_IdEstablecimiento]) mio[a.Ani_IdAnimal] = 1; });
+    var uA = {}; anim.forEach(function (a) { uA[a.Ani_IdAnimal] = unidadDe(LT, a.Est_IdEstablecimiento, a.Lot_IdLote); });
+    var mio = {}; anim.forEach(function (a) { if (a.Ani_Sexo === 2 && sel[uA[a.Ani_IdAnimal]]) mio[a.Ani_IdAnimal] = 1; });
+    // historia de lotes (lotes como tambos): [fecha, unidad] de cada cambio de lote, para saber en qué tambo estaba la vaca en cada fecha
+    var hLot = {};
+    if (LT) {
+      T('DHM_CambioLote', ['Ani_IdAnimal', 'Cal_Fecha', 'Cal_IdLoteDestino']).forEach(function (c) {
+        var a = A[c.Ani_IdAnimal], f = fch(c.Cal_Fecha); if (!a || !f || !LT[a.Est_IdEstablecimiento]) return;
+        (hLot[c.Ani_IdAnimal] = hLot[c.Ani_IdAnimal] || []).push([f, unidadDe(LT, a.Est_IdEstablecimiento, c.Cal_IdLoteDestino)]);
+      });
+      Object.keys(hLot).forEach(function (k) { hLot[k].sort(function (p, q) { return p[0] < q[0] ? -1 : p[0] > q[0] ? 1 : 0; }); });
+    }
+    var uEnFecha = function (id, f) { var L = hLot[id], u = null; if (!L) return uA[id]; for (var i = 0; i < L.length && L[i][0] <= f; i++) u = L[i][1]; return u != null ? u : L[0][1]; }; // antes del primer cambio anotado: el primer lote conocido
     // RP "*" o "0": sin caravana
     var rpDe = function (id) { var a = A[id], r = a ? tx(a.Ani_RP) : ''; return r && !/^[*0.\-]+$/.test(r) ? r : null; };
     var lotes = {}; T('DHM_Lotes', ['Lot_IdLote', 'Lot_Descripcion']).forEach(function (l) { var d = tx(l.Lot_Descripcion); lotes[l.Lot_IdLote] = /^\d+$/.test(d) ? 'Lote ' + d : d; });
@@ -237,8 +279,8 @@
     // controles lecheros
     var porF = {};
     T('DHM_ControlLechero', ['Ani_IdAnimal', 'Cle_Fecha', 'Cle_KilosOrdenie1', 'Cle_KilosOrdenie2', 'Cle_KilosOrdenie3', 'Cle_PorcentajeGrasa', 'Cle_Proteina', 'Cle_CantCelulas', 'Lac_IdLactancia', 'Est_IdEstablecimiento']).forEach(function (c) {
-      var u = c.Est_IdEstablecimiento; if (!sel[u]) return;
-      var f = fch(c.Cle_Fecha), lt = (c.Cle_KilosOrdenie1 > 0 ? c.Cle_KilosOrdenie1 : 0) + (c.Cle_KilosOrdenie2 > 0 ? c.Cle_KilosOrdenie2 : 0) + (c.Cle_KilosOrdenie3 > 0 ? c.Cle_KilosOrdenie3 : 0);
+      var f = fch(c.Cle_Fecha), u = LT && LT[c.Est_IdEstablecimiento] && f ? uEnFecha(c.Ani_IdAnimal, f) : c.Est_IdEstablecimiento; if (!sel[u]) return;
+      var  lt = (c.Cle_KilosOrdenie1 > 0 ? c.Cle_KilosOrdenie1 : 0) + (c.Cle_KilosOrdenie2 > 0 ? c.Cle_KilosOrdenie2 : 0) + (c.Cle_KilosOrdenie3 > 0 ? c.Cle_KilosOrdenie3 : 0);
       if (!f || !(lt > 0)) return; ver(f);
       var k = f + '|' + u, y = porF[k] || (porF[k] = { f: f, u: u, v: 0, l: 0, d: 0, nd: 0 }); y.v++; y.l += lt;
       var li = lacInfo[c.Lac_IdLactancia]; if (li) { var fi = fch(li.Lac_FechaInicio); if (fi && fi < f) { y.d += diffDays(f, fi); y.nd++; } }
@@ -252,6 +294,16 @@
     Object.keys(mvBy).forEach(function (k) { mvBy[k].sort(cmp); });
     // pases completos (sin límite de fecha), para la historia de vacas por año
     var mvAll = {}; T('DHM_MovimientosAnimales', ['Ani_IdAnimal', 'Man_Fecha', 'Man_EstablecimientoOrigen', 'Man_EstablecimientoDestino']).forEach(function (m) { var f = fch(m.Man_Fecha); if (!f || !(m.Man_EstablecimientoDestino > 0)) return; (mvAll[m.Ani_IdAnimal] = mvAll[m.Ani_IdAnimal] || []).push([f, m.Man_EstablecimientoDestino, m.Man_EstablecimientoOrigen > 0 ? m.Man_EstablecimientoOrigen : null]); });
+    // lotes como tambos: cada cambio de tambo es un pase [fecha, unidad nueva, unidad anterior]; antes del primer lote, la recría
+    Object.keys(hLot).forEach(function (id) {
+      // antes del primer cambio de lote anotado: si ya había parido, se supone que ya estaba en ese tambo (DHM anota los lotes desde hace poco)
+      var L = hLot[id], pa0 = G[id] && G[id].pa.length ? G[id].pa.reduce(function (m, p) { return !m || p[0] < m ? p[0] : m; }, null) : null;
+      var prev = pa0 && pa0 < L[0][0] ? L[0][1] : Math.floor(uA[id] / 1000) * 1000, ps = [];
+      L.forEach(function (c) { if (c[1] !== prev) { ps.push([c[0], c[1], prev]); prev = c[1]; } });
+      if (!ps.length) return;
+      (mvAll[id] = mvAll[id] || []).push.apply(mvAll[id], ps); mvAll[id].sort(cmp);
+      if (mio[id]) { var r = ps.filter(function (m) { return m[0] >= '2023-01-01'; }); if (r.length) { (mvBy[id] = mvBy[id] || []).push.apply(mvBy[id], r); mvBy[id].sort(cmp); } }
+    });
     Object.keys(mvAll).forEach(function (k) { mvAll[k].sort(cmp); });
 
     var ref = maxF, desdeHist = addDays(ref, -730);
@@ -266,7 +318,7 @@
     anim.forEach(function (a) {
       var id = a.Ani_IdAnimal; if (!mio[id] || a.Ean_IdEstadoAnimal !== 1) return;
       var fn = fch(a.Ani_FechaNacimiento);
-      if ((!fn || fn < hace3) && (ultAct[id] || '0000') < desdeHist) { delete mio[id]; fantasmas.push({ rp: tx(a.Ani_RP), u: a.Est_IdEstablecimiento, fn: fn, ult: ultAct[id] || null }); }
+      if ((!fn || fn < hace3) && (ultAct[id] || '0000') < desdeHist) { delete mio[id]; fantasmas.push({ rp: tx(a.Ani_RP), u: uA[id], fn: fn, ult: ultAct[id] || null }); }
     });
     Object.keys(G).forEach(function (id) {
       var x = G[id]; x.pa.sort(cmp); x.ev.sort(cmp); x.ta.sort(cmp); x.ct.sort(cmp); x.ab.sort();
@@ -318,7 +370,7 @@
     var animales = [], hist = {}, bajas = [], vacio = { pa: [], ev: [], ta: [], la: [], ct: [], ab: [], sa: [] }, usados = {};
     var pa2 = function (P) { return P.filter(function (p) { return !/^A/.test(p[2] || ''); }).map(function (p) { return [p[0], p[5] || null]; }); }, VL = [];
     // caravana única: si hembras de distintas unidades comparten el RP, se agrega la unidad
-    var uDeRp = {}; anim.forEach(function (a) { if (mio[a.Ani_IdAnimal] && a.Ean_IdEstadoAnimal === 1) { var r = rpDe(a.Ani_IdAnimal); if (r) (uDeRp[r] = uDeRp[r] || {})[a.Est_IdEstablecimiento] = 1; } });
+    var uDeRp = {}; anim.forEach(function (a) { if (mio[a.Ani_IdAnimal] && a.Ean_IdEstadoAnimal === 1) { var r = rpDe(a.Ani_IdAnimal); if (r) (uDeRp[r] = uDeRp[r] || {})[uA[a.Ani_IdAnimal]] = 1; } });
     var corto = {}; us.forEach(function (u) { var m = /\b(T\d+)\s*$/i.exec(u.nombre); corto[u.id] = m ? m[1].toUpperCase() : 'U' + u.id; });
     anim.forEach(function (a) {
       var id = a.Ani_IdAnimal; if (!mio[id]) return;
@@ -326,14 +378,14 @@
       var rp = rpDe(id) || tx(a.Ani_CaravanaSENASA) || tx(a.Ani_RC) || tx(a.Ani_IdElectronico) || ('ID ' + id);
       var lp = x.pa.length ? x.pa[x.pa.length - 1] : null, lpf = lp ? lp[0] : '0000';
       var ma = a.Ani_IdMadre > 0 ? rpDe(a.Ani_IdMadre) : tx(a.Ani_RPMadreX) || null, pd = a.Ani_IdPadre > 0 ? (tx(pid(a.Ani_IdPadre)) || null) : tx(a.Ani_ApodoPadreX) || null;
-      if (x.pa.length) VL.push({ u: a.Est_IdEstablecimiento, mv: mvAll[id] || null, pa: pa2(x.pa), baja: a.Ean_IdEstadoAnimal !== 1 ? ((desc[id] || {}).f || fch(a.Ani_FechaDescarte)) : null, activa: a.Ean_IdEstadoAnimal === 1, seca: false });
+      if (x.pa.length) VL.push({ u: uA[id], mv: mvAll[id] || null, pa: pa2(x.pa), baja: a.Ean_IdEstadoAnimal !== 1 ? ((desc[id] || {}).f || fch(a.Ani_FechaDescarte)) : null, activa: a.Ean_IdEstadoAnimal === 1, seca: false });
       if (a.Ean_IdEstadoAnimal !== 1) {
         // bajas: solo las de los últimos 2 años
         var b = desc[id] || {}, bF = b.f || fch(a.Ani_FechaDescarte); if (!bF || bF < desdeHist) return;
         var tipo = b.t === 1 ? 'venta' : b.t === 2 ? 'muerte' : b.t === 3 ? 'transferencia' : 'baja';
         var causa = motivo[b.m] || null;
         var key = 'd' + id, cat = x.pa.length ? 'vaca' : 'vaquillona';
-        bajas.push({ key: key, rp: rp, nombre: tx(a.Ani_Nombre) || null, cat: cat, u: a.Est_IdEstablecimiento, dFecha: null, bFecha: bF, bTipo: tipo, bCausa: causa && !/sin dato|desconoc|otro/i.test(causa) ? causa : null });
+        bajas.push({ key: key, rp: rp, nombre: tx(a.Ani_Nombre) || null, cat: cat, u: uA[id], dFecha: null, bFecha: bF, bTipo: tipo, bCausa: causa && !/sin dato|desconoc|otro/i.test(causa) ? causa : null });
         if (bF >= desdeHist) {
           // también la lactancia que estaba en curso al empezar la ventana (si no, faltan sus controles del primer año: Estructura del rodeo)
         var paB = x.pa.filter(function (p, i) { return p[0] >= desdeHist || !x.pa[i + 1] || x.pa[i + 1][0] > desdeHist; });
@@ -343,7 +395,7 @@
         return;
       }
       // caravana repetida: se agrega la unidad (si están en unidades distintas) y, si hace falta, la fecha de nacimiento
-      if (uDeRp[rp] && Object.keys(uDeRp[rp]).length > 1) rp = rp + ' ' + corto[a.Est_IdEstablecimiento];
+      if (uDeRp[rp] && Object.keys(uDeRp[rp]).length > 1) rp = rp + ' ' + corto[uA[id]];
       if (usados[rp] && fn) rp = rp + ' (nac. ' + fn.slice(8, 10) + '/' + fn.slice(5, 7) + '/' + fn.slice(2, 4) + ')';
       var rp0 = rp, k2 = 2; while (usados[rp]) rp = rp0 + ' #' + k2++; usados[rp] = 1;
       var cat = catDe(a, lp);
@@ -371,7 +423,7 @@
         pFecha: lp ? lp[0] : null, pN: lp ? lp[1] : null, r1: lp ? (lp[2].split('/')[0] || null) : null, r2: lp ? (lp[2].split('/')[1] || null) : null,
         sFecha: le ? le[0] : null, sN: le ? sv.length : null, toro: le ? (le[1] === 'C' ? 'Celo' : (le[2] || null)) : null,
         tFecha: lt ? lt[0] : null, result: res, partoProb: conc ? addDays(conc, GEST) : null, estado: estado,
-        u: a.Est_IdEstablecimiento, dFecha: mDes, rech: mDes ? 'Descarte' : null, rechDet: mR && mR[1] && !/^(otros|s\/d|0|2)$/i.test(mR[1]) ? mR[1] : null, pr: pr, celo: estado === 'prenada' && !!le && le[1] === 'C' && (!lt || le[0] > lt[0]),
+        u: uA[id], dFecha: mDes, rech: mDes ? 'Descarte' : null, rechDet: mR && mR[1] && !/^(otros|s\/d|0|2)$/i.test(mR[1]) ? mR[1] : null, pr: pr, celo: estado === 'prenada' && !!le && le[1] === 'C' && (!lt || le[0] > lt[0]),
         dLac: lp && (cat === 'vaca' || cat === 'seca') ? diffDays(ref, lp[0]) : null,
         prodLts: curLac ? curLac[1] : null, mej: mejs.length ? Math.max.apply(null, mejs) : null
       });
@@ -393,19 +445,27 @@
     opts = opts || {};
     return Promise.resolve().then(function () {
       if (!es(buf)) throw new Error('El archivo no parece un respaldo de DHM.');
-      var D = abrir(buf), us = unidades(D);
+      var D = abrir(buf), LT = lotesTambo(D), hayLT = Object.keys(LT).length;
+      // si hay lotes que pueden ser tambos, se pregunta (opts.lotesTambo(texto) -> Promise<bool>); sin la pregunta, se separan
+      var txt = hayLT ? Object.keys(LT).map(function (e) { var x = LT[e]; return Object.keys(x.nombres).map(function (u) { return nomLote(x.nombres[u]) + ' (' + x.vacas[u] + ' vacas)'; }).join(', '); }).join('; ') : '';
+      return (hayLT && opts.lotesTambo ? Promise.resolve(opts.lotesTambo(txt)) : Promise.resolve(true)).then(function (si) {
+      if (!si) LT = null;
+      var us = unidades(D, LT);
       if (!us.length) throw new Error('El respaldo de DHM no tiene hembras activas.');
-      var todo = build(D, { unidades: us, nombreArchivo: nombre });
+      var todo = build(D, { unidades: us, nombreArchivo: nombre, lt: LT });
       us.forEach(function (u) { ['total', 'vaca', 'seca', 'vaquillona', 'ternera'].forEach(function (k) { u[k] = 0; }); });
       var porId = {}; us.forEach(function (u) { porId[u.id] = u; });
       todo.animales.forEach(function (x) { var u = porId[x.u]; if (u) { u.total++; u[x.cat] = (u[x.cat] || 0) + 1; } });
       us = us.filter(function (u) { return u.total > 0; });
       return (us.length > 1 && opts.elegir ? Promise.resolve(opts.elegir(us)) : Promise.resolve(null)).then(function (ids) {
         if (us.length > 1 && opts.elegir && (!ids || !ids.length)) { var e = new Error('Carga cancelada.'); e.cancelado = true; throw e; }
-        var d = !ids || ids.length === us.length ? todo : build(D, { unidades: us, sel: ids, nombreArchivo: nombre });
+        var d = !ids || ids.length === us.length ? todo : build(D, { unidades: us, sel: ids, nombreArchivo: nombre, lt: LT });
         // solo se guardan las unidades elegidas; si son varias, la app deja pasar de una a otra
         d.sel = null; d.unidadesSel = d.unidades.map(function (u) { return u.nombre; });
+        // con lotes como tambos, el nombre del tambo es el del establecimiento (no la parte común de los nombres de los lotes)
+        if (LT && d.unidades.length > 1) { var en = d.unidades.filter(function (u) { return u.estNombre; })[0]; if (en) d.tambo = en.estNombre; }
         return d;
+      });
       });
     });
   }
