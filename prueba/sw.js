@@ -1,5 +1,5 @@
-const CACHE = 'prueba-v550';
-const FILES = ['./', 'index.html', 'app.js?v=p523', 'afosapp.js?v=1', 'xlsx.full.min.js', 'unrar.js', 'unrar-wasm.js', 'paradox.js?v=p95', 'syscaw.js?v=p507', 'fosapp.js?v=p507', 'manifest.webmanifest', 'icon2-192.png', 'icon2-512.png'];
+const CACHE = 'prueba-v551';
+const FILES = ['./', 'index.html', 'app.js?v=p524', 'afosapp.js?v=1', 'xlsx.full.min.js', 'unrar.js', 'unrar-wasm.js', 'paradox.js?v=p95', 'syscaw.js?v=p507', 'fosapp.js?v=p507', 'manifest.webmanifest', 'icon2-192.png', 'icon2-512.png'];
 // al instalar, baja todo de nuevo (sin usar la memoria del navegador) para que no queden archivos de versiones distintas
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));

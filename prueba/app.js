@@ -2263,7 +2263,8 @@
       // seca óptima en tres rangos (como Yo te ayudo): entran todas las que llegan al máximo; las que ya bajaron del mínimo, en rojo
       var secMn = secMin();
       var secChips = '<div class="secreg"><p class="cap">Seca óptima</p><div class="rcut">' + [[45, 50], [50, 60], [60, 70]].map(function (x) { return '<button class="fchip" data-secrng="' + x[1] + '" aria-pressed="' + (A.SECADO === x[1]) + '">' + x[0] + ' a ' + x[1] + ' d</button>'; }).join('') + '</div>';
-      var ltsChips = '<p class="cap">O con menos de</p><div class="rcut">' + SECLTS.map(function (v) { return '<button class="fchip" data-seclts="' + v + '" aria-pressed="' + (v === sLts) + '">' + v + ' L</button>'; }).join('') + '</div></div>';
+      // litros con − y + (17/12/2026, opción A): cualquier número de 1 a 40; tocando el número se escribe
+      var ltsChips = '<p class="cap">O con menos de</p><div class="secstep"><button type="button" data-sectl="-1" aria-label="Un litro menos">−</button><label><input type="number" id="seclts" value="' + sLts + '" min="1" max="40" step="1" inputmode="numeric" aria-label="Litros"><span>L</span></label><button type="button" data-sectl="1" aria-label="Un litro más">+</button></div></div>';
       var chips = '<div class="filters" role="group" aria-label="Ventana de tiempo">' + VENT.map(function (v) {
         return '<button class="fchip plain" data-v="' + v[0] + '" aria-pressed="' + (state.ventana === v[0]) + '">' + v[1] + '</button>';
       }).join('') + '</div>';
@@ -2279,7 +2280,7 @@
         })() +
         secTareas('secar', 'Para secar', '<label class="secfecha">Fecha de secado <input type="date" id="fsec" value="' + fs + '" min="' + today() + '"></label>' + secChips + ltsChips +
           '<p class="secnote">Vacas preñadas en ordeñe que el ' + A.fmt(fs) + ' están a ' + A.SECADO + ' días o menos del parto (en rojo, las de menos de ' + secMn + ': atrasadas), o que dieron menos de ' + sLts + ' litros en el último control. Con la alerta, las que tuvieron celo o servicio después del tacto preñada: confirmar la preñez antes de secar.</p>' +
-          ('<div class="sectool"><span class="secord"><span>Ordenar</span><button class="fchip" data-secord="rp" aria-pressed="' + (state.secOrd !== 'parto') + '">Caravana</button><button class="fchip" data-secord="parto" aria-pressed="' + (state.secOrd === 'parto') + '">Parto</button></span></div><div class="secenvb"><p class="secselnote">Tocá la casilla para sumarla o sacarla del mensaje.</p><span class="icl">' + waBtn('compsecar', nSel, 'secenv') + '<small>Texto</small></span><span class="icl">' + icoBtn('imgsecar', 'icwa" id="secimg', IMG_SVG, 'Enviar como imagen', !nSel) + '<small>Imagen</small></span></div>'), sec, function (x) {
+          ('<div class="sectool"><span class="secord"><span>Ordenar</span><button class="fchip" data-secord="rp" aria-pressed="' + (state.secOrd !== 'parto') + '">Caravana</button><button class="fchip" data-secord="parto" aria-pressed="' + (state.secOrd === 'parto') + '">Parto</button></span></div><div class="secenvb"><p class="secselnote">Tocá la casilla para sumarla o sacarla del mensaje.</p><span class="icl">' + waBtn('compsecar', nSel, 'secenv') + '<small>Texto</small></span><span class="icl">' + icoBtn('xlssecar', 'icxl', xlsIco(26), 'Bajar el listado en Excel', !sec.length) + '<small>Excel</small></span></div>'), sec, function (x) {
           var lt = x.lt != null ? nf(x.lt, 1) + ' lts' : '', pt = postTacto(x.a);
           var al = pt ? '<span class="alr"><b>' + (pt[1] === 'S' ? 'Preñada + servicio' : 'Preñada + celo') + (pt[0] ? ' ' + A.fmt(pt[0]).slice(0, 5) : '') + '</b>' + ALR_SVG + '</span><br>' : '';
           var on = secSel(x), rp = esc(x.a.rp);
@@ -2399,9 +2400,28 @@
       return out.sort(function (x, y) { return numRp(x.a, y.a); });
     }
     // Para secar por litros: vacas preñadas en ordeñe con menos de N litros en el último control
+    /* Para secar en Excel (17/12/2026, opción A, en lugar de la imagen: para tambos grandes): toda la lista, con la marca de las
+       elegidas para el mensaje */
+    function secarExcel() {
+      var L = state.secarLista || []; if (!L.length) return;
+      var fs = fechaSecado(), head = ['Caravana', 'Nombre', 'Motivo', 'Parto probable', 'Días al parto', 'Litros último control', 'Lactancia', 'Para secar', 'Alerta'];
+      var fila = function (x) { var pt = postTacto(x.a); return [/^\d+$/.test(x.a.rp) ? +x.a.rp : x.a.rp, nombreVis(x.a) || '', x.porF ? 'Por preñez' : 'Por leche', x.P ? A.fmt(x.P) : '', x.dp != null ? x.dp : '', x.lt != null ? Math.round(x.lt * 10) / 10 : '', x.a.pN || '', secSel(x) ? 'Sí' : 'No', pt ? (pt[1] === 'S' ? 'Preñada + servicio' : 'Preñada + celo') + (pt[0] ? ' ' + A.fmt(pt[0]) : '') : '']; };
+      var tit = 'Para secar el ' + A.fmt(fs), anchos = [10, 16, 11, 12, 9, 10, 9, 9, 22];
+      var enc = { hoja: 'Para secar', titulo: tit, crit: 'Seca de ' + A.SECADO + ' días o menos al parto, o menos de ' + secLts() + ' litros en el último control', anchos: anchos, tambo: PERFIL.nombre || 'Tambo', fecha: A.fmt(today()), n: L.length, head: head, filas: L.map(fila) };
+      var nombre = ('Para secar ' + (PERFIL.nombre || '') + ' ' + fs).replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim() + '.xlsx', buf = xlsxConEncabezado(enc);
+      var file = null; try { file = new File([buf], nombre, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }); } catch (e) {}
+      state.xout = { wb: null, blob: new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), file: file, csv: null, nombre: nombre };
+      var puedeComp = !!(navigator.share && file);
+      $('#sheetXTitle').textContent = 'Para secar · ' + L.length + (L.length === 1 ? ' vaca' : ' vacas');
+      $('#xopts').innerHTML = '<p class="cap">' + esc(tit) + ' · ' + L.filter(secSel).length + ' marcadas para secar</p><p class="cap">Archivo: ' + esc(nombre) + '</p>';
+      $('#xbtns').innerHTML = (puedeComp ? '<button class="btn primary big" data-a="xshare">Compartir Excel (WhatsApp, mail…)</button>' : '') +
+        '<button class="btn' + (puedeComp ? '' : ' primary big') + '" data-a="xsave">Guardar Excel en el teléfono</button><button class="btn" data-a="xcancel">Cerrar</button>';
+      $('#sheetX').hidden = false;
+    }
     var SECLTS = [8, 10, 12, 14, 15]; // botones de litros; por defecto 14
     function secMin() { return A.SECADO === 50 ? 45 : A.SECADO - 10; }
-    function secLts() { if (!state.secLts) { var n = null; try { n = +localStorage.getItem('libreta:seclts'); } catch (e) {} state.secLts = SECLTS.indexOf(n) >= 0 ? n : 14; } return state.secLts; }
+    function secLts() { if (!state.secLts) { var n = null; try { n = +localStorage.getItem('libreta:seclts'); } catch (e) {} state.secLts = n >= 1 && n <= 40 ? Math.round(n) : 14; } return state.secLts; }
+    function setSecLts(n) { n = Math.max(1, Math.min(40, Math.round(+n || 0))); if (!n) return; state.secLts = n; try { localStorage.setItem('libreta:seclts', String(n)); } catch (x) {} render(); }
     function listaSecadoLts(L) {
       var out = [], hoy = today();
       DB.animales.forEach(function (a) {
@@ -10387,6 +10407,7 @@
       if ((el = e.target.closest('[data-gtoro]'))) { var gT = gToros(), gt = el.dataset.gt, gn = el.dataset.gtoro; if (gt === (gAutoTipo(gn) || 'n')) delete gT[gn]; else gT[gn] = gt; setP('gtoros', JSON.stringify(gT)); render(); return; }
       if ((el = e.target.closest('[data-secord]'))) { state.secOrd = el.dataset.secord; try { localStorage.setItem('libreta:secord', state.secOrd); } catch (x) {} render(); return; }
       if ((el = e.target.closest('[data-secrng]'))) { var rn = +el.dataset.secrng; A.setSecado(rn); try { localStorage.setItem('libreta:secado', String(rn)); } catch (x) {} render(); return; }
+      if ((el = e.target.closest('[data-sectl]'))) { setSecLts(secLts() + +el.dataset.sectl); return; }
       if ((el = e.target.closest('[data-seclts]'))) { state.secLts = +el.dataset.seclts; try { localStorage.setItem('libreta:seclts', el.dataset.seclts); } catch (x) {} render(); return; }
       if ((el = e.target.closest('[data-sec]'))) { A.setSecado(+el.dataset.sec); try { localStorage.setItem('libreta:secado', el.dataset.sec); } catch (x) {} render(); return; }
       if ((el = e.target.closest('[data-plg]'))) { var sec = el.parentNode, ab = !sec.classList.contains('open'); sec.classList.toggle('open', ab); el.setAttribute('aria-expanded', ab); if (ab) FICHA_AB[el.dataset.plg] = 1; else delete FICHA_AB[el.dataset.plg]; return; }
@@ -10533,6 +10554,7 @@
       else if (a === 'unidad') cambiarUnidad();
       else if (a === 'compsecar') compartirSecar();
       else if (a === 'imgsecar') imagenSecar();
+      else if (a === 'xlssecar') secarExcel();
       else if (a === 'manadd') manAgregar();
       else if (a === 'manvac') manVaciar();
       else if (a === 'mantxt') manTexto();
@@ -10582,6 +10604,7 @@
       if (e.target.id === 'rindr') { var rv = document.getElementById('rindv'); if (rv) rv.textContent = Math.round(e.target.value) + '%'; return; }
       if (e.target.id === 'secr') { var sn = Math.round(e.target.value); if (SECS.indexOf(sn) >= 0) { A.setSecado(sn); try { localStorage.setItem('libreta:secado', String(sn)); } catch (x) {} render(); } return; }
       if ((e.target.id === 'evd0' || e.target.id === 'evd1') && e.target.value) { var ek = e.target.id === 'evd0' ? 'evD0' : 'evD1'; state[ek] = e.target.value; setP(e.target.id, e.target.value); if (state.evD0 > state.evD1) { if (ek === 'evD0') state.evD1 = state.evD0; else state.evD0 = state.evD1; setP('evd0', state.evD0); setP('evd1', state.evD1); } render(); return; }
+      if (e.target.id === 'seclts' && e.target.value) { setSecLts(e.target.value); return; }
       if (e.target.id === 'fsec' && e.target.value) { state.fsec = e.target.value; setP('fsec', state.fsec); render(); }
     });
     document.addEventListener('input', function (e) {
