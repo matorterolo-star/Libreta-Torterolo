@@ -6532,9 +6532,12 @@
     function lecheHTML() {
       var C = controlLechero(state.ctlIdx), V = C.V;
       // elegir el control (opción B, 16/12/2026): fila de fechas, el más nuevo a la izquierda
-      var ctlFs = C.rondas && C.rondas.length > 1 ? '<div class="ctlfs" role="tablist" aria-label="Control">' + C.rondas.map(function (f, i) {
-        return '<button class="fchip plain" data-ctlf="' + i + '" aria-pressed="' + (i === C.idx) + '">' + A.fmt(f).slice(0, 5) + (f.slice(0, 4) !== C.rondas[0].slice(0, 4) ? '/' + f.slice(2, 4) : '') + '</button>';
-      }).join('') + '</div>' : '';
+      // elegir el control (16/12/2026): flechas, la de la izquierda va a controles anteriores, la de la derecha a los más nuevos
+      var ctlFs = '';
+      if (C.rondas && C.rondas.length > 1) {
+        var nR = C.rondas.length, iC = C.idx, flc = function (dir, to, ok) { return ok ? '<button class="ctlar" data-ctlf="' + to + '" aria-label="' + (dir < 0 ? 'Control anterior' : 'Control siguiente') + '">' + (dir < 0 ? '‹' : '›') + '</button>' : '<span class="ctlar off" aria-hidden="true">' + (dir < 0 ? '‹' : '›') + '</span>'; };
+        ctlFs = '<div class="ctlnav">' + flc(-1, iC + 1, iC + 1 < nR) + '<div class="ctlmid"><b>' + A.fmt(C.rondas[iC]) + '</b><span>' + (iC === 0 ? 'último control' : iC === 1 ? 'el control anterior' : iC + ' controles atrás') + '</span></div>' + flc(1, iC - 1, iC > 0) + '</div>';
+      }
       if (!V.length) { var ev0 = evolHTML() + curvasHTML(); return '<h1 class="ptitle">Leche</h1>' + (evolHTML() ? '<p class="grp">Evolución</p><div class="glist">' + ev0 + '</div>' : curvasHTML() + '<section class="card"><p class="hint" style="margin:0">Este respaldo no trae controles lecheros.</p></section>'); }
       var lt = prom(V, function (v) { return v.lt; }), sol = prom(V, function (v) { return v.sol; });
       var conPrev = V.filter(function (v) { return v.prev && v.prev[1] > 0; });
