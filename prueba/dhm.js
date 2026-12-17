@@ -50,19 +50,26 @@
 
   /* lotes como tambos (17/12/2026): algunos productores tienen varios tambos dentro de un mismo establecimiento de DHM,
      separados por lote (Malan: LAS ACACIAS, LA PROPUESTA y COSMOPOLITA en BRUNO MALAN). Si un establecimiento tiene 2 o más
-     lotes con 30 vacas o más, cada uno puede ser una unidad (id = establecimiento × 1000 + n); los lotes con el mismo nombre
+     lotes con nombre propio (ver abajo), cada uno es una unidad (id = establecimiento × 1000 + n); los lotes con el mismo nombre
      son la misma unidad, y la recría y los lotes chicos van a la unidad «Recría y otros» (id = establecimiento × 1000). */
   function lotesTambo(D) {
     var desc = {}, est = {}, nom2 = function (t) { return tx(t).toUpperCase(); };
     D.table('DHM_Lotes', ['Lot_IdLote', 'Lot_Descripcion', 'Est_IdEstablecimiento', 'Lot_Numero']).forEach(function (l) { desc[l.Lot_IdLote] = { d: nom2(l.Lot_Descripcion), n: l.Lot_Numero }; });
-    var cnt = {};
+    var cnt = {}, conVacas = {};
     D.table('DHM_Animales', ['Est_IdEstablecimiento', 'Lot_IdLote', 'Ani_Sexo', 'Ean_IdEstadoAnimal', 'Tia_IdTipoAnimal']).forEach(function (a) {
-      if (a.Ean_IdEstadoAnimal !== 1 || a.Ani_Sexo !== 2 || a.Tia_IdTipoAnimal !== 1 || !desc[a.Lot_IdLote] || !desc[a.Lot_IdLote].d) return;
+      if (a.Ean_IdEstadoAnimal !== 1 || a.Ani_Sexo !== 2 || a.Tia_IdTipoAnimal !== 1) return;
+      conVacas[a.Est_IdEstablecimiento] = 1;
+      if (!desc[a.Lot_IdLote] || !desc[a.Lot_IdLote].d) return;
       var c = cnt[a.Est_IdEstablecimiento] || (cnt[a.Est_IdEstablecimiento] = {}); c[desc[a.Lot_IdLote].d] = (c[desc[a.Lot_IdLote].d] || 0) + 1;
     });
     var LT = {};
+    // (17/12/2026) sin mínimo de vacas: cuenta el nombre. Un lote es tambo si tiene nombre propio (no solo un número ni un grupo de
+    // manejo: alta, baja, preparto, hospital, secas, recría…). Solo si la base trae un único establecimiento con vacas: si DHM
+    // ya separa por establecimiento (El Tesón), esas son las unidades.
+    var manejo = /^(lote\s*)?\d+$|\b(alta|baja|media|medio|prepart|pre-?parto|parto|paridas?|frescas?|hospital|enferm|tratam|secas?|secado|recr[ií]a|vaquill|ternera|guach|descarte|rechazo|refugo|venta|vender|engorde|toros?|cuarentena|sanidad|lote\s*\d+)\b/i;
+    if (Object.keys(conVacas).length !== 1) return LT;
     Object.keys(cnt).forEach(function (e) {
-      var g = Object.keys(cnt[e]).filter(function (d) { return cnt[e][d] >= 30; }); if (g.length < 2) return;
+      var g = Object.keys(cnt[e]).filter(function (d) { return !manejo.test(d); }); if (g.length < 2) return;
       var numDe = function (d) { var n = Infinity; Object.keys(desc).forEach(function (id) { if (desc[id].d === d && desc[id].n != null && +desc[id].n < n) n = +desc[id].n; }); return n; };
       g.sort(function (a, b) { return numDe(a) - numDe(b) || a.localeCompare(b); });
       var x = { porLote: {}, nombres: {}, vacas: {} };
