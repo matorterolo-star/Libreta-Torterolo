@@ -64,7 +64,10 @@ button,input{font:inherit;color:inherit}
 .top .firma{margin:0 0 2px;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--gold);opacity:1}
 .iconbtn{flex:none;width:44px;height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.35);background:transparent;color:var(--on-navy);display:grid;place-items:center;cursor:pointer}
 
-main{padding-top:16px;padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+main{padding-top:16px;padding-bottom:4px}
+/* firma al pie (17/12/2026, opción A): el nombre del tambo manda arriba; el espacio para la barra de abajo pasa al pie */
+.pie{margin:0 auto;text-align:center;font-size:12px;color:var(--muted);padding-top:10px;padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+@media print{.pie{display:none}}
 .ptitle{font-size:26px;line-height:1.1;margin:2px 0 14px}
 
 /* botones */
@@ -832,13 +835,14 @@ details.lac summary .l{flex:1}
 <header class="top"><div class="wrap">
   <div class="brand">
     <span class="logo" id="logo"></span>
-    <div style="min-width:0"><p class="firma">Dr. Mauro Torterolo · versión de prueba</p><h1 id="nombre">Libreta</h1><p id="meta"></p><button class="ubtn" id="ubtn" data-a="unidad" hidden><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="ubtnTxt">Cambiar unidad</span></button> <button class="ubtn" id="tbtn" data-a="tambos" hidden><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 20V10l9-6 9 6v10M9 20v-6h6v6" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="tbtnTxt">Cambiar de tambo</span></button></div>
+    <div style="min-width:0"><p class="firma">Versión de prueba</p><h1 id="nombre">Libreta</h1><p id="meta"></p><button class="ubtn" id="ubtn" data-a="unidad" hidden><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="ubtnTxt">Cambiar unidad</span></button> <button class="ubtn" id="tbtn" data-a="tambos" hidden><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 20V10l9-6 9 6v10M9 20v-6h6v6" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="tbtnTxt">Cambiar de tambo</span></button></div>
   </div>
   <button class="iconbtn" data-a="ajustes" aria-label="Ajustes">
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="8" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>
   </button>
 </div></header>
 <main id="main" class="wrap"></main>
+<p class="pie wrap">Libreta · Dr. Mauro Torterolo</p>
 <nav class="nav" id="nav" aria-label="Secciones" hidden></nav>
 
 <div class="sheet" id="sheet" hidden>
@@ -930,6 +934,6 @@ details.lac summary .l{flex:1}
 <script src="fosapp.js?v=p507"></script>
 <script src="unrar.js"></script>
 <script src="unrar-wasm.js"></script>
-<script src="app.js?v=p515"></script>
+<script src="app.js?v=p516"></script>
 </body>
 </html>
