@@ -1,4 +1,4 @@
-const CACHE = 'libreta-v139';
+const CACHE = 'libreta-v140';
 const FILES = ['./', 'index.html', 'app.js?v=132', 'afosapp.js?v=1', 'xlsx.full.min.js', 'unrar.js', 'unrar-wasm.js', 'paradox.js?v=38', 'syscaw.js?v=49', 'fosapp.js?v=76', 'manifest.webmanifest', 'icon2-192.png', 'icon2-512.png'];
 // al instalar, baja todo de nuevo (sin usar la memoria del navegador) para que no queden archivos de versiones distintas
 self.addEventListener('install', e => {
