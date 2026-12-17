@@ -5162,9 +5162,14 @@
       var S = (h && h.sa) || []; if (!S.length) return '';
       var lp = sanPartoAntes(h, '9999'), nL = 0, nT = 0;
       S.forEach(function (e) { if (e[1] === 'M') { nT++; if (lp && e[0] >= lp[0]) nL++; } });
-      var filas = S.slice().reverse().map(function (e) {
-        var p = sanPartoAntes(h, e[0]), der = e[1] === 'S' ? (p && p[1] ? 'Lact. ' + p[1] : '') : (p ? A.diffDays(e[0], p[0]) + ' dpp' : '');
-        return '<li><span class="f">' + A.fmt(e[0]) + '</span><span><span class="' + (e[1] === 'M' ? 'ma' : e[1] === 'S' ? 'se' : 'ot') + '">' + esc(sanNombre(e)) + '</span>' + (e[3] ? '<small>' + esc(String(e[3]).replace(/\s*\+\s*/g, ' + ')) + '</small>' : '') + '</span><span class="d">' + der + '</span></li>';
+      // dic 2026 (opción C): el parto como separador entre los eventos, para ver de un vistazo qué es de esta lactancia
+      var PA = (h.pa || []).slice().sort(function (a, b) { return a[0] < b[0] ? 1 : -1; }), Ev = S.slice().reverse(), ip = 0, viejo = Ev.length ? Ev[Ev.length - 1][0] : '';
+      var sep = function (p) { return '<li class="sanp' + (p === lp ? ' act' : '') + '"><span>Parto ' + A.fmt(p[0]) + (p[1] ? ' · Lact. ' + p[1] : '') + '</span></li>'; };
+      var filas = Ev.map(function (e) {
+        var pre = '';
+        while (ip < PA.length && PA[ip][0] > e[0]) { if (PA[ip][0] > viejo) pre += sep(PA[ip]); ip++; }
+        var p = sanPartoAntes(h, e[0]), la = p && p[1] ? 'Lact. ' + p[1] : '', der = e[1] === 'S' ? la : (p ? (la ? la + ' · ' : '') + A.diffDays(e[0], p[0]) + ' dpp' : '');
+        return pre + '<li><span class="f">' + A.fmt(e[0]) + '</span><span><span class="' + (e[1] === 'M' ? 'ma' : e[1] === 'S' ? 'se' : 'ot') + '">' + esc(sanNombre(e)) + '</span>' + (e[3] ? '<small>' + esc(String(e[3]).replace(/\s*\+\s*/g, ' + ')) + '</small>' : '') + '</span><span class="d">' + der + '</span></li>';
       }).join('');
       return '<section class="card"><h2>Sanidad</h2><ul class="sanl">' + filas + '</ul>' +
         (nT ? '<p class="cap" style="margin-top:8px">' + (lp ? nL + (nL === 1 ? ' mastitis' : ' mastitis') + ' en esta lactancia · ' : '') + nT + ' en toda la vida</p>' : '') + '</section>';
