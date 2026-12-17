@@ -74,13 +74,20 @@
       g.sort(function (a, b) { return numDe(a) - numDe(b) || a.localeCompare(b); });
       var x = { porLote: {}, nombres: {}, vacas: {} };
       g.forEach(function (d, i) { x.nombres[+e * 1000 + i + 1] = d; x.vacas[+e * 1000 + i + 1] = cnt[e][d]; });
-      Object.keys(desc).forEach(function (id) { var i = g.indexOf(desc[id].d); if (i >= 0) x.porLote[id] = +e * 1000 + i + 1; });
+      Object.keys(desc).forEach(function (id) {
+        var i = g.indexOf(desc[id].d);
+        // un lote que nombra al tambo («COSMOPOLITA ALTA») es un lote dentro de ese tambo
+        if (i < 0) g.forEach(function (d, j) { if (i < 0 && desc[id].d && (' ' + desc[id].d + ' ').indexOf(' ' + d + ' ') >= 0) i = j; });
+        if (i >= 0) x.porLote[id] = +e * 1000 + i + 1;
+      });
       LT[e] = x;
     });
     return LT;
   }
   // unidad de un animal: la del establecimiento, o la de su lote si los lotes de ese establecimiento son tambos
   function unidadDe(LT, est, lote) { var x = LT && LT[est]; return x ? (x.porLote[lote] || est * 1000) : est; }
+  // lote de tambo o no: los de manejo (alta, preparto…) no cambian el tambo de la vaca
+  function loteTambo(LT, est, lote) { var x = LT && LT[est]; return !!(x && x.porLote[lote]); }
   // nombre de lote en minúscula con mayúscula inicial («LA PROPUESTA» → «La Propuesta»)
   function nomLote(d) { return String(d).toLowerCase().replace(/(^|[\s(\-])([a-záéíóúñ])/g, function (m, a, b) { return a + b.toUpperCase(); }); }
 
@@ -143,16 +150,18 @@
     var A = {}; anim.forEach(function (a) { A[a.Ani_IdAnimal] = a; });
     // hembras de las unidades elegidas (activas o dadas de baja allí)
     var uA = {}; anim.forEach(function (a) { uA[a.Ani_IdAnimal] = unidadDe(LT, a.Est_IdEstablecimiento, a.Lot_IdLote); });
-    var mio = {}; anim.forEach(function (a) { if (a.Ani_Sexo === 2 && sel[uA[a.Ani_IdAnimal]]) mio[a.Ani_IdAnimal] = 1; });
     // historia de lotes (lotes como tambos): [fecha, unidad] de cada cambio de lote, para saber en qué tambo estaba la vaca en cada fecha
     var hLot = {};
     if (LT) {
       T('DHM_CambioLote', ['Ani_IdAnimal', 'Cal_Fecha', 'Cal_IdLoteDestino']).forEach(function (c) {
-        var a = A[c.Ani_IdAnimal], f = fch(c.Cal_Fecha); if (!a || !f || !LT[a.Est_IdEstablecimiento]) return;
+        var a = A[c.Ani_IdAnimal], f = fch(c.Cal_Fecha); if (!a || !f || !LT[a.Est_IdEstablecimiento] || !loteTambo(LT, a.Est_IdEstablecimiento, c.Cal_IdLoteDestino)) return;
         (hLot[c.Ani_IdAnimal] = hLot[c.Ani_IdAnimal] || []).push([f, unidadDe(LT, a.Est_IdEstablecimiento, c.Cal_IdLoteDestino)]);
       });
       Object.keys(hLot).forEach(function (k) { hLot[k].sort(function (p, q) { return p[0] < q[0] ? -1 : p[0] > q[0] ? 1 : 0; }); });
     }
+    // vaca en un lote de manejo (alta, preparto…): sigue en el último tambo donde estuvo
+    anim.forEach(function (a) { var e = a.Est_IdEstablecimiento; if (LT && LT[e] && !loteTambo(LT, e, a.Lot_IdLote) && hLot[a.Ani_IdAnimal]) { var L = hLot[a.Ani_IdAnimal]; uA[a.Ani_IdAnimal] = L[L.length - 1][1]; } });
+    var mio = {}; anim.forEach(function (a) { if (a.Ani_Sexo === 2 && sel[uA[a.Ani_IdAnimal]]) mio[a.Ani_IdAnimal] = 1; });
     var uEnFecha = function (id, f) { var L = hLot[id], u = null; if (!L) return uA[id]; for (var i = 0; i < L.length && L[i][0] <= f; i++) u = L[i][1]; return u != null ? u : L[0][1]; }; // antes del primer cambio anotado: el primer lote conocido
     // RP "*" o "0": sin caravana
     var rpDe = function (id) { var a = A[id], r = a ? tx(a.Ani_RP) : ''; return r && !/^[*0.\-]+$/.test(r) ? r : null; };
