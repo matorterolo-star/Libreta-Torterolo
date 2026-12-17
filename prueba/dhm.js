@@ -304,6 +304,16 @@
     var marcaD = {}, esDesc = function (i) { return i != null && /descart|refugo/i.test(diag[i] || ''); }, ponD = function (id, f) { if (mio[id] && f && (!marcaD[id] || f > marcaD[id])) marcaD[id] = f; };
     T('DHM_ExamenesGenitales', ['Ani_IdAnimal', 'Ege_Fecha', 'Dia_IdDiagnosticoOvario', 'Dia_IdDiagnosticoUtero']).forEach(function (e) { if (esDesc(e.Dia_IdDiagnosticoOvario) || esDesc(e.Dia_IdDiagnosticoUtero)) ponD(e.Ani_IdAnimal, fch(e.Ege_Fecha)); });
     T('DHM_EvSanitarios', ['Ani_IdAnimal', 'Evs_Fecha', 'Dia_IdDiagnostico']).forEach(function (e) { if (esDesc(e.Dia_IdDiagnostico)) ponD(e.Ani_IdAnimal, fch(e.Evs_Fecha)); });
+    // indicación de rechazo (17/12/2026): la marca «IR» de la ficha de DHM es una acción a seguir del grupo «Rechazo»
+    // (DHM_AccionesASeguir + DHM_Acciones, Gra_IdGrupoAccion 1) que sigue pendiente (Ase_Estado 0). Queda como marcada para
+    // descarte desde la fecha de asignación, con el motivo (Ubre, Reproducción, Aborto…).
+    var accDet = {}, accRech = {}, marcaR = {};
+    T('DHM_Acciones', ['Acc_IdAccion', 'Acc_Detalle', 'Gra_IdGrupoAccion']).forEach(function (a) { accDet[a.Acc_IdAccion] = tx(a.Acc_Detalle); if (a.Gra_IdGrupoAccion === 1) accRech[a.Acc_IdAccion] = 1; });
+    T('DHM_AccionesASeguir', ['Ani_IdAnimal', 'Acc_IdAccion', 'Ase_FechaAsignacion', 'Ase_Estado']).forEach(function (x) {
+      if (!mio[x.Ani_IdAnimal] || !accRech[x.Acc_IdAccion] || x.Ase_Estado) return;
+      var f = fch(x.Ase_FechaAsignacion); if (!f) return;
+      var m = marcaR[x.Ani_IdAnimal]; if (!m || f > m[0]) marcaR[x.Ani_IdAnimal] = [f, accDet[x.Acc_IdAccion] || null];
+    });
     var ccDe = function (id) { var m = CC[id]; if (!m) return null; return Object.keys(m).sort().map(function (f) { return [f, m[f]]; }); };
     var animales = [], hist = {}, bajas = [], vacio = { pa: [], ev: [], ta: [], la: [], ct: [], ab: [], sa: [] }, usados = {};
     var pa2 = function (P) { return P.filter(function (p) { return !/^A/.test(p[2] || ''); }).map(function (p) { return [p[0], p[5] || null]; }); }, VL = [];
@@ -353,14 +363,15 @@
       var curLac = null; x.la.forEach(function (l) { if (lp && l[0] === lp[1]) curLac = l; });
       var mejs = x.la.map(function (l) { return l[2] || l[1]; }).filter(Boolean);
       var pr = lp ? x.ct.filter(function (cc) { return cc[0] >= lpf; }).map(function (cc) { return cc[1]; }).reverse().slice(0, 10) : [];
-      var mDes = marcaD[id] && (!lp || marcaD[id] >= lp[0]) ? marcaD[id] : null;
+      var mDes = marcaD[id] && (!lp || marcaD[id] >= lp[0]) ? marcaD[id] : null, mR = marcaR[id] || null;
+      if (mR && (!mDes || mR[0] >= mDes)) mDes = mR[0]; else mR = null;
       animales.push({
         rp: rp, nombre: tx(a.Ani_Nombre) || null, cat: cat, edad: fn ? Math.round(diffDays(ref, fn) / 365.25 * 10) / 10 : null,
         rod: lotes[a.Lot_IdLote] || null, idElec: tx(a.Ani_IdElectronico) || tx(a.Ani_CaravanaSENASA) || null,
         pFecha: lp ? lp[0] : null, pN: lp ? lp[1] : null, r1: lp ? (lp[2].split('/')[0] || null) : null, r2: lp ? (lp[2].split('/')[1] || null) : null,
         sFecha: le ? le[0] : null, sN: le ? sv.length : null, toro: le ? (le[1] === 'C' ? 'Celo' : (le[2] || null)) : null,
         tFecha: lt ? lt[0] : null, result: res, partoProb: conc ? addDays(conc, GEST) : null, estado: estado,
-        u: a.Est_IdEstablecimiento, dFecha: mDes, rech: mDes ? 'Descarte' : null, rechDet: null, pr: pr, celo: estado === 'prenada' && !!le && le[1] === 'C' && (!lt || le[0] > lt[0]),
+        u: a.Est_IdEstablecimiento, dFecha: mDes, rech: mDes ? 'Descarte' : null, rechDet: mR && mR[1] && !/^(otros|s\/d|0|2)$/i.test(mR[1]) ? mR[1] : null, pr: pr, celo: estado === 'prenada' && !!le && le[1] === 'C' && (!lt || le[0] > lt[0]),
         dLac: lp && (cat === 'vaca' || cat === 'seca') ? diffDays(ref, lp[0]) : null,
         prodLts: curLac ? curLac[1] : null, mej: mejs.length ? Math.max.apply(null, mejs) : null
       });
