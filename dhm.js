@@ -290,6 +290,15 @@
       x.ct = desde ? x.ct.filter(function (c) { return c[0] >= desde; }) : [];
     });
 
+    // condición corporal (16/12/2026): DHM la guarda en cada evento (tacto, servicio, parto, secado, celo, sanidad, pesada…)
+    // y la última en la ficha del animal. Se juntan todas por fecha (escala 1 a 5), como la de SysCaw y DelPro.
+    var CC = {}, ccPon = function (id, f, v) { v = +v; if (!mio[id] || !f || !(v >= 1 && v <= 5)) return; (CC[id] || (CC[id] = {}))[f] = Math.round(v * 100) / 100; };
+    [['DHM_ExamenesGenitales', 'Ege'], ['DHM_Prenieces', 'Pre'], ['DHM_Servicios', 'Ser'], ['DHM_Partos', 'Par'], ['DHM_Secados', 'Sec'], ['DHM_Celos', 'Cel'], ['DHM_Abortos', 'Abo'],
+      ['DHM_EvSanitarios', 'Evs'], ['DHM_EnfermedadesUbre', 'Ubr'], ['DHM_EnfermedadesPatas', 'Pat'], ['DHM_Pesadas', 'Pes']].forEach(function (t) {
+      T(t[0], ['Ani_IdAnimal', t[1] + '_Fecha', t[1] + '_CondicionCorporal']).forEach(function (r) { ccPon(r.Ani_IdAnimal, fch(r[t[1] + '_Fecha']), r[t[1] + '_CondicionCorporal']); });
+    });
+    T('DHM_Animales', ['Ani_IdAnimal', 'Ani_FechaScoreCorporal', 'Ani_ScoreCorporal']).forEach(function (a) { ccPon(a.Ani_IdAnimal, fch(a.Ani_FechaScoreCorporal), a.Ani_ScoreCorporal); });
+    var ccDe = function (id) { var m = CC[id]; if (!m) return null; return Object.keys(m).sort().map(function (f) { return [f, m[f]]; }); };
     var animales = [], hist = {}, bajas = [], vacio = { pa: [], ev: [], ta: [], la: [], ct: [], ab: [], sa: [] }, usados = {};
     var pa2 = function (P) { return P.filter(function (p) { return !/^A/.test(p[2] || ''); }).map(function (p) { return [p[0], p[5] || null]; }); }, VL = [];
     // caravana única: si hembras de distintas unidades comparten el RP, se agrega la unidad
@@ -348,7 +357,8 @@
         dLac: lp && (cat === 'vaca' || cat === 'seca') ? diffDays(ref, lp[0]) : null,
         prodLts: curLac ? curLac[1] : null, mej: mejs.length ? Math.max.apply(null, mejs) : null
       });
-      hist[rp] = { mv: mvBy[id] || null, ec: null, pa: x.pa, ev: x.ev, ta: x.ta, la: x.la, ct: x.ct, sa: x.sa.length ? x.sa : null, ab: x.ab, fn: fn, ma: ma, pd: pd, vit: a.Ani_ProduccionVitalicia > 0 ? Math.round(a.Ani_ProduccionVitalicia) : null };
+      var ccL = ccDe(id), ccR = ccL ? ccL.filter(function (e) { return e[0] >= desdeHist; }) : null;
+      hist[rp] = { mv: mvBy[id] || null, ec: ccL ? ccL[ccL.length - 1] : null, ech: ccR && ccR.length ? ccR : null, pa: x.pa, ev: x.ev, ta: x.ta, la: x.la, ct: x.ct, sa: x.sa.length ? x.sa : null, ab: x.ab, fn: fn, ma: ma, pd: pd, vit: a.Ani_ProduccionVitalicia > 0 ? Math.round(a.Ani_ProduccionVitalicia) : null };
     });
     animales.sort(function (p, q) { return p.rp.localeCompare(q.rp, 'es', { numeric: true }); });
     bajas.sort(function (p, q) { return (q.bFecha || '') < (p.bFecha || '') ? -1 : 1; });

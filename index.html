@@ -109,6 +109,8 @@ main{padding-top:16px;padding-bottom:calc(92px + env(safe-area-inset-bottom,0px)
 .fchip b{font-weight:700;margin-left:3px;color:var(--muted);font-variant-numeric:tabular-nums}
 .fchip[aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:#fff}
 .fchip[aria-pressed="true"] b{color:rgba(255,255,255,.8)}
+.ctlfs{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 10px;margin:0 0 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.ctlfs::-webkit-scrollbar{display:none}.ctlfs .fchip{flex:none}
+@media print{.ctlfs{display:none!important}}
 @media (prefers-color-scheme:dark){.fchip[aria-pressed="true"]{background:var(--gold);border-color:var(--gold);color:var(--on-gold)}.fchip[aria-pressed="true"] b{color:var(--on-gold-soft)}}
 .h{font-size:15px;margin:8px 0 8px;color:var(--muted);font-weight:600}
 .lvant{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:999px;background:var(--bg);font-size:12px;font-weight:600;color:var(--muted);vertical-align:middle}
@@ -928,6 +930,6 @@ details.lac summary .l{flex:1}
 <script src="fosapp.js?v=76"></script>
 <script src="unrar.js"></script>
 <script src="unrar-wasm.js"></script>
-<script src="app.js?v=130"></script>
+<script src="app.js?v=131"></script>
 </body>
 </html>
