@@ -1075,7 +1075,7 @@
     function cargarDhm() {
       if (root.Dhm && root.MDBReader) return Promise.resolve(root.Dhm);
       var uno = function (src) { return new Promise(function (ok, mal) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { mal(new Error('no se pudo descargar el lector de DHM (hace falta internet la primera vez)')); }; document.head.appendChild(s); }); };
-      return (root.MDBReader ? Promise.resolve() : uno('mdb-reader.js?v=1')).then(function () { return root.Dhm ? null : uno('dhm.js?v=21'); }).then(function () { if (!root.Dhm || !root.MDBReader) throw new Error('no se pudo cargar el lector de DHM'); return root.Dhm; });
+      return (root.MDBReader ? Promise.resolve() : uno('mdb-reader.js?v=1')).then(function () { return root.Dhm ? null : uno('dhm.js?v=22'); }).then(function () { if (!root.Dhm || !root.MDBReader) throw new Error('no se pudo cargar el lector de DHM'); return root.Dhm; });
     }
     // DelPro (DeLaval): .zip con las tablas en CSV o respaldo automático (.zip con DelPro.bak); el lector se baja recién la primera vez
     function cargarDelpro() {
@@ -1592,7 +1592,7 @@
       'Para secar': 'secado secar secas', 'Yo te ayudo': 'programar secados preparto almanaque tandas', 'Voy mañana': 'visita tacto tocar liberar',
       'Monitoreo del año': 'monitoreo anual fosapp indicadores metas alerta semaforo abortos bajas podales uterinas mastitis', 'Tasas cada 21 días': 'tasa preñez servicio concepcion ciclos 21', 'Reproducción por lactancia': 'primiparas multiparas lactancia', 'Evolución': 'zafras comparar años historia',
       'Tactos de la zafra': 'tacto diagnostico preñez', 'Celos perdidos': 'celo detección', 'Partos por mes': 'paricion partos', 'Rodeo por mes': 'ordeñe secas preparto proyeccion',
-      'Proyección de guachera': 'terneras guachera crianza sexado', 'Ordeñe y secas': 'bajas vendidas muertas descarte ventas', 'Salidas tempranas': 'bajas muertas vendidas',
+      'Proyección de guachera': 'terneras guachera crianza sexado', 'Ordeñe y secas': 'bajas vendidas muertas descarte ventas', 'Preparto': 'preparto secas parto transición', 'Salidas tempranas': 'bajas muertas vendidas',
       'Vacas por año': 'crecimiento vaca masa', 'Índice del tambo': 'mejores peores ranking top medalla', 'Condición corporal': 'cc estado corporal flaca gorda',
       'Mastitis': 'mastitis tratamientos ubre clinica', 'RCS': 'rcs celulas somaticas recuento cronicas altas', 'Siempre abajo': 'leche baja malas producción', 'Curva de lactancia': 'leche dias en leche',
       'Para tactar · vacas': 'tacto tactar diagnostico', 'Para tactar · vaquillonas': 'tacto tactar diagnostico', 'Para venta': 'venta descarte vender',
@@ -4253,6 +4253,30 @@
         sexoHTML(SX) +
         '<p class="cap">Partos de los 12 meses que terminan en ' + A.MESES[G.m - 1] + ' ' + G.y + ', sin abortos' + (ab ? ' (hubo ' + ab + ')' : '') + '. Los % son sobre la vaca masa promedio de esos meses (ordeñe + secas: ' + (vm != null ? nf(vm) : '–') + '). El mes del respaldo puede estar incompleto.</p></section>';
     }
+    /* Preparto (17/12/2026, opción B, junto a Partos): de los partos de los 12 meses, cuántos días estuvo cada vaca en el lote de
+       preparto antes de parir (última entrada a preparto en los 90 días previos). Solo si el tambo usa un lote de preparto (DHM). */
+    var PREP = { ok0: 20, ok1: 30 };
+    function prepartoHTML() {
+      if (!DB.hist) return '';
+      var L = infLista(); if (!L.some(function (x) { return x.h.pp && x.h.pp.length; })) return '';
+      var G = rangoVO(), keys = G.M.map(function (x) { return x.key; }), D = [], sin = [];
+      L.forEach(function (x) { (x.h.pa || []).forEach(function (p) {
+        if (keys.indexOf(p[0].slice(0, 7)) < 0 || /^A/.test(p[2] || '') || !enSel(unidadEn(x, p[0]))) return;
+        var e = (x.h.pp || []).filter(function (f) { return f < p[0] && A.diffDays(p[0], f) <= 90; }).pop();
+        var o = { rp: x.a ? x.a.rp : x.rp, vq: p[1] === 1, f: p[0] };
+        if (e) { o.d = A.diffDays(p[0], e); D.push(o); } else sin.push(o);
+      }); });
+      var n = D.length + sin.length; if (!n) return '';
+      var mas = D.filter(function (o) { return o.d > PREP.ok1; }).length, ok = D.filter(function (o) { return o.d >= PREP.ok0 && o.d <= PREP.ok1; }).length, men = D.length - mas - ok;
+      var prom = D.length ? Math.round(D.reduce(function (t, o) { return t + o.d; }, 0) / D.length) : null, pc = function (k) { return Math.round(k / n * 100) + '%'; };
+      var fila = function (lbl, k, cls) { return '<div class="ppf"><span>' + lbl + '</span><div class="ppb"><i class="' + cls + '" style="width:' + (k / n * 100).toFixed(1) + '%"></i></div><em>' + k + ' · ' + pc(k) + '</em></div>'; };
+      CLAVE['Preparto'] = (prom != null ? prom + ' días en preparto, prom.' : '') + ' · ' + pc(sin.length) + ' sin preparto';
+      return '<section class="card"><h2>Preparto</h2>' +
+        '<div class="kpis kpis2"><div><b>' + nf(n) + '</b><span>Partos</span></div><div><b>' + (prom != null ? prom + ' días' : '–') + '</b><span>En preparto, prom.</span></div>' +
+        '<div><b>' + pc(sin.length) + '</b><span>Sin preparto</span></div><div><b>' + pc(men) + '</b><span>Menos de ' + PREP.ok0 + ' días</span></div></div>' +
+        fila('Más de ' + PREP.ok1, mas, 'ppm') + fila(PREP.ok0 + ' a ' + PREP.ok1 + ' (óptimo)', ok, 'ppo') + fila('Menos de ' + PREP.ok0, men, 'ppl') + fila('Sin preparto', sin.length, 'pps') +
+        '<p class="cap">Partos de los 12 meses que terminan en ' + A.MESES[G.m - 1] + ' ' + G.y + ' (vacas y vaquillonas, sin abortos). Días desde la última entrada al lote de preparto hasta el parto; «sin preparto»: no entró en los 90 días antes de parir.</p></section>';
+    }
     // Salidas tempranas: de los partos de 12 meses (con 60 días de seguimiento cumplidos), cuántas vacas se vendieron o murieron
     // antes de los 60 días de paridas. Termómetro del período de transición. Referencia: hasta 5% bien, más de 8% problema.
     var SALT = { dias: 60, ok: 5, mal: 8 };
@@ -4873,7 +4897,7 @@
       // orden: lo que pasó (partos, ordeñe y secas), lo que viene (partos, rodeo), y después índice, reproducción y línea de vida
       // agrupadas por tema; un grupo sin tarjetas no muestra su título
       // mosaico: cuatro cuadros que abren su propia pantalla con Volver; un tema sin tarjetas no aparece
-      var G = [['Lo que pasó', partosOcHTML() + vovsHTML() + salTempHTML() + monitoreoHTML()],
+      var G = [['Lo que pasó', partosOcHTML() + prepartoHTML() + vovsHTML() + salTempHTML() + monitoreoHTML()],
         ['Reproducción', repHTML() + lacZafHTML() + evoHTML() + (prenOK() ? tactosZafraHTML() + celosPerdidosHTML() : '')],
         ['Lo que viene', lecturaHTML() + probables + proyHTML() + guacheraHTML()],
         ['El rodeo', vacasAnioHTML() + idxCardHTML() + (prenOK() ? ccRodeoHTML() : '') + vidaHTML()],
@@ -5382,6 +5406,14 @@
           li.push('<li class="' + cls + '"><span class="f">' + A.fmt(it.f) + '</span><span>' + txt + '</span><span class="d">' + (dpp != null ? dpp + ' dpp' : '') + '</span></li>');
         });
         if (s.parto && s.parto[5]) li.push('<li><span class="f">' + A.fmt(s.parto[5]) + '</span><span>' + (a.bTipo && a.bFecha && s.parto[5] >= a.bFecha ? 'Fin de lactancia (' + (a.bTipo === 'muerte' ? 'muerte' : a.bTipo === 'venta' ? 'venta' : 'baja') + ')' : 'Secado') + '</span><span class="d">' + A.diffDays(s.parto[5], s.parto[0]) + ' días</span></li>');
+        // entrada a preparto (17/12/2026, DHM: cambio a un lote «preparto»): después del secado, con los días que faltaban al parto
+        if (s.parto && h.pp && h.pp.length) {
+          var nxP = (h.pa || []).filter(function (q) { return q[0] > s.parto[0]; })[0], lim = nxP ? nxP[0] : null;
+          h.pp.filter(function (f) { return f > s.parto[0] && (!lim || f < lim); }).forEach(function (f) {
+            var al = lim ? A.diffDays(lim, f) : a.partoProb && a.partoProb > f ? A.diffDays(a.partoProb, f) : null;
+            li.push('<li class="pre"><span class="f">' + A.fmt(f) + '</span><span><b>Entra a preparto</b></span><span class="d">' + (al != null ? al + (lim ? ' días al parto' : ' al parto prob.') : '') + '</span></li>');
+          });
+        }
         if (!s.items.length && !s.parto) return '';
         return '<details class="lac"' + (i === 0 ? ' open' : '') + '><summary><span class="l"><b>' + title + '</b></span><small>' + sub.join(' · ') + '</small></summary><ul class="tl">' + li.join('') + '</ul></details>';
       }).join('');
@@ -6108,7 +6140,7 @@
     function soloVetCard(k) { return k === 'Lectura del tambo' || k === 'Proyección de guachera' || k === 'Tactos de la zafra' || k === 'Celos perdidos' || k === 'Reposición proyectada' || k === 'Monitoreo del año'; }
     // qué hay adentro de cada tarjeta o lista: una línea gris debajo del título
     var DESC = {
-      'Monitoreo del año': 'Indicadores del año con meta y alerta, y mes a mes', 'Partos': 'Vacas y vaquillonas, mes a mes', 'Salidas tempranas': 'Vendidas o muertas antes de los 60 días de paridas', 'Celos perdidos': 'Ciclo normal y celos no detectados entre servicios', 'Vacas por año': 'Ordeñe y vaca masa promedio, año a año', 'Calendario sanitario': 'El plan del año, mes a mes', 'sancal': 'El plan del año, mes a mes', 'Producción': 'Litros por vaca y días en leche del último control', 'Por rodeo': 'Animales y preñadas en cada rodeo', 'Reproducción de vaquillonas': 'Concepción, preñez y servicios por zafra', 'Reposición proyectada': 'Vaquillonas preñadas contra el descarte habitual', 'Ordeñe y secas': 'Cómo vinieron los últimos 12 meses',
+      'Monitoreo del año': 'Indicadores del año con meta y alerta, y mes a mes', 'Partos': 'Vacas y vaquillonas, mes a mes', 'Preparto': 'Días en preparto antes de parir', 'Salidas tempranas': 'Vendidas o muertas antes de los 60 días de paridas', 'Celos perdidos': 'Ciclo normal y celos no detectados entre servicios', 'Vacas por año': 'Ordeñe y vaca masa promedio, año a año', 'Calendario sanitario': 'El plan del año, mes a mes', 'sancal': 'El plan del año, mes a mes', 'Producción': 'Litros por vaca y días en leche del último control', 'Por rodeo': 'Animales y preñadas en cada rodeo', 'Reproducción de vaquillonas': 'Concepción, preñez y servicios por zafra', 'Reposición proyectada': 'Vaquillonas preñadas contra el descarte habitual', 'Ordeñe y secas': 'Cómo vinieron los últimos 12 meses',
       'Lectura del tambo': 'Lo que dicen los números, en palabras', 'Proyección de guachera': 'Terneras en la guachera, semana a semana', 'Partos por mes': 'Los partos que se vienen', 'Rodeo por mes': 'Ordeñe, secas y preparto que se vienen',
       'Tasas cada 21 días': 'Servicio y concepción de cada ciclo', 'Reproducción por lactancia': 'Servidas, concepción y preñez de 1ª a 4ª+', 'Evolución': 'La zafra en curso y las cerradas, lado a lado', 'Tactos de la zafra': 'Preñez de cada tacto de la temporada',
       'Índice del tambo': 'Las mejores y las peores vacas', 'Condición corporal': 'Al secado, al parto, a los 30 días y en la lactancia',

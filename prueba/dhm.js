@@ -162,6 +162,13 @@
     // vaca en un lote de manejo (alta, preparto…): sigue en el último tambo donde estuvo
     anim.forEach(function (a) { var e = a.Est_IdEstablecimiento; if (LT && LT[e] && !loteTambo(LT, e, a.Lot_IdLote) && hLot[a.Ani_IdAnimal]) { var L = hLot[a.Ani_IdAnimal]; uA[a.Ani_IdAnimal] = L[L.length - 1][1]; } });
     var mio = {}; anim.forEach(function (a) { if (a.Ani_Sexo === 2 && sel[uA[a.Ani_IdAnimal]]) mio[a.Ani_IdAnimal] = 1; });
+    // entradas a preparto (17/12/2026): cambios a un lote cuyo nombre dice «preparto» (como la ubicación de DelPro)
+    var lotePre = {}; T('DHM_Lotes', ['Lot_IdLote', 'Lot_Descripcion']).forEach(function (l) { if (/pre-?parto/i.test(tx(l.Lot_Descripcion))) lotePre[l.Lot_IdLote] = 1; });
+    var ppBy = {};
+    if (Object.keys(lotePre).length) T('DHM_CambioLote', ['Ani_IdAnimal', 'Cal_Fecha', 'Cal_IdLoteDestino']).forEach(function (c) {
+      if (!lotePre[c.Cal_IdLoteDestino] || !mio[c.Ani_IdAnimal]) return; var f = fch(c.Cal_Fecha); if (f) (ppBy[c.Ani_IdAnimal] = ppBy[c.Ani_IdAnimal] || []).push(f);
+    });
+    Object.keys(ppBy).forEach(function (k) { ppBy[k] = ppBy[k].filter(function (f, i, L) { return L.indexOf(f) === i; }).sort(); });
     var uEnFecha = function (id, f) { var L = hLot[id], u = null; if (!L) return uA[id]; for (var i = 0; i < L.length && L[i][0] <= f; i++) u = L[i][1]; return u != null ? u : L[0][1]; }; // antes del primer cambio anotado: el primer lote conocido
     // RP "*" o "0": sin caravana
     var rpDe = function (id) { var a = A[id], r = a ? tx(a.Ani_RP) : ''; return r && !/^[*0.\-]+$/.test(r) ? r : null; };
@@ -406,7 +413,7 @@
           // también la lactancia que estaba en curso al empezar la ventana (si no, faltan sus controles del primer año: Estructura del rodeo)
         var paB = x.pa.filter(function (p, i) { return p[0] >= desdeHist || !x.pa[i + 1] || x.pa[i + 1][0] > desdeHist; });
           var dB = paB.length ? paB[0][0] : '0000', dE = function (e) { return e[0] >= dB; }, nros = paB.map(function (p) { return p[1]; });
-          hist[key] = { mv: mvBy[id] || null, pa: paB, ev: x.ev.filter(dE), ta: x.ta.filter(dE), la: x.la.filter(function (l) { return nros.indexOf(l[0]) >= 0; }), ct: x.ct.filter(dE), sa: x.sa.filter(dE), ab: x.ab.filter(function (f) { return f >= dB; }), ult: true, fn: fn, ma: ma, pd: pd, vit: a.Ani_ProduccionVitalicia > 0 ? Math.round(a.Ani_ProduccionVitalicia) : null };
+          hist[key] = { mv: mvBy[id] || null, pp: ppBy[id] ? ppBy[id].filter(function (f) { return f >= dB; }) : null, pa: paB, ev: x.ev.filter(dE), ta: x.ta.filter(dE), la: x.la.filter(function (l) { return nros.indexOf(l[0]) >= 0; }), ct: x.ct.filter(dE), sa: x.sa.filter(dE), ab: x.ab.filter(function (f) { return f >= dB; }), ult: true, fn: fn, ma: ma, pd: pd, vit: a.Ani_ProduccionVitalicia > 0 ? Math.round(a.Ani_ProduccionVitalicia) : null };
         } else hist[key] = { pa: [], ev: [], ta: [], la: [], ct: [], fn: fn, ma: ma, pd: pd, vit: null, corto: true };
         return;
       }
@@ -444,7 +451,7 @@
         prodLts: curLac ? curLac[1] : null, mej: mejs.length ? Math.max.apply(null, mejs) : null
       });
       var ccL = ccDe(id), ccR = ccL ? ccL.filter(function (e) { return e[0] >= desdeHist; }) : null;
-      hist[rp] = { mv: mvBy[id] || null, ec: ccL ? ccL[ccL.length - 1] : null, ech: ccR && ccR.length ? ccR : null, pa: x.pa, ev: x.ev, ta: x.ta, la: x.la, ct: x.ct, sa: x.sa.length ? x.sa : null, ab: x.ab, fn: fn, ma: ma, pd: pd, vit: a.Ani_ProduccionVitalicia > 0 ? Math.round(a.Ani_ProduccionVitalicia) : null };
+      hist[rp] = { mv: mvBy[id] || null, pp: ppBy[id] ? ppBy[id].filter(function (f) { return f >= desdeHist; }) : null, ec: ccL ? ccL[ccL.length - 1] : null, ech: ccR && ccR.length ? ccR : null, pa: x.pa, ev: x.ev, ta: x.ta, la: x.la, ct: x.ct, sa: x.sa.length ? x.sa : null, ab: x.ab, fn: fn, ma: ma, pd: pd, vit: a.Ani_ProduccionVitalicia > 0 ? Math.round(a.Ani_ProduccionVitalicia) : null };
     });
     animales.sort(function (p, q) { return p.rp.localeCompare(q.rp, 'es', { numeric: true }); });
     bajas.sort(function (p, q) { return (q.bFecha || '') < (p.bFecha || '') ? -1 : 1; });
