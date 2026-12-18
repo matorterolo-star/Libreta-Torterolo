@@ -7292,6 +7292,21 @@
           });
       });
     }
+    /* recuperar un link (18/12/2026): la clave del link queda solo en el aparato que lo armó; si se armó en otro o el tambo se volvió
+       a cargar, se pega el link que tiene el productor (…#cargar=id.clave) y desde ahí «Solo actualizar» sube los datos al mismo link */
+    function lnkRecuperar() {
+      var t = prompt('Pegá el link que le mandaste a ' + (PERFIL.nombre || 'este productor') + ' (lo encontrás en el WhatsApp).', '');
+      if (!t) return;
+      var m = /#cargar=([a-z0-9]+)\.([A-Za-z0-9_\-]+)/.exec(t);
+      if (!m) { toast('Ese texto no es un link de la libreta.'); return; }
+      busy(true, 'Buscando el link…');
+      fetch(dirDatos() + m[1] + '.bin?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok; }, function () { return null; }).then(function (ok) {
+        busy(false);
+        if (ok === false) { toast('No encontré los datos de ese link. ¿Es de la versión oficial y estás en la de prueba (o al revés)?'); return; }
+        try { localStorage.setItem('libreta:lnk:' + TAMBOS.activo, JSON.stringify({ id: m[1], k: m[2] })); } catch (e) {}
+        toast('Link recuperado. Ya podés tocar «Solo actualizar los datos».'); linkDatos();
+      });
+    }
     function linkDatos() {
       var fos = soloLink(DB.origen);
       if (externo(DB.origen) && !fos) { toast('Los tambos de ' + SRC() + ' son solo para el modo veterinario.'); return; }
@@ -7302,7 +7317,7 @@
       var m = lnkMeta(TAMBOS.activo);
       $('#sheetXTitle').textContent = 'Link con los datos';
       $('#xopts').innerHTML = '<p class="cap" style="margin:0 0 10px">' + esc(PERFIL.nombre || 'Este tambo') + ': se suben los datos de hoy (cifrados) y se arma el link. ' + (m ? 'Este tambo ya tiene link: quien lo tenga recibe los datos nuevos al abrir la app con internet.' + (soloLink(DB.origen) ? ' Número para bloquearlo: <b>' + esc(idsLink(m).join(', ')) + '</b>.' : '') : 'El link no cambia: cuando cargues un respaldo nuevo, tocá "Solo actualizar los datos".') + '</p>';
-      $('#xbtns').innerHTML = '<button class="btn primary big" data-a="lnkprod">Mandar a productor · app completa</button><button class="btn big" data-a="lnkop">Mandar a operario · solo buscar y ficha</button>' + (m ? '<button class="btn big" data-a="lnkact">Solo actualizar los datos</button>' : '') + '<button class="btn" data-a="lnklista">Links mandados · bloquear uno</button><button class="btn" data-a="xcancel">Cancelar</button>';
+      $('#xbtns').innerHTML = '<button class="btn primary big" data-a="lnkprod">Mandar a productor · app completa</button><button class="btn big" data-a="lnkop">Mandar a operario · solo buscar y ficha</button>' + (m ? '<button class="btn big" data-a="lnkact">Solo actualizar los datos</button>' : '<button class="btn big" data-a="lnkrecup">Ya tiene link · pegarlo para actualizar</button>') + '<button class="btn" data-a="lnklista">Links mandados · bloquear uno</button><button class="btn" data-a="xcancel">Cancelar</button>';
       $('#sheetX').hidden = false;
     }
     // registro de los links con datos que se mandaron desde este teléfono (solo veterinario)
@@ -10550,6 +10565,7 @@
       else if (a === 'lnkprod') linkDatosRol('prod');
       else if (a === 'lnkop') linkDatosRol('op');
       else if (a === 'lnkact') linkDatosRol('act');
+      else if (a === 'lnkrecup') { $('#sheetX').hidden = true; lnkRecuperar(); }
       else if (a === 'ghtoken') { closeSheet(); pedirToken(); }
       else if (a === 'actprod') enviarActivacionRol('prod');
       else if (a === 'actop') enviarActivacionRol('op');
