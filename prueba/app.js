@@ -7316,7 +7316,7 @@
     function lnkRecuperar() {
       var t = prompt('Pegá el link que le mandaste a ' + (PERFIL.nombre || 'este productor') + ' (lo encontrás en el WhatsApp).', '');
       if (!t) return;
-      var m = /#cargar=([a-z0-9]+)\.([A-Za-z0-9_\-]+)/.exec(t);
+      var m = /#(?:libreta|cargar)=([a-z0-9]+)\.([A-Za-z0-9_\-]+)/.exec(t); // links de productor (#libreta=id.clave.firma) y de archivo (#cargar=id.clave)
       if (!m) { toast('Ese texto no es un link de la libreta.'); return; }
       busy(true, 'Buscando el link…');
       fetch(dirDatos() + m[1] + '.bin?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok; }, function () { return null; }).then(function (ok) {
