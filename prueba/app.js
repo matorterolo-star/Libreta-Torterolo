@@ -857,7 +857,7 @@
       state.ini21 = null; state.fsec = null; state.ppF = null; state.pev = null; state.insD0 = state.insD1 = state.insR = null; state.insSel = ''; state.abiertas = {};
       state.cat = 'todas';
       try { if (location.hash) location.hash = ''; } catch (e) {}
-      return leerDB(id).then(function (o) { if (o && TAMBOS.activo === id) { DB = o; aplicarUnidad(); } return true; });
+      return leerDB(id).then(function (o) { if (o && TAMBOS.activo === id) { DB = o; aplicarUnidad(); if (o.origen === 'dhm' && o.lector !== 'dhm' + DHM_V) setTimeout(function () { releerDhm(id); }, 400); } return true; });
     }
     function loadAll() {
       try { var p = localStorage.getItem(KEYP); if (p) { var q = JSON.parse(p); if (q) PERFIL = { nombre: q.nombre || '', logo: q.logo || '' }; } } catch (e) {}
@@ -901,6 +901,7 @@
     // a qué tambo va un archivo nuevo. 'nuevo' = agregar tambo; si no, el tambo abierto.
     // Si el respaldo es de otro tambo que ya está guardado, va a ese; si es de uno que no está, se agrega (nunca pisa otro tambo).
     function prepararDestino(nombre, idp) {
+      if (state.relee) { TAMBOS.activo = state.relee.id; state.destino = null; return ''; } // relectura automática: siempre el mismo tambo
       var act = tamboAct(), igual = tamboPorNombre(nombre), cambio = '';
       // si el nombre no coincide, se busca por número de productor de SysCaw (solo si hay un único tambo con ese número)
       if (!igual && idp && idp.length) { var mm = TAMBOS.lista.filter(function (t) { return (t.idp || []).some(function (x) { return idp.indexOf(x) >= 0; }); }); if (mm.length === 1) igual = mm[0]; }
@@ -918,7 +919,7 @@
       var t = null; TAMBOS.lista.forEach(function (x) { if (x.id === id) t = x; });
       if (!t || !confirm('¿Quitar ' + (t.nombre || 'este tambo') + ' de este teléfono? Se borran sus datos; los podés volver a cargar con el respaldo.')) return;
       TAMBOS.lista = TAMBOS.lista.filter(function (x) { return x.id !== id; });
-      idbDel(dbKey(id)); try { localStorage.removeItem(KEY + ':' + id); } catch (e) {}
+      idbDel(dbKey(id)); idbDel('raw:' + id); try { localStorage.removeItem(KEY + ':' + id); } catch (e) {}
       ['cat', 'ini21', 'fsec'].forEach(function (k) { try { localStorage.removeItem('libreta:' + k + ':' + id); } catch (e) {} });
       if (TAMBOS.activo === id) {
         if (TAMBOS.lista.length) abrirTambo(TAMBOS.lista[0].id).then(function () { render(); tambosSheet(); });
@@ -1075,7 +1076,7 @@
     function cargarDhm() {
       if (root.Dhm && root.MDBReader) return Promise.resolve(root.Dhm);
       var uno = function (src) { return new Promise(function (ok, mal) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { mal(new Error('no se pudo descargar el lector de DHM (hace falta internet la primera vez)')); }; document.head.appendChild(s); }); };
-      return (root.MDBReader ? Promise.resolve() : uno('mdb-reader.js?v=1')).then(function () { return root.Dhm ? null : uno('dhm.js?v=22'); }).then(function () { if (!root.Dhm || !root.MDBReader) throw new Error('no se pudo cargar el lector de DHM'); return root.Dhm; });
+      return (root.MDBReader ? Promise.resolve() : uno('mdb-reader.js?v=1')).then(function () { return root.Dhm ? null : uno('dhm.js?v=' + DHM_V); }).then(function () { if (!root.Dhm || !root.MDBReader) throw new Error('no se pudo cargar el lector de DHM'); return root.Dhm; });
     }
     // DelPro (DeLaval): .zip con las tablas en CSV o respaldo automático (.zip con DelPro.bak); el lector se baja recién la primera vez
     function cargarDelpro() {
@@ -1122,12 +1123,15 @@
           if (!q) return;
           var d = q.d, nom = q.nom, cambio = prepararDestino(nom, d.idProd || []);
           if ((!d.tambo || externo(d.origen)) && tamboAct() && tamboAct().nombre) nom = tamboAct().nombre; // sin nombre en el respaldo: se mantiene el que ya tenía
-          var nuevo = { animales: [], todos: d.animales, idProd: d.idProd || [], vovsH: d.vovsH || null, ctrls: d.ctrls || [], curvas: d.curvas || null, bajasT: d.bajas || [], config: d.config || {}, unidades: d.unidades.length > 1 ? d.unidades : null, sel: d.sel, hist: d.hist, codes: d.codes, fecha: d.fecha, desdeHist: d.desdeHist, cargada: today(), archivo: f.name, fuente: 'syscaw', origen: d.origen || 'syscaw', idsMano: d.idsMano || null, fotosZaf: d.fotosZaf || null };
+          var nuevo = { animales: [], todos: d.animales, idProd: d.idProd || [], vovsH: d.vovsH || null, ctrls: d.ctrls || [], curvas: d.curvas || null, bajasT: d.bajas || [], config: d.config || {}, unidades: d.unidades.length > 1 ? d.unidades : null, sel: d.sel, hist: d.hist, codes: d.codes, fecha: d.fecha, desdeHist: d.desdeHist, cargada: today(), archivo: f.name, fuente: 'syscaw', origen: d.origen || 'syscaw', idsMano: d.idsMano || null, fotosZaf: d.fotosZaf || null, lector: dhm ? 'dhm' + DHM_V : null };
           return leerDB(TAMBOS.activo).then(function (viejo) { return { cambio: cambio, nom: nom, n: unirRespaldo(nuevo, viejo) }; }, function () { return { cambio: cambio, nom: nom, n: { db: nuevo, bajas: 0 } }; });
         }).then(function (r) {
           if (!r) return;
           var cambio = r.cambio, nom = r.nom;
           DB = r.n.db;
+          var RL = state.relee;
+          if (RL && RL.sel && DB.unidades) { var sid = DB.unidades.filter(function (u) { return RL.sel.indexOf(u.nombre) >= 0; }).map(function (u) { return u.id; }); DB.sel = sid.length && sid.length < DB.unidades.length ? sid : null; }
+          if (dhm && !RL) idbSet('raw:' + TAMBOS.activo, { buf: buf, name: f.name, tipo: tipo }).catch(function () {});
           aplicarUnidad();
           busy(false);
           if (state.lnkPend) { var tl = tamboAct(); if (tl) { tl.lnkIn = state.lnkPend; saveTambos(); } state.lnkPend = null; }
@@ -1137,7 +1141,7 @@
           render();
           // el nombre queda fijo: el que trae el respaldo
           PERFIL.nombre = nom || PERFIL.nombre; savePerfil(); render();
-          toast((cambio === 'nuevo' ? 'Tambo nuevo: ' : cambio === 'actualizado' ? 'Actualizado: ' : '') + (PERFIL.nombre ? PERFIL.nombre + ' · ' : '') + DB.animales.length + ' animales' + (r.n.bajas ? ' · se ' + (r.n.bajas === 1 ? 'conserva 1 baja' : 'conservan ' + r.n.bajas + ' bajas') + ' de respaldos anteriores' : ''));
+          if (RL) toast('Releí el respaldo de DHM con la versión nueva: ' + (PERFIL.nombre ? PERFIL.nombre + ' · ' : '') + DB.animales.length + ' animales'); else toast((cambio === 'nuevo' ? 'Tambo nuevo: ' : cambio === 'actualizado' ? 'Actualizado: ' : '') + (PERFIL.nombre ? PERFIL.nombre + ' · ' : '') + DB.animales.length + ' animales' + (r.n.bajas ? ' · se ' + (r.n.bajas === 1 ? 'conserva 1 baja' : 'conservan ' + r.n.bajas + ' bajas') + ' de respaldos anteriores' : ''));
         }).catch(function (e) {
           busy(false);
           state.destino = null; state.lnkPend = null; state.archPend = null;
@@ -1268,7 +1272,22 @@
     // carga en grupo (solo modo veterinario): varios respaldos o bases elegidos de una vez, uno atrás del otro,
     // cada uno como tambo nuevo (o actualiza el que tenga el mismo nombre o número de productor), con todas sus unidades
     var LOTE = null;
-    function elegirLote(us) { return LOTE ? Promise.resolve(us.map(function (u) { return u.id; })) : elegirUnidad(us, null, true); }
+    /* relectura automática de DHM (18/12/2026): el respaldo de DHM se guarda tal cual en el teléfono (raw:<tambo>) y, cuando cambia
+       el lector (DHM_V), al entrar al tambo se vuelve a leer solo, con los mismos lotes, sin tener que pegar el respaldo de nuevo.
+       DHM_V es el número de versión de dhm.js: subirlo cada vez que se cambia dhm.js. */
+    var DHM_V = 22, RELEIDO = {};
+    function releerDhm(id) {
+      if (RELEIDO[id] || !esVet()) return; RELEIDO[id] = 1;
+      idbGet('raw:' + id).then(function (raw) {
+        if (!raw || !raw.buf || TAMBOS.activo !== id) return;
+        var us = DB.unidades || [], nomU = function (ids) { return us.filter(function (u) { return ids.indexOf(u.id) >= 0; }).map(function (u) { return u.nombre; }); };
+        state.relee = { id: id, lotes: us.length ? us.map(function (u) { return u.nombre; }) : null, sel: DB.sel && DB.sel.length ? nomU(DB.sel) : null };
+        return cargarRespaldo(raw.buf, { name: raw.name || 'DHM.mdb' }, raw.tipo || 'dhm');
+      }, function () {}).then(function () { state.relee = null; }, function () { state.relee = null; });
+    }
+    function elegirLote(us) {
+      if (state.relee) { var L = state.relee.lotes, ids = L ? us.filter(function (u) { return L.indexOf(u.nombre) >= 0; }).map(function (u) { return u.id; }) : []; return Promise.resolve(ids.length ? ids : us.map(function (u) { return u.id; })); }
+      return LOTE ? Promise.resolve(us.map(function (u) { return u.id; })) : elegirUnidad(us, null, true); }
     function handleFiles(L) {
       if (!esVet()) { handleFile(L[0]); return; }
       LOTE = { n: L.length, i: 0, ok: [], mal: [] };
