@@ -7549,7 +7549,9 @@
         if (!pk.subido || pk.subido <= (t.lnkIn.subido || '')) { if (aviso) toast('Ya tenés los últimos datos' + (t.lnkIn.subido ? ' (del ' + A.fmt(t.lnkIn.subido.slice(0, 10)) + ')' : '') + '.'); return; }
         var ids = pk.d.idProd || [];
         if (ids.length && !habilitado(ids)) {
-          var ya = ACT.filter(function (x) { return (x.p || []).indexOf('L' + t.lnkIn.id) >= 0; })[0];
+          // la activación que habilitó este tambo: la del link o la de los números que ya tenía el tambo (p.ej. DHM con lotes cambia los
+          // números del establecimiento: D123 → D123-1…; 18/12/2026). Los datos vienen del mismo link, firmado y cifrado por el veterinario.
+          var viejos = DB.idProd || [], ya = ACT.filter(function (x) { return actOK(x) && ((x.p || []).indexOf('L' + t.lnkIn.id) >= 0 || viejos.some(function (q) { return (x.p || []).indexOf(q) >= 0; })); })[0];
           if (ya) { ids.forEach(function (q) { if (ya.p.indexOf(q) < 0) ya.p.push(q); }); try { localStorage.setItem('libreta:act', JSON.stringify(ACT)); } catch (e) {} }
         }
         state.destino = null; state.lnkPend = { id: t.lnkIn.id, k: t.lnkIn.k, subido: pk.subido };
