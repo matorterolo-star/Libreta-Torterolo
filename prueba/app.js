@@ -2309,9 +2309,17 @@
             '<span class="secck" data-secck="' + rp + '" role="checkbox" aria-checked="' + on + '" aria-label="Incluir ' + rp + ' en el mensaje"><i class="ckb"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></i></span></div>';
         }, 'Ninguna vaca para secar el ' + A.fmt(fs) + ' ni con menos de ' + sLts + ' litros.') +
         ppHTML() +
-        secTareas('partos', 'Próximos partos', chips + '<p class="secnote">Partos probables en los próximos ' + vtxt + '.</p>', t.partos, function (x) {
-          return rowHTML(x.a, { right: '<span class="when">' + A.rel(x.dias) + '</span>', sub: 'Parto probable ' + A.fmt(x.fecha) });
-        }, 'Ningún parto probable en los próximos ' + vtxt + '.') +
+        (function () {
+          // Próximos partos (19/12/2026): pestañas Todas / Vacas / Vaquillonas, y Excel y WhatsApp de lo que se ve
+          var pc = pxCat(), L = t.partos.filter(function (x) { return pc === 'todas' || (pc === 'vaq') === (x.a.cat === 'vaquillona'); });
+          state.pxLista = L; state.pxVtxt = vtxt;
+          var tabs = '<div class="secreg pxcat"><div class="rcut" role="group" aria-label="Categoría">' + [['todas', 'Todas'], ['vacas', 'Vacas'], ['vaq', 'Vaquillonas']].map(function (c) { return '<button class="fchip" data-pxcat="' + c[0] + '" aria-pressed="' + (pc === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div></div>';
+          var qui = pc === 'vacas' ? 'de vacas' : pc === 'vaq' ? 'de vaquillonas' : 'de vacas y vaquillonas';
+          var tool = '<div class="secenvb"><p class="secselnote">Partos probables ' + qui + ' en los próximos ' + vtxt + '.</p><span class="icl">' + waBtn('comppartos', L.length) + '<small>Texto</small></span><span class="icl">' + icoBtn('xlspartos', 'icxl', xlsIco(26), 'Bajar el listado en Excel', !L.length) + '<small>Excel</small></span></div>';
+          return secTareas('partos', 'Próximos partos', tabs + chips + tool, L, function (x) {
+            return rowHTML(x.a, { right: '<span class="when">' + A.rel(x.dias) + '</span>', sub: 'Parto probable ' + A.fmt(x.fecha) });
+          }, 'Ningún parto probable ' + qui + ' en los próximos ' + vtxt + '.');
+        })() +
         (esVet() ? (function () {
           var L = DB.animales.map(function (a) { var pa = partoAtrasado(a); return pa ? { a: a, pp: pa.pp, d: pa.d } : null; }).filter(Boolean).sort(function (x, y) { return y.d - x.d; });
           return secTareas('atrasados', 'Partos atrasados', '<p class="secnote">Preñadas con el parto probable vencido hace más de ' + ATRASO_DIAS + ' días. Puede faltar cargar un parto, un aborto o la baja: revisarlo con el productor.</p>', L, function (x) {
@@ -2467,6 +2475,36 @@
       $('#xbtns').innerHTML = (puedeComp ? '<button class="btn primary big" data-a="xshare">Compartir Excel (WhatsApp, mail…)</button>' : '') +
         '<button class="btn' + (puedeComp ? '' : ' primary big') + '" data-a="xsave">Guardar Excel en el teléfono</button><button class="btn" data-a="xcancel">Cerrar</button>';
       $('#sheetX').hidden = false;
+    }
+    /* ----- Próximos partos: categoría, Excel y WhatsApp (19/12/2026) ----- */
+    function pxCat() { var c = state.pxCat || getP('pxcat'); return c === 'vacas' || c === 'vaq' ? c : 'todas'; }
+    function pxCatTxt() { var c = pxCat(); return c === 'vacas' ? 'Vacas' : c === 'vaq' ? 'Vaquillonas' : 'Vacas y vaquillonas'; }
+    function pxCatNom(a) { return a.cat === 'vaquillona' ? 'Vaquillona' : a.cat === 'seca' ? 'Seca' : 'En ordeñe'; }
+    function partosExcel() {
+      var L = state.pxLista || []; if (!L.length) return;
+      var head = ['Caravana', 'Nombre', 'Categoría', 'Lactancia', 'Parto probable', 'Días al parto'];
+      var fila = function (x) { return [/^\d+$/.test(x.a.rp) ? +x.a.rp : x.a.rp, nombreVis(x.a) || '', pxCatNom(x.a), x.a.cat !== 'vaquillona' && x.a.pN ? x.a.pN : '', A.fmt(x.fecha), x.dias]; };
+      var tit = 'Próximos partos · ' + pxCatTxt();
+      var enc = { hoja: 'Próximos partos', titulo: tit, crit: 'Partos probables en los próximos ' + (state.pxVtxt || ''), anchos: [10, 16, 12, 9, 13, 10], tambo: PERFIL.nombre || 'Tambo', fecha: A.fmt(today()), n: L.length, head: head, filas: L.map(fila) };
+      var nombre = ('Próximos partos ' + pxCatTxt() + ' ' + (PERFIL.nombre || '') + ' ' + today()).replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim() + '.xlsx', buf = xlsxConEncabezado(enc);
+      var file = null; try { file = new File([buf], nombre, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }); } catch (e) {}
+      state.xout = { wb: null, blob: new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), file: file, csv: null, nombre: nombre };
+      var puedeComp = !!(navigator.share && file);
+      $('#sheetXTitle').textContent = 'Próximos partos · ' + L.length + (L.length === 1 ? ' animal' : ' animales');
+      $('#xopts').innerHTML = '<p class="cap">' + esc(tit) + ' · próximos ' + esc(state.pxVtxt || '') + '</p><p class="cap">Archivo: ' + esc(nombre) + '</p>';
+      $('#xbtns').innerHTML = (puedeComp ? '<button class="btn primary big" data-a="xshare">Compartir Excel (WhatsApp, mail…)</button>' : '') +
+        '<button class="btn' + (puedeComp ? '' : ' primary big') + '" data-a="xsave">Guardar Excel en el teléfono</button><button class="btn" data-a="xcancel">Cerrar</button>';
+      $('#sheetX').hidden = false;
+    }
+    function compartirPartos() {
+      var L = state.pxLista || []; if (!L.length) return;
+      var c = pxCat(), q = c === 'todas';
+      var txt = '*Próximos partos' + (q ? '' : ' · ' + pxCatTxt().toLowerCase()) + (PERFIL.nombre ? ' — ' + PERFIL.nombre : '') + '*\n' +
+        'Partos probables en los próximos ' + (state.pxVtxt || '') + '\n\n' +
+        L.map(function (x) { return '*' + x.a.rp + '* · ' + A.fmt(x.fecha).slice(0, 5) + (q && x.a.cat === 'vaquillona' ? ' · vaquillona' : ''); }).join('\n') +
+        '\n\nTotal: ' + L.length + (c === 'vaq' ? (L.length === 1 ? ' vaquillona' : ' vaquillonas') : c === 'vacas' ? (L.length === 1 ? ' vaca' : ' vacas') : (L.length === 1 ? ' animal' : ' animales')) + '\nDr. Mauro Torterolo';
+      if (navigator.share) navigator.share({ text: txt }).catch(function () {});
+      else window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
     }
     /* parto vencido en Para secar (17/12/2026, opción A): la vaca en ordeñe que no se secó y pasó el parto probable sigue en la
        lista con la píldora roja «Parto vencido» y los días que lleva, sin marcar para el mensaje, hasta los ATRASO_DIAS días;
@@ -10514,6 +10552,7 @@
       if ((el = e.target.closest('[data-secord]'))) { state.secOrd = el.dataset.secord; try { localStorage.setItem('libreta:secord', state.secOrd); } catch (x) {} render(); return; }
       if ((el = e.target.closest('[data-secrng]'))) { var rn = +el.dataset.secrng; A.setSecado(rn); try { localStorage.setItem('libreta:secado', String(rn)); } catch (x) {} render(); return; }
       if ((el = e.target.closest('[data-ppd]'))) { var pq = el.dataset.ppd.split(':'); setPpRango(+pq[0], ppRango()[+pq[0]] + +pq[1]); return; }
+      if ((el = e.target.closest('[data-pxcat]'))) { state.pxCat = el.dataset.pxcat; setP('pxcat', state.pxCat); render(); return; }
       if ((el = e.target.closest('[data-ppord]'))) { state.ppOrd = el.dataset.ppord; setP('ppord', state.ppOrd); render(); return; }
       if ((el = e.target.closest('[data-sectl]'))) { setSecLts(secLts() + +el.dataset.sectl); return; }
       if ((el = e.target.closest('[data-seclts]'))) { state.secLts = +el.dataset.seclts; try { localStorage.setItem('libreta:seclts', el.dataset.seclts); } catch (x) {} render(); return; }
@@ -10665,6 +10704,8 @@
       else if (a === 'imgsecar') imagenSecar();
       else if (a === 'xlssecar') secarExcel();
       else if (a === 'xlsprep') prepExcel();
+      else if (a === 'xlspartos') partosExcel();
+      else if (a === 'comppartos') compartirPartos();
       else if (a === 'manadd') manAgregar();
       else if (a === 'manvac') manVaciar();
       else if (a === 'mantxt') manTexto();
