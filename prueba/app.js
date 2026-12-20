@@ -5438,6 +5438,27 @@
       return '<div class="mleg mlegm"><span><i class="mc1"></i>Caso 1</span><span><i class="mc2"></i>Caso &gt;1</span><span><i class="mcr"></i>Cambio de tratamiento (REMAST)</span><span><i class="mmet"></i>Meta caso 1</span></div>' +
         '<svg class="mgraf" viewBox="0 0 410 210" width="100%" role="img" aria-label="Mastitis clínica por mes, cada 100 vacas en ordeñe: caso 1, caso mayor a 1 y cambio de tratamiento">' + g + '</svg>';
     }
+    // cuándo aparecen (20/12/2026, pedido de la Dra. Mette Bouman, opción A): casos de los últimos 12 meses por días en leche,
+    // caso 1 abajo (lo principal: cuándo aparecen los primeros casos de la lactancia) y caso >1 arriba; sin los REMAST
+    function mastDelSVG(E, d0, d1) {
+      var T_ = [['0–30', 0, 30], ['31–60', 31, 60], ['61–100', 61, 100], ['101–200', 101, 200], ['201–300', 201, 300], ['+300', 301, 1e9]].map(function (b) { return { l: b[0], a: b[1], b: b[2], c1: 0, c2: 0 }; });
+      E.forEach(function (e) { if (!e.u || e.t === 'r' || e.dpp == null || e.f < d0 || e.f > d1) return; T_.forEach(function (t) { if (e.dpp >= t.a && e.dpp <= t.b) { if (e.t === '1') t.c1++; else t.c2++; } }); });
+      var n1 = 0, n2 = 0; T_.forEach(function (t) { n1 += t.c1; n2 += t.c2; });
+      if (!n1 && !n2) return '';
+      var top = Math.max.apply(null, T_.map(function (t) { return t.c1 + t.c2; })), st = top > 100 ? 20 : top > 50 ? 10 : top > 20 ? 5 : top > 10 ? 2 : 1, mx = Math.ceil(top * 1.08 / st) * st;
+      var Lm = 28, T = 10, B = 150, W = 404, bw = (W - Lm) / T_.length, sc = (B - T) / mx, g = '';
+      for (var v = 0; v <= mx; v += st) { var y = B - v * sc; g += '<line x1="' + Lm + '" y1="' + y + '" x2="' + W + '" y2="' + y + '" class="' + (v ? 'mgl' : 'mgl0') + '"/><text x="' + (Lm - 4) + '" y="' + (y + 3.5) + '" text-anchor="end" class="mgt">' + v + '</text>'; }
+      T_.forEach(function (t, i) {
+        var x = Lm + i * bw + bw * 0.16, w = bw * 0.68, a = t.c1 * sc, b = t.c2 * sc;
+        g += '<rect x="' + x + '" y="' + (B - a) + '" width="' + w + '" height="' + a + '" class="mc1"/><rect x="' + x + '" y="' + (B - a - b) + '" width="' + w + '" height="' + b + '" class="mc2"/>' +
+          (t.c1 + t.c2 ? '<text x="' + (x + w / 2) + '" y="' + (B - a - b - 4) + '" text-anchor="middle" class="mgv">' + (t.c1 + t.c2) + '</text>' : '') +
+          '<text x="' + (x + w / 2) + '" y="' + (B + 13) + '" text-anchor="middle" class="mgt">' + t.l + '</text>';
+      });
+      g += '<text x="' + ((Lm + W) / 2) + '" y="' + (B + 28) + '" text-anchor="middle" class="mgy">días en leche</text>';
+      return '<p class="mabt" style="margin-top:14px">Cuándo aparecen · casos por días en leche · últimos 12 meses</p>' +
+        '<div class="mleg mlegm"><span><i class="mc1"></i>Caso 1 · ' + nf(n1) + '</span><span><i class="mc2"></i>Caso &gt;1 · ' + nf(n2) + '</span></div>' +
+        '<svg class="mgraf" viewBox="0 0 410 184" width="100%" role="img" aria-label="Casos de mastitis de los últimos 12 meses por días en leche: caso 1 y caso mayor a 1">' + g + '</svg>';
+    }
     function mastitisHTML() {
       if (!DB.hist) return '';
       var ref = DB.fecha || today(), X = infLista(), E = mastEp(X);
@@ -5477,7 +5498,7 @@
       }
       var parc = SS.filter(function (o) { return o.parcial; }).map(function (o) { return o.a + ': ' + (o.a === y ? 'hasta el ' + A.fmt(ref) : 'desde el ' + A.fmt(desde)); });
       return '<section class="card"><h2>Mastitis clínica</h2><p class="msub" style="margin:-4px 0 8px">Por mes, cada 100 vacas en ordeñe · ' + A.MESES[+desde.slice(5, 7) - 1].toLowerCase().slice(0, 3) + ' ' + desde.slice(0, 4) + ' a ' + A.MESES[+ref.slice(5, 7) - 1].toLowerCase().slice(0, 3) + ' ' + ref.slice(0, 4) + '</p>' +
-        mastGrafSVG(E, desde, ref) + tabla + lista +
+        mastGrafSVG(E, desde, ref) + mastDelSVG(E, A.addDays(ref, -364), ref) + tabla + lista +
         '<p class="cap">' + (parc.length ? '* ' + parc.join('; ') + ', llevado a 12 meses. ' : '') + 'Caso: mastitis en uno o más cuartos de la vaca. Otro registro de la misma vaca dentro de 14 días del anterior: cambio de tratamiento (REMAST); después de 14 días: caso &gt;1. Caso 1: el primero de la lactancia. Cada 100 vacas: sobre el promedio de vacas en ordeñe. Incidencia y metas: Ruegg (Michigan State University). Tocá un número para ver las vacas. Un mes sin casos puede ser un mes sin registro.</p>' +
         icoBar('Listado por lactancia', icoBtn('mastxls', 'icxls', xlsIco(26), 'Listado por lactancia en Excel')) + '</section>';
     }
