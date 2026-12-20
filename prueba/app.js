@@ -5442,7 +5442,8 @@
     // cuándo aparecen (20/12/2026, pedido de la Dra. Mette Bouman, opción A): casos de los últimos 12 meses por días en leche,
     // caso 1 abajo (lo principal: cuándo aparecen los primeros casos de la lactancia) y caso >1 arriba; sin los REMAST
     function mastDelSVG(E, d0, d1) {
-      var T_ = [['0–30', 0, 30], ['31–60', 31, 60], ['61–100', 61, 100], ['101–200', 101, 200], ['201–300', 201, 300], ['+300', 301, 1e9]].map(function (b) { return { l: b[0], a: b[1], b: b[2], c1: 0, c2: 0 }; });
+      // tramos parejos de 30 días (20/12/2026, a prueba): el rótulo es el final del tramo (30 = 0 a 30 días, 60 = 31 a 60…)
+      var T_ = []; for (var d = 0; d < 300; d += 30) T_.push({ l: String(d + 30), a: d ? d + 1 : 0, b: d + 30, c1: 0, c2: 0 }); T_.push({ l: '+300', a: 301, b: 1e9, c1: 0, c2: 0 });
       E.forEach(function (e) { if (!e.u || e.t === 'r' || e.dpp == null || e.f < d0 || e.f > d1) return; T_.forEach(function (t) { if (e.dpp >= t.a && e.dpp <= t.b) { if (e.t === '1') t.c1++; else t.c2++; } }); });
       var n1 = 0, n2 = 0; T_.forEach(function (t) { n1 += t.c1; n2 += t.c2; });
       if (!n1 && !n2) return '';
@@ -5455,7 +5456,7 @@
           (t.c1 + t.c2 ? '<text x="' + (x + w / 2) + '" y="' + (B - a - b - 4) + '" text-anchor="middle" class="mgv">' + (t.c1 + t.c2) + '</text>' : '') +
           '<text x="' + (x + w / 2) + '" y="' + (B + 13) + '" text-anchor="middle" class="mgt">' + t.l + '</text>';
       });
-      g += '<text x="' + ((Lm + W) / 2) + '" y="' + (B + 28) + '" text-anchor="middle" class="mgy">días en leche</text>';
+      g += '<text x="' + ((Lm + W) / 2) + '" y="' + (B + 28) + '" text-anchor="middle" class="mgy">días en leche · tramos de 30 días</text>';
       return '<p class="mabt" style="margin-top:14px">Cuándo aparecen · casos por días en leche · últimos 12 meses</p>' +
         '<div class="mleg mlegm"><span><i class="mc1"></i>Caso 1 · ' + nf(n1) + '</span><span><i class="mc2"></i>Caso &gt;1 · ' + nf(n2) + '</span></div>' +
         '<svg class="mgraf" viewBox="0 0 410 184" width="100%" role="img" aria-label="Casos de mastitis de los últimos 12 meses por días en leche: caso 1 y caso mayor a 1">' + g + '</svg>';
