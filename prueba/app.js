@@ -1613,7 +1613,7 @@
       'Tactos de la zafra': 'tacto diagnostico preñez', 'Celos perdidos': 'celo detección', 'Partos por mes': 'paricion partos', 'Rodeo por mes': 'ordeñe secas preparto proyeccion',
       'Proyección de guachera': 'terneras guachera crianza sexado', 'Ordeñe y secas': 'bajas vendidas muertas descarte ventas', 'Preparto': 'preparto secas parto transición', 'Salidas tempranas': 'bajas muertas vendidas',
       'Vacas por año': 'crecimiento vaca masa', 'Índice del tambo': 'mejores peores ranking top medalla', 'Condición corporal': 'cc estado corporal flaca gorda',
-      'Mastitis': 'mastitis tratamientos ubre clinica', 'RCS': 'rcs celulas somaticas recuento cronicas altas', 'Siempre abajo': 'leche baja malas producción', 'Curva de lactancia': 'leche dias en leche',
+      'Mastitis': 'mastitis tratamientos ubre clinica incidencia remast repeticion prevalencia ruegg', 'RCS': 'rcs celulas somaticas recuento cronicas altas periodo seco secado curadas nuevas', 'Siempre abajo': 'leche baja malas producción', 'Curva de lactancia': 'leche dias en leche',
       'Para tactar · vacas': 'tacto tactar diagnostico', 'Para tactar · vaquillonas': 'tacto tactar diagnostico', 'Para venta': 'venta descarte vender',
       'Partos atrasados': 'atrasado vencido', 'Próximos partos': 'partos parto', 'Aparte': 'lista a mano manual caravanas ordenar ordenada menor mayor captura anotar', 'Listado de parches': 'parches excel', 'Listado de animales': 'excel lista', 'Lista para revisación': 'excel tacto imprimir',
       'Informes': 'toros toro semen pajuelas inseminador inseminadores sexado consumo', 'Calendario sanitario': 'vacunas sanidad plan sanitario', 'Sanidad': 'vacunas sanidad plan sanitario',
@@ -4475,7 +4475,7 @@
         '<details class="nota"><summary>Cómo se calcula</summary><p class="cap">Partos de vacas y vaquillonas del ' + A.fmt(A.addDays(desde, 1)) + ' al ' + A.fmt(hasta) + ' (12 meses que terminan ' + SALT.dias + ' días antes del ' + SRCbase() + ' del ' + A.fmt(ref) + ', para que todas hayan cumplido los ' + SALT.dias + ' días), sin abortos. Cuenta las que se vendieron o murieron antes de cumplir ' + SALT.dias + ' días de paridas. Referencia: hasta ' + SALT.ok + '% está bien, entre ' + SALT.ok + ' y ' + SALT.mal + '% hay que mirarlo, más de ' + SALT.mal + '% es un problema del período de transición (preparto, parto y arranque de la lactancia). 1ª = primípara.</p></details></section>';
     }
     /* ----- Monitoreo del año (6/12/2026): lo que hace el Monitoreo anual de FOSAPP, para todos los programas -----
-       Arriba el semáforo del año (metas y alertas de FOSAPP; vaquillonas preñadas/VM 30% y mastitis 25% las fijó Mauro;
+       Arriba el semáforo del año (metas y alertas de FOSAPP; vaquillonas preñadas/VM 30% las fijó Mauro; mastitis 24, la meta de Ruegg (20/12/2026);
        la alerta sigue la regla de FOSAPP: 80% de la meta si más alto es mejor, 1,3 veces si más bajo es mejor).
        Abajo, mes a mes: ordeñe y secas, partos, concepción por mes de servicio y mastitis. Año calendario; el año en curso
        llega hasta el mes del respaldo. Lo que el tambo nunca anota (uterinas, podales, mastitis) sale "sin registros", no 0%. */
@@ -4488,7 +4488,7 @@
       { k: 'prq', g: 'Reproducción', t: 'Vaquillonas preñadas / VM', m: 30, a: 24, up: 1 },
       { k: 'con', g: 'Reproducción', t: 'Concepción', m: 40, a: 32, up: 1 },
       { k: 'abo', g: 'Reproducción', t: 'Abortos / VM', m: 5, a: 6.5, up: 0 },
-      { k: 'mas', g: 'Sanidad', t: 'Mastitis, primeros casos / VO', m: 25, a: 32.5, up: 0 },
+      { k: 'mas', g: 'Sanidad', t: 'Mastitis, primeros casos / VO', m: 24, a: 31.2, up: 0 },
       { k: 'ute', g: 'Sanidad', t: 'Uterinas / VM', m: 3, a: 3.9, up: 0 },
       { k: 'pod', g: 'Sanidad', t: 'Podales / VM', m: 7, a: 9.1, up: 0 },
       { k: 'cri', g: 'Sanidad', t: 'Mortandad en la cría', m: 7, a: 9.1, up: 0 }
@@ -4527,18 +4527,17 @@
         if (o.cat === 'vaca' || o.cat === 'seca') { if (o.tb === 'Venta') R.vend[i]++; else if (o.tb === 'Muerte') R.muer[i]++; else R.otr[i]++; }
         else if (o.cat === 'ternera' && o.tb === 'Muerte') R.tm[i]++;
       });
-      // mastitis: primer caso de la vaca en esa lactancia (mira también los casos del año anterior de la misma lactancia)
+      // tratamientos (uterinas, podales); la mastitis se cuenta aparte con mastEp
       var prev = {}, dia = {}, pod = {}, ute = {};
       evCalc('trat', (y - 1) + '-01-01', d1).forEach(function (o) {
         var lk = o.rp + '|' + (o.dpp != null ? A.addDays(o.f, -o.dpp) : 'vq'), en = o.f >= d0, i = en ? mi(o.f) : -1;
-        if (o.tp === 'Mastitis') {
-          if (dia[o.rp + '|' + o.f]) return; dia[o.rp + '|' + o.f] = 1;
-          if (en) { R.mas[i]++; if (!prev[lk]) R.mas1[i]++; } prev[lk] = 1; return;
-        }
+        if (o.tp === 'Mastitis') return; // mastitis: abajo, con la misma cuenta que la tarjeta de Leche
         if (!en) return;
         if (o.tp === 'Patas') { if (!pod[lk]) { pod[lk] = 1; R.pod[i]++; } return; }
         if (/uter|metri|endomet|piometr|reten|placent|loquio/i.test(o.tp + ' ' + (o.det || ''))) { if (!ute[lk]) { ute[lk] = 1; R.ute[i]++; } }
       });
+      // mastitis (20/12/2026): la misma cuenta que la tarjeta de Leche (mastEp): casos con la regla de los 14 días; primeros = caso 1 de la lactancia; sin los REMAST
+      mastEp(infLista()).forEach(function (e) { if (!e.u || e.t === 'r' || e.f < d0 || e.f > d1) return; var i = mi(e.f); R.mas[i]++; if (e.t === '1') R.mas1[i]++; });
       var sum = function (a) { return a.reduce(function (s, v) { return s + (v || 0); }, 0); }, avg = function (a) { var v = a.filter(function (x) { return x != null; }); return v.length ? sum(v) / v.length : null; };
       var VM = avg(R.vm), VO = avg(R.vo), p = function (n, d) { return d ? n / d * 100 : null; }, I = {};
       var ok = sum(R.ok), mal = sum(R.mal);
@@ -4546,7 +4545,7 @@
       I.pv = p(sum(R.pv), VM); I.pq = p(sum(R.pq), VM); I.baj = p(sum(R.vend) + sum(R.muer) + sum(R.otr), VM);
       I.prv = p(sum(R.prv), VM); I.prq = p(sum(R.prq), VM); I.con = ok + mal >= 20 ? ok / (ok + mal) * 100 : null;
       I.abo = p(sum(R.abo), VM);
-      I.mas = sum(R.mas) ? p(sum(R.mas1), VO) : null;
+      I.mas = sum(R.mas) && VO ? p(sum(R.mas1), VO) * 12 / M.length : null; // llevado a 12 meses en el año en curso (meta anual de Ruegg)
       I.ute = sum(R.ute) ? p(sum(R.ute), VM) : null; I.pod = sum(R.pod) ? p(sum(R.pod), VM) : null;
       I.cri = sum(R.th) ? p(sum(R.tm), sum(R.th)) : null;
       R.VM = VM; R.VO = VO; R.I = I; R.sum = sum;
@@ -4622,7 +4621,7 @@
         '<div class="mleg"><span><i style="background:var(--prenada)"></i>En meta</span><span><i style="background:var(--muted)"></i>Entre alerta y meta</span><span><i style="background:var(--vacia)"></i>Bajo la alerta</span></div>' + monConc(R) +
         '<p class="cap">Solo meses con 10 servicios o más. s/t: más del 10% de los servicios del mes todavía sin tacto.</p>' +
         '<div class="monh3"><h3>Mastitis clínica</h3><small>' + nf(sum(R.mas)) + ' casos · ' + nf(sum(R.mas1)) + ' primeros</small></div>' +
-        (sum(R.mas) ? '<div class="mleg"><span><i class="mbv"></i>Primeros casos</span><span><i class="psec"></i>Repetidos</span></div>' + monBarras(R.M, R.mas1, R.mas.map(function (v, i) { return v - R.mas1[i]; }), 'mbv', 'psec', true, 'Casos de mastitis por mes') : '<p class="cap">Sin casos de mastitis anotados en ' + SRC() + ' este año.</p>') +
+        (sum(R.mas) ? '<div class="mleg"><span><i class="mbv"></i>Caso 1</span><span><i class="psec"></i>Caso &gt;1</span></div>' + monBarras(R.M, R.mas1, R.mas.map(function (v, i) { return v - R.mas1[i]; }), 'mbv', 'psec', true, 'Casos de mastitis por mes') : '<p class="cap">Sin casos de mastitis anotados en ' + SRC() + ' este año.</p>') +
         '<div class="monxls"><span>Tabla mes a mes</span><button class="evxls" data-a="monxls" aria-label="Bajar Excel del monitoreo" title="Excel del monitoreo">' + EV_XLS + '</button></div>' +
         nota + '</section>';
     }
@@ -5010,7 +5009,7 @@
       'Las vacas': ['', '<path d="M6 10h16l-2 14H8zM6 10c0-3 3.5-5 8-5s8 2 8 5M14 13.5s-2.5 3-2.5 4.6a2.5 2.5 0 0 0 5 0c0-1.6-2.5-4.6-2.5-4.6z"/>'] };
     var MS_DESC = { 'Lo que pasó': 'Partos, ordeñe y secas, salidas', 'Reproducción': 'Tasas cada 21 días, por lactancia y evolución', 'Lo que viene': 'Partos, rodeo y guachera', 'El rodeo': 'Vacas por año, índice, condición', 'Informes': 'Toros, semen, inseminadores y evolución', 'Vaquillonas': 'Reproducción y reposición',
       'Para hacer': 'Tactar, secar, preparto y partos', 'Listas para llevar': 'Listados y planillas en Excel', 'Gestión': 'Venta e inseminadores', 'Sanidad': 'Plan sanitario del tambo',
-      'Control': 'Último control, curva y vacas por debajo', 'Evolución': 'Últimos 12 meses y curva de lactancia', 'Las vacas': 'Por lactancia, por lote, las que más bajaron', 'Mastitis': 'Casos, metas y días en leche', 'RCS': 'Sanas, nuevas, crónicas y células altas', 'Siempre abajo': 'Bajas en la mayoría de sus lactancias' };
+      'Control': 'Último control, curva y vacas por debajo', 'Evolución': 'Últimos 12 meses y curva de lactancia', 'Las vacas': 'Por lactancia, por lote, las que más bajaron', 'Mastitis': 'Incidencia, REMAST y repetición, mes a mes', 'RCS': 'Sanas, nuevas, crónicas, período seco y células altas', 'Siempre abajo': 'Bajas en la mayoría de sus lactancias' };
     // G: [título, html, crudo] (crudo = el html ya trae su propio título)
     function mosaicoHTML(tab, G) {
       G = G.filter(function (g) { return g[1]; }); state.msec = state.msec || {};
@@ -5345,92 +5344,141 @@
       return '<section class="card"><h2>Sanidad</h2><ul class="sanl">' + filas + '</ul>' +
         (nT ? '<p class="cap" style="margin-top:8px">' + (lp ? nL + (nL === 1 ? ' mastitis' : ' mastitis') + ' en esta lactancia · ' : '') + nT + ' en toda la vida</p>' : '') + '</section>';
     }
-    // informe de mastitis (nov 2026, opción B con criterios de Michigan State / Ruegg): caso a nivel de vaca (otro registro de la
-    // misma vaca dentro de 14 días es el mismo caso); casos cada 100 vacas en ordeñe por año (meta < 24); repetidos en la lactancia
-    // (meta < 20 %); más de un cuarto (meta < 20 %); barras por días en leche o por mes
-    var MAST_META = 24, MAST_ALERTA = 35, MAST_META_PCT = 20;
-    function mastitisHTML() {
-      if (!DB.hist) return '';
-      var ref = DB.fecha || today(), desde = A.addDays(ref, -365), casos = [], vacasDias = 0, hayCuarto = false, expuestas = {};
-      var cuarto = function (t) { return /\b[ap]\.?\s?[id]\b\.?/i.test(t || ''); };
-      infLista().forEach(function (x, ix) {
-        var h = x.h, pa = h.pa || [], fb = x.a.bFecha || null;
-        // días en ordeñe dentro de los 12 meses: de cada parto al secado (o al parto siguiente, la baja o hoy)
-        pa.forEach(function (p, i) {
-          var fin = p[5] || (pa[i + 1] ? pa[i + 1][0] : (fb || ref)), a0 = p[0] > desde ? p[0] : desde, b0 = fin < ref ? fin : ref;
-          if (b0 > a0 && enSel(unidadEn(x, a0))) { vacasDias += A.diffDays(b0, a0); expuestas[ix] = 1; }
-        });
-        var ult = null, cur = null;
+    // mastitis clínica (20/12/2026: indicadores de Ruegg, Michigan State University, más los que pidió la Dra. Mette Bouman).
+    // Un caso es mastitis en uno o más cuartos de la vaca. Otro registro de la misma vaca dentro de 14 días del anterior (misma
+    // lactancia) es cambio de tratamiento (REMAST); después de 14 días, caso nuevo. Caso 1 = primer caso de la lactancia; caso >1 = los
+    // siguientes. Denominador: promedio de vacas en ordeñe de los meses (voMes, la misma cuenta que Monitoreo del año), llevado a 12 meses.
+    var MAST_META = 24, MAST_CT_META = 20, MAST_MUE_META = 2;
+    function mastEp(X) {
+      var E = [];
+      X.forEach(function (x, ix) {
+        var h = x.h, ult = null, ultLk = null, nlac = {}, dias = {};
         (h.sa || []).forEach(function (e) {
-          if (e[1] !== 'M') return;
-          if (ult && A.diffDays(e[0], ult) <= 14 && cur) { if (e[2]) cur.q[e[2]] = 1; ult = e[0]; return; }
-          var p = sanPartoAntes(h, e[0]);
-          cur = { v: ix, f: e[0], q: {}, dpp: p ? A.diffDays(e[0], p[0]) : null, nro: p ? p[1] : null, lac: p ? p[0] : '' };
-          if (e[2]) cur.q[e[2]] = 1; if (cuarto(e[2])) hayCuarto = true;
-          ult = e[0]; casos.push(cur);
-          cur.u = enSel(unidadEn(x, e[0]));
+          if (e[1] !== 'M' || !e[0] || dias[e[0]]) return; dias[e[0]] = 1;
+          var p = sanPartoAntes(h, e[0]), lk = p ? p[0] : 'vq';
+          var o = { x: x, ix: ix, f: e[0], lk: lk, dpp: p ? A.diffDays(e[0], p[0]) : null, u: enSel(unidadEn(x, e[0])) };
+          if (ult && ultLk === lk && A.diffDays(e[0], ult) <= 14) o.t = 'r';
+          else { nlac[lk] = (nlac[lk] || 0) + 1; o.t = nlac[lk] === 1 ? '1' : '2'; }
+          ult = e[0]; ultLk = lk; E.push(o);
         });
       });
-      var visto = {};
-      casos.sort(function (a, b) { return a.f < b.f ? -1 : a.f > b.f ? 1 : 0; }).forEach(function (c) { var k = c.v + '|' + c.lac; c.rep = !!visto[k]; visto[k] = 1; });
-      casos = casos.filter(function (c) { return c.u && c.f > desde && c.f <= ref; });
-      if (!casos.length) return '';
-      var vacas = {}; casos.forEach(function (c) { vacas[c.v] = 1; }); var nV = Object.keys(vacas).length;
-      var vo = vacasDias / 365, inc = vo >= 10 ? casos.length / vo * 100 : null;
-      var rep = casos.filter(function (c) { return c.rep; }).length, multi = casos.filter(function (c) { return Object.keys(c.q).filter(cuarto).length > 1; }).length;
-      // para la población: los números principales, sin armar la tarjeta
-      if (POBX) { var nE = Object.keys(expuestas).length; POBX.mast = { inc: inc, pv: nE >= 30 ? nV / nE * 100 : null, rep: casos.length >= 10 ? rep / casos.length * 100 : null, n: casos.length }; return ''; }
-      var conD = casos.filter(function (c) { return c.dpp != null; }), p30 = conD.filter(function (c) { return c.dpp <= 30; }).length;
-      var conN = casos.filter(function (c) { return c.nro; }), pri = conN.filter(function (c) { return c.nro === 1; }).length;
-      // incidencia: verde hasta la meta de Michigan (24), ámbar hasta la alerta de AHDB (35), rojo arriba; los % solo tienen la meta de Michigan
-      var cls = function (v, meta) { return v == null ? '' : v < meta ? ' ok' : ' mal'; };
-      var clsInc = function (v) { return v == null ? '' : v < MAST_META ? ' ok' : v < MAST_ALERTA ? ' cerca' : ' mal'; };
-      var tile = function (t, v, sub, c) { return '<div class="mk"><span>' + t + '</span><b class="' + (c || '') + '">' + v + '</b>' + (sub ? ' <small>' + sub + '</small>' : '') + '</div>'; };
-      var pRep = rep / casos.length * 100, pMul = multi / casos.length * 100;
-      var big = inc != null ? '<div class="mbig"><b class="' + clsInc(inc) + '">' + nf(inc) + '</b><span>casos cada 100 vacas en ordeñe por año</span></div>' +
-        '<div class="mmeter"><i style="width:' + (MAST_META / 50 * 100) + '%"></i><em style="left:' + (MAST_META / 50 * 100) + '%;width:' + ((MAST_ALERTA - MAST_META) / 50 * 100) + '%"></em><u style="left:' + Math.min(99, inc / 50 * 100) + '%"></u></div>' +
-        '<div class="mml"><span>0</span><span style="left:' + (MAST_META / 50 * 100) + '%">' + MAST_META + ' meta</span><span style="left:' + (MAST_ALERTA / 50 * 100) + '%">' + MAST_ALERTA + ' alerta</span><span>50</span></div>' : '';
-      // dos formas de contar (nov 2026): por casos (Michigan / AHDB, con metas) o por vacas tratadas (sin meta en la bibliografía)
-      var cont = state.mastCont === 'vacas' ? 'vacas' : 'casos', vista = state.mastVista || 'del', barras;
-      var cuenta = function (L) { if (cont === 'casos') return L.length; var o = {}; L.forEach(function (c) { o[c.v] = 1; }); return Object.keys(o).length; };
-      if (vista === 'del') {
-        barras = [['0–30', 0, 30], ['31–60', 31, 60], ['61–100', 61, 100], ['101–200', 101, 200], ['201–300', 201, 300], ['+300', 301, 1e9]].map(function (b) { return { l: b[0], n: cuenta(conD.filter(function (c) { return c.dpp >= b[1] && c.dpp <= b[2]; })) }; });
-      } else {
-        var MS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'dic'], y = +ref.slice(0, 4), m = +ref.slice(5, 7); barras = [];
-        for (var k = 0; k < 12; k++) { barras.unshift({ k: y + '-' + (m < 10 ? '0' : '') + m, l: MS[m - 1], n: 0 }); if (--m < 1) { m = 12; y--; } }
-        barras.forEach(function (o) { o.n = cuenta(casos.filter(function (c) { return c.f.slice(0, 7) === o.k; })); });
+      return E;
+    }
+    function mesesEntre(d0, d1) { var K = [], y = +d0.slice(0, 4), m = +d0.slice(5, 7), k; while ((k = y + '-' + pad2(m)) <= d1.slice(0, 7)) { K.push(k); if (++m > 12) { m = 1; y++; } } return K; }
+    function mastStats(X, E, d0, d1) {
+      var ref = DB.fecha || today(), keys = mesesEntre(d0, d1), vo = keys.map(voMes).filter(function (v) { return v != null && v > 0; });
+      var VO = vo.length ? vo.reduce(function (s, v) { return s + v; }, 0) / vo.length : null, fa = 12 / Math.max(1, keys.length);
+      var en = E.filter(function (o) { return o.u && o.f >= d0 && o.f <= d1; }), cs = en.filter(function (o) { return o.t !== 'r'; });
+      var c1 = cs.filter(function (o) { return o.t === '1'; }), rr = en.filter(function (o) { return o.t === 'r'; });
+      var S = { n: en.length, nc: cs.length, VO: VO, L: {} }, okVO = VO != null && VO >= 10 && en.length;
+      var porV = function (L) { var o = {}; L.forEach(function (e) { (o[e.ix] = o[e.ix] || []).push(e); }); return o; };
+      var lista = function (o, sub) { return Object.keys(o).map(function (k) { return { x: o[k][0].x, s: sub(o[k]) }; }); };
+      var dd = function (L) { return L.map(function (e) { return A.fmt(e.f); }).join(', '); };
+      S.inc = okVO ? c1.length / VO * fa * 100 : null;
+      S.L.inc = lista(porV(c1), function (L) { return 'Caso 1 el ' + A.fmt(L[0].f) + (L[0].dpp != null ? ' · ' + L[0].dpp + ' días en leche' : ''); });
+      S.prev = okVO ? en.length / VO * fa * 100 : null;
+      S.L.prev = lista(porV(en), function (L) { return L.length + (L.length === 1 ? ' tratamiento' : ' tratamientos') + ': ' + dd(L); });
+      S.ct = cs.length ? rr.length / cs.length * 100 : null;
+      S.L.ct = lista(porV(rr), function (L) { return L.length + (L.length === 1 ? ' cambio de tratamiento' : ' cambios de tratamiento') + ': ' + dd(L); });
+      var VC = porV(cs), nv = Object.keys(VC).length, mue = {}, rep = {};
+      Object.keys(VC).forEach(function (k) {
+        var L = VC[k], a = L[0].x.a;
+        if (a.bTipo === 'muerte' && a.bFecha && L.some(function (e) { var d = A.diffDays(a.bFecha, e.f); return d >= 0 && d <= 30; })) mue[k] = L;
+        // repetición: 2 casos o más en una lactancia que tuvo un caso en el período (cuenta los casos de esa lactancia hasta el fin del período)
+        var lks = {}; L.forEach(function (e) { lks[e.lk] = 1; });
+        Object.keys(lks).forEach(function (lk) { var n = E.filter(function (e) { return e.ix === +k && e.lk === lk && e.t !== 'r' && e.f <= d1; }).length; if (n >= 2 && (!rep[k] || n > rep[k].n)) rep[k] = { L: L, n: n }; });
+      });
+      S.mue = nv >= 5 ? Object.keys(mue).length / nv * 100 : null;
+      S.L.mue = lista(mue, function (L) { var a = L[0].x.a; return 'Murió el ' + A.fmt(a.bFecha) + ', ' + A.diffDays(a.bFecha, L[L.length - 1].f) + ' días después del caso'; });
+      S.rep = nv >= 5 ? Object.keys(rep).length / nv * 100 : null;
+      S.L.rep = Object.keys(rep).map(function (k) { return { x: rep[k].L[0].x, s: rep[k].n + ' casos en la lactancia' }; });
+      // primíparas y multíparas con mastitis (÷ las que pasaron por el ordeñe en el período) e incidencia en los primeros 30 días
+      // (÷ los partos del período con 30 días cumplidos o la vaca ya fuera del tambo)
+      var exp = { 1: {}, 2: {} }, par = { 1: [], 2: [] };
+      X.forEach(function (x, ix) {
+        var h = x.h, pa = (h.pa || []).filter(function (p) { return p[0]; }), fb = x.a.bFecha || null;
+        pa.forEach(function (p, i) {
+          var g = (p[1] || (i + 1)) === 1 ? 1 : 2, fin = p[5] || (pa[i + 1] ? pa[i + 1][0] : (fb || ref)), a0 = p[0] > d0 ? p[0] : d0, b0 = fin < d1 ? fin : d1;
+          if (b0 >= a0 && enSel(unidadEn(x, a0))) exp[g][ix] = x;
+          if (p[2] !== 'A' && p[0] >= d0 && p[0] <= d1 && (A.diffDays(ref, p[0]) >= 30 || fb) && enSel(unidadEn(x, p[0]))) par[g].push({ x: x, ix: ix, f: p[0] });
+        });
+      });
+      [1, 2].forEach(function (g) {
+        var ne = Object.keys(exp[g]).length, con = {};
+        cs.forEach(function (e) { if (exp[g][e.ix] && (e.lk === 'vq' ? 1 : 0) !== 1) { var p = sanPartoAntes(e.x.h, e.f), i = (e.x.h.pa || []).indexOf(p); if (p && ((p[1] || (i + 1)) === 1 ? 1 : 2) === g) (con[e.ix] = con[e.ix] || []).push(e); } });
+        S['p' + g] = ne >= 10 && en.length ? Object.keys(con).length / ne * 100 : null;
+        S.L['p' + g] = lista(con, function (L) { return L.length + (L.length === 1 ? ' caso' : ' casos') + ': ' + dd(L); });
+        var tem = par[g].filter(function (P) { return E.some(function (e) { return e.ix === P.ix && e.lk === P.f && e.t === '1' && e.dpp != null && e.dpp <= 30; }); });
+        S['e' + g] = par[g].length >= 5 && en.length ? tem.length / par[g].length * 100 : null;
+        S.L['e' + g] = tem.map(function (P) { var e = E.filter(function (e) { return e.ix === P.ix && e.lk === P.f && e.t === '1'; })[0]; return { x: P.x, s: 'Parió el ' + A.fmt(P.f) + ' · caso a los ' + e.dpp + ' días' }; });
+      });
+      return S;
+    }
+    function mastGrafSVG(E, d0, d1) {
+      var K = mesesEntre(d0, d1).map(function (k) { return { k: k, vo: voMes(k), c1: 0, c2: 0, r: 0 }; }), ix = {};
+      K.forEach(function (m, i) { ix[m.k] = i; });
+      E.forEach(function (e) { if (!e.u || e.f < d0 || e.f > d1) return; var m = K[ix[e.f.slice(0, 7)]]; if (!m) return; if (e.t === '1') m.c1++; else if (e.t === '2') m.c2++; else m.r++; });
+      K.forEach(function (m) { var d = m.vo && m.vo >= 10 ? 100 / m.vo : 0; m.p1 = m.c1 * d; m.p2 = m.c2 * d; m.pr = m.r * d; m.t = m.p1 + m.p2 + m.pr; });
+      var top = Math.max.apply(null, K.map(function (m) { return m.t; }).concat([MAST_META / 12 + 1])), st = top > 24 ? 5 : top > 12 ? 2 : 1, mx = Math.ceil(top / st) * st;
+      var Lm = 28, T = 8, B = 176, W = 404, n = K.length, bw = (W - Lm) / n, sc = (B - T) / mx, g = '', MS = 'efmamjjasond';
+      for (var v = 0; v <= mx; v += st) { var y = B - v * sc; g += '<line x1="' + Lm + '" y1="' + y + '" x2="' + W + '" y2="' + y + '" class="' + (v ? 'mgl' : 'mgl0') + '"/><text x="' + (Lm - 4) + '" y="' + (y + 3.5) + '" text-anchor="end" class="mgt">' + v + '</text>'; }
+      var yr = null;
+      K.forEach(function (m, i) {
+        var x = Lm + i * bw + bw * 0.14, w = bw * 0.72, a = m.p1 * sc, b = m.p2 * sc, c = m.pr * sc;
+        g += '<rect x="' + x + '" y="' + (B - a) + '" width="' + w + '" height="' + a + '" class="mc1"/><rect x="' + x + '" y="' + (B - a - b) + '" width="' + w + '" height="' + b + '" class="mc2"/><rect x="' + x + '" y="' + (B - a - b - c) + '" width="' + w + '" height="' + c + '" class="mcr"/>' +
+          '<text x="' + (x + w / 2) + '" y="' + (B + 12) + '" text-anchor="middle" class="mgt">' + MS[+m.k.slice(5, 7) - 1] + '</text>';
+        if (m.k.slice(0, 4) !== yr) {
+          var j = i; while (j < n && K[j].k.slice(0, 4) === m.k.slice(0, 4)) j++;
+          if (i) g += '<line x1="' + (Lm + i * bw) + '" y1="' + T + '" x2="' + (Lm + i * bw) + '" y2="' + (B + 26) + '" class="mgl"/>';
+          g += '<text x="' + (Lm + (i + j) / 2 * bw) + '" y="' + (B + 27) + '" text-anchor="middle" class="mgy">' + m.k.slice(0, 4) + '</text>'; yr = m.k.slice(0, 4);
+        }
+      });
+      var my = B - MAST_META / 12 * sc;
+      g += '<line x1="' + Lm + '" y1="' + my + '" x2="' + W + '" y2="' + my + '" class="mmeta"/>';
+      return '<div class="mleg mlegm"><span><i class="mc1"></i>Caso 1</span><span><i class="mc2"></i>Caso &gt;1</span><span><i class="mcr"></i>Cambio de tratamiento (REMAST)</span><span><i class="mmet"></i>Meta caso 1</span></div>' +
+        '<svg class="mgraf" viewBox="0 0 410 210" width="100%" role="img" aria-label="Mastitis clínica por mes, cada 100 vacas en ordeñe: caso 1, caso mayor a 1 y cambio de tratamiento">' + g + '</svg>';
+    }
+    function mastitisHTML() {
+      if (!DB.hist) return '';
+      var ref = DB.fecha || today(), X = infLista(), E = mastEp(X);
+      if (POBX) { var S12 = mastStats(X, E, A.addDays(ref, -364), ref); POBX.mast = { inc: S12.inc, prev: S12.prev, rep: S12.rep, n: S12.n }; return ''; }
+      var y = +ref.slice(0, 4), A0 = (y - 1) + '-01-01', desde = DB.desdeHist && DB.desdeHist.slice(0, 7) + '-01' > A0 ? DB.desdeHist.slice(0, 7) + '-01' : A0;
+      var anios = [y - 1, y].filter(function (a) { return a + '-12-31' >= desde; });
+      var SS = anios.map(function (a) { var d0 = a + '-01-01' > desde ? a + '-01-01' : desde, d1 = a + '-12-31' < ref ? a + '-12-31' : ref; return { a: a, S: mastStats(X, E, d0, d1), parcial: d0 > a + '-01-01' || d1 < a + '-12-31' }; });
+      if (!SS.some(function (o) { return o.S.n; })) return '';
+      var fila = function (k, t, meta, cls, dec) {
+        var on = state.mastF && state.mastF.split('|')[0] === k;
+        return '<tr class="mtr' + (on ? ' on' : '') + '"><td>' + t + '</td>' + (meta != null ? '<td class="mtm">' + meta + '</td>' : '<td></td>') + SS.map(function (o) {
+          var v = o.S.n ? o.S[k] : null, c = v != null && cls ? (cls(v) ? ' ok' : ' mal') : '';
+          return '<td class="mtv' + c + '">' + (v == null ? '–' : '<button data-a="mastf" data-mf="' + k + '|' + o.a + '">' + nf(v, dec || 0) + (k === 'inc' || k === 'prev' ? '' : '%') + '</button>') + '</td>';
+        }).join('') + '</tr>';
+      };
+      var sec = function (t) { return '<tr class="mts"><td colspan="' + (2 + SS.length) + '">' + t + '</td></tr>'; };
+      var tabla = '<table class="mtab"><thead><tr><th>Indicador</th><th>Meta</th>' + SS.map(function (o) { return '<th>' + o.a + (o.parcial ? '*' : '') + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        sec('Ruegg') +
+        fila('inc', 'Incidencia <small>casos 1 cada 100 vacas por año</small>', '&lt;' + MAST_META, function (v) { return v < MAST_META; }) +
+        fila('ct', 'Cambio de tratamiento (REMAST) <small>% de los casos</small>', '&lt;' + MAST_CT_META + '%', function (v) { return v < MAST_CT_META; }) +
+        fila('mue', 'Murieron <small>% de las vacas con mastitis, a 30 días del caso</small>', MAST_MUE_META + '%', function (v) { return v <= MAST_MUE_META; }, 1) +
+        sec('Sin meta') +
+        fila('prev', 'Prevalencia <small>todos los tratamientos cada 100 vacas por año</small>') +
+        fila('rep', 'Repetición <small>% de las vacas con mastitis con 2 casos o más en la lactancia</small>') +
+        fila('e1', 'Incidencia 0–30 días en leche <small>primíparas, % de las que parieron</small>') +
+        fila('e2', 'Incidencia 0–30 días en leche <small>multíparas, % de las que parieron</small>') +
+        fila('p1', 'Primíparas con mastitis <small>% de las primíparas en ordeñe</small>') +
+        fila('p2', 'Multíparas con mastitis <small>% de las multíparas en ordeñe</small>') + '</tbody></table>';
+      var lista = '';
+      if (state.mastF) {
+        var q = state.mastF.split('|'), o = SS.filter(function (o) { return String(o.a) === q[1]; })[0], L = o && o.S.L[q[0]];
+        if (L) {
+          var nom = { inc: 'Caso 1', ct: 'Cambio de tratamiento (REMAST)', mue: 'Murieron', prev: 'Todos los tratamientos', rep: 'Repetición', e1: 'Caso 1 a 0–30 días · primíparas', e2: 'Caso 1 a 0–30 días · multíparas', p1: 'Primíparas con mastitis', p2: 'Multíparas con mastitis' }[q[0]];
+          lista = '<p class="mabt" style="margin-top:12px">' + nom + ' · ' + q[1] + ' · ' + nf(L.length) + (L.length === 1 ? ' vaca' : ' vacas') + '</p>' +
+            (L.length ? L.sort(function (a, b) { return String(a.x.a.rp).localeCompare(String(b.x.a.rp), 'es', { numeric: true }); }).map(function (v) { return rowHTML(v.x.a, { sub: esc(v.s) }); }).join('') : '<p class="hint">Ninguna vaca.</p>');
+        }
       }
-      var mx = Math.max.apply(null, barras.map(function (o) { return o.n; })) || 1, cuerpo, nota;
-      if (cont === 'casos') {
-        cuerpo = big + '<div class="mks">' +
-          tile('Repetidos', nf(pRep) + '%', 'meta &lt;' + MAST_META_PCT + '%', cls(pRep, MAST_META_PCT)) +
-          tile('Más de un cuarto', hayCuarto ? nf(pMul) + '%' : '–', hayCuarto ? 'meta &lt;' + MAST_META_PCT + '%' : 'sin cuarto anotado', hayCuarto ? cls(pMul, MAST_META_PCT) : '') +
-          tile('Primeros 30 días', conD.length ? nf(p30 / conD.length * 100) + '%' : '–', 'de los casos') +
-          tile('Primíparas', conN.length ? nf(pri / conN.length * 100) + '%' : '–', 'de los casos') + '</div>';
-        nota = 'Un caso es mastitis en uno o más cuartos de la vaca; otro registro dentro de 14 días es el mismo caso (Michigan State University, Ruegg). Casos cada 100 vacas en ordeñe por año: verde por debajo de la meta de Michigan (24); ámbar de 24 a 35, el nivel en que la guía inglesa AHDB pide actuar; rojo 35 o más. Repetidos y más de un cuarto: meta de Michigan, menos de 20 %. Un mes sin casos puede ser un mes sin registro.';
-      } else {
-        // por vaca: cada vaca cuenta una vez en el año (y una vez en cada tramo de días en leche o mes en que tuvo un caso)
-        var porV = {}; casos.forEach(function (c) { (porV[c.v] = porV[c.v] || []).push(c); });
-        var VV = Object.keys(porV).map(function (k) { return porV[k]; });
-        var nExp = Object.keys(expuestas).length, incV = nExp >= 10 ? nV / nExp * 100 : null, v2 = VV.filter(function (L) { return L.length >= 2; }).length;
-        var vD = VV.filter(function (L) { return L.some(function (c) { return c.dpp != null; }); }), v30 = vD.filter(function (L) { return L.some(function (c) { return c.dpp != null && c.dpp <= 30; }); }).length;
-        var vN = VV.filter(function (L) { return L[0].nro; }), vPri = vN.filter(function (L) { return L[0].nro === 1; }).length;
-        cuerpo = (incV != null ? '<div class="mbig"><b>' + nf(incV) + '%</b><span>de las vacas que estuvieron en ordeñe tuvo mastitis</span></div><p class="msub" style="margin:-2px 0 10px">' + nf(nV) + ' de ' + nf(nExp) + ' vacas que pasaron por el ordeñe en los últimos 12 meses</p>' : '') +
-          '<div class="mks">' +
-          tile('Casos por vaca', (casos.length / nV).toLocaleString('es-UY', { minimumFractionDigits: 1, maximumFractionDigits: 1 }), nf(casos.length) + ' casos ÷ ' + nf(nV) + ' vacas') +
-          tile('Con 2 casos o más', nf(v2 / nV * 100) + '%', 'de las vacas') +
-          tile('Primeros 30 días', vD.length ? nf(v30 / vD.length * 100) + '%' : '–', 'de las vacas') +
-          tile('Primíparas', vN.length ? nf(vPri / vN.length * 100) + '%' : '–', 'de las vacas') + '</div>';
-        nota = 'Cada vaca cuenta una sola vez aunque haya tenido varios casos en el año; en las barras, una vez en cada tramo de días en leche o mes en que tuvo un caso. % de vacas con mastitis: vacas con al menos un caso ÷ todas las vacas que estuvieron en ordeñe en algún momento de los 12 meses (las que tuvieron chance de enfermar, aunque después se secaran, se vendieran o murieran) × 100. La bibliografía da metas por casos, no por vacas: esta vista no tiene semáforo y sirve para comparar el tambo consigo mismo. Un caso: registros de la misma vaca dentro de 14 días son el mismo caso.';
-      }
-      return '<section class="card"><h2>Mastitis</h2><p class="msub" style="margin:-4px 0 10px">' + nf(casos.length) + (casos.length === 1 ? ' caso' : ' casos') + ' en ' + nf(nV) + (nV === 1 ? ' vaca' : ' vacas') + ' · últimos 12 meses</p>' +
-        '<div class="mtg mtg2"><button data-a="mastc" data-mc="casos"' + (cont === 'casos' ? ' class="on"' : '') + '>Casos</button><button data-a="mastc" data-mc="vacas"' + (cont === 'vacas' ? ' class="on"' : '') + '>Vacas tratadas</button></div>' +
-        cuerpo +
-        '<div class="mtg"><button data-a="mastv" data-mv="del"' + (vista === 'del' ? ' class="on"' : '') + '>Por días en leche</button><button data-a="mastv" data-mv="mes"' + (vista === 'mes' ? ' class="on"' : '') + '>Por mes</button></div>' +
-        '<p class="mabt">' + (cont === 'casos' ? 'Casos' : 'Vacas tratadas') + (vista === 'del' ? ' por días en leche' : ' por mes') + '</p>' +
-        '<div class="mab">' + barras.map(function (o) { return '<div><i style="height:' + Math.round(o.n / mx * 100) + '%"></i><b>' + (o.n || '') + '</b></div>'; }).join('') + '</div>' +
-        '<div class="mabl">' + barras.map(function (o) { return '<span>' + o.l + '</span>'; }).join('') + '</div>' +
-        '<p class="cap">' + nota + '</p>' +
+      var parc = SS.filter(function (o) { return o.parcial; }).map(function (o) { return o.a + ': ' + (o.a === y ? 'hasta el ' + A.fmt(ref) : 'desde el ' + A.fmt(desde)); });
+      return '<section class="card"><h2>Mastitis clínica</h2><p class="msub" style="margin:-4px 0 8px">Por mes, cada 100 vacas en ordeñe · ' + A.MESES[+desde.slice(5, 7) - 1].toLowerCase().slice(0, 3) + ' ' + desde.slice(0, 4) + ' a ' + A.MESES[+ref.slice(5, 7) - 1].toLowerCase().slice(0, 3) + ' ' + ref.slice(0, 4) + '</p>' +
+        mastGrafSVG(E, desde, ref) + tabla + lista +
+        '<p class="cap">' + (parc.length ? '* ' + parc.join('; ') + ', llevado a 12 meses. ' : '') + 'Caso: mastitis en uno o más cuartos de la vaca. Otro registro de la misma vaca dentro de 14 días del anterior: cambio de tratamiento (REMAST); después de 14 días: caso &gt;1. Caso 1: el primero de la lactancia. Cada 100 vacas: sobre el promedio de vacas en ordeñe. Incidencia y metas: Ruegg (Michigan State University). Tocá un número para ver las vacas. Un mes sin casos puede ser un mes sin registro.</p>' +
         icoBar('Listado por lactancia', icoBtn('mastxls', 'icxls', xlsIco(26), 'Listado por lactancia en Excel')) + '</section>';
     }
     // RCS (dic 2026): tarjeta propia en Leche. Dos cuadros:
@@ -5450,6 +5498,49 @@
       if (v.del != null) s.push(v.del + ' d');
       if (v.lt != null) s.push(nf(v.lt, 1) + ' L');
       return rowHTML(v.a, { sub: s.join(' · ') });
+    }
+    // período seco (20/12/2026, pedido de la Dra. Mette Bouman): último recuento antes del secado (hasta 60 días antes; sin fecha de
+    // secado, 60 días antes del parto) contra el primero desde los 5 días en leche (hasta los 60). Solo partos de 2ª lactancia o más
+    // (la vaquillona no tiene control antes del parto). Alta: 200 mil o más. Sanas, nuevas en el seco, curadas en el seco y crónicas.
+    function secoGrupos(d0, d1) {
+      var G = { san: [], nue: [], cur: [], cro: [] };
+      infLista().forEach(function (x) {
+        var h = x.h, pa = (h.pa || []).filter(function (p) { return p[0]; }), ct = (h.ct || []).filter(function (c) { return c[4] != null; });
+        if (!ct.length) return;
+        pa.forEach(function (p, i) {
+          if (!i || p[2] === 'A' || p[0] < d0 || p[0] > d1 || !enSel(unidadEn(x, p[0]))) return;
+          var lim = pa[i - 1][5] && pa[i - 1][5] < p[0] ? pa[i - 1][5] : A.addDays(p[0], -60), ini = A.addDays(lim, -60), antes = null, desp = null;
+          ct.forEach(function (c) { if (c[0] >= ini && c[0] <= lim && c[0] > pa[i - 1][0]) antes = c; var d = A.diffDays(c[0], p[0]); if (!desp && d >= 5 && d <= 60) desp = c; });
+          if (!antes || !desp) return;
+          G[{ bb: 'san', ba: 'nue', ab: 'cur', aa: 'cro' }[(antes[4] >= CEL_CORTE ? 'a' : 'b') + (desp[4] >= CEL_CORTE ? 'a' : 'b')]].push({ a: x.a, f: p[0], ant: antes[4], des: desp[4] });
+        });
+      });
+      G.n = G.san.length + G.nue.length + G.cur.length + G.cro.length; G.nB = G.san.length + G.nue.length; G.nA = G.cur.length + G.cro.length;
+      return G;
+    }
+    function secoHTML(ref) {
+      var G = secoGrupos(A.addDays(ref, -364), ref);
+      if (G.n < 10) return '';
+      var pc = function (a, b) { return b ? nf(a / b * 100) + '%' : '–'; }, gr = state.secGr === undefined ? 'cro' : state.secGr;
+      var cuadro = function (k, t, sub, col) { return '<button class="celq' + (gr === k ? ' on' : '') + '" data-a="secg" data-sg="' + k + '" style="--cq:var(' + col + ')"><b>' + nf(G[k].length) + '</b><span>' + t + '</span><small>' + sub + '</small></button>'; };
+      var y = +ref.slice(0, 4), A_ = [y - 1, y].map(function (a) { var d0 = a + '-01-01', d1 = a + '-12-31' < ref ? a + '-12-31' : ref; return { a: a, G: secoGrupos(d0, d1), parcial: d1 < a + '-12-31' }; });
+      var fila = function (t, f) { return '<tr><td>' + t + '</td>' + A_.map(function (o) { return '<td class="mtv">' + (o.G.n >= 10 ? f(o.G) : '–') + '</td>'; }).join('') + '</tr>'; };
+      var tabla = '<table class="mtab"><thead><tr><th>Partos de</th>' + A_.map(function (o) { return '<th>' + o.a + (o.parcial ? '*' : '') + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        fila('Nuevas en el seco <small>% de las que secaron bajas</small>', function (g) { return pc(g.nue.length, g.nB); }) +
+        fila('Curadas en el seco <small>% de las que secaron altas</small>', function (g) { return pc(g.cur.length, g.nA); }) +
+        fila('Crónicas <small>% del total</small>', function (g) { return pc(g.cro.length, g.n); }) +
+        fila('Vacas con los dos controles', function (g) { return nf(g.n); }) + '</tbody></table>';
+      var lista = '';
+      if (gr && G[gr]) {
+        var L = G[gr].slice().sort(function (a, b) { return b.des - a.des; });
+        lista = '<p class="mabt" style="margin-top:12px">' + { san: 'Sanas', nue: 'Nuevas en el seco', cur: 'Curadas en el seco', cro: 'Crónicas' }[gr] + ' · ' + nf(L.length) + (L.length === 1 ? ' vaca' : ' vacas') + '</p>' +
+          (L.length ? L.map(function (v) { return rowHTML(v.a, { sub: 'Parió el ' + A.fmt(v.f) + ' · ' + nf(v.ant) + ' → <b>' + nf(v.des) + '</b> mil' }); }).join('') : '<p class="hint">Ninguna vaca en este grupo.</p>');
+      }
+      return '<section class="card"><h2>Período seco</h2><p class="msub" style="margin:-4px 0 10px">Partos de los últimos 12 meses · ' + nf(G.n) + ' vacas con los dos controles</p>' +
+        '<div class="celg">' + cuadro('san', 'Sanas', 'baja → baja', '--prenada') + cuadro('nue', 'Nuevas en el seco · ' + pc(G.nue.length, G.nB), 'baja → alta · de las que secaron bajas', '--apta') +
+        cuadro('cur', 'Curadas en el seco · ' + pc(G.cur.length, G.nA), 'alta → baja · de las que secaron altas', '--muted') + cuadro('cro', 'Crónicas · ' + pc(G.cro.length, G.n), 'alta → alta · del total', '--vacia') + '</div>' + lista + tabla +
+        '<p class="cap">Último control con recuento antes del secado (hasta 60 días antes; si no está la fecha de secado, hasta 60 días antes del parto) contra el primero desde los 5 días en leche (hasta los 60). Alta: ' + CEL_CORTE + ' mil células o más. Solo vacas de 2ª lactancia o más: la vaquillona no tiene control antes del parto. Incluye las vacas que ya salieron del tambo.' +
+        (A_.some(function (o) { return o.parcial; }) ? ' * Hasta el ' + A.fmt(ref) + '.' : '') + ' En la lista: recuento antes del secado → después del parto.</p></section>';
     }
     function celulasHTML() {
       if (!DB.hist || POBX) return '';
@@ -5492,10 +5583,11 @@
             '<div class="celg">' + cuadro('san', 'Sanas', 'baja → baja', '--prenada') + cuadro('nue', 'Nuevas · ' + pc(G.nue.length, nB), 'baja → alta', '--apta') +
             cuadro('cur', 'Curadas · ' + pc(G.cur.length, nA), 'alta → baja', '--muted') + cuadro('cro', 'Crónicas · ' + pc(G.cro.length, nT), 'alta → alta', '--vacia') + '</div>' + lista +
             '<p class="cap">Alta: ' + CEL_CORTE + ' mil células o más. Solo vacas que siguen en el tambo y tienen recuento en los dos análisis. Nuevas: % de las que estaban bajas; curadas: % de las que estaban altas; crónicas: % del total. En la lista: recuento anterior → último, análisis altos seguidos en la lactancia, mastitis anotadas en la lactancia, días en leche y litros del último control.' +
-            (paridas ? ' ' + nf(paridas) + (paridas === 1 ? ' vaca parió' : ' vacas parieron') + ' entre los dos análisis y no se comparan (es el período seco).' : '') +
+            (paridas ? ' ' + nf(paridas) + (paridas === 1 ? ' vaca parió' : ' vacas parieron') + ' entre los dos análisis y no se comparan (están en Período seco).' : '') +
             (sinAnt ? ' ' + nf(sinAnt) + (sinAnt === 1 ? ' vaca no tiene' : ' vacas no tienen') + ' recuento en el análisis anterior.' : '') + '</p></section>';
         }
       }
+      out += secoHTML(ref);
       // 2) células altas, con el umbral que escribe el usuario
       var X = parseInt(getP('celalto'), 10); if (!(X >= 50)) X = 600;
       var AL = [], conU = 0;
@@ -6291,7 +6383,7 @@
       'Lectura del tambo': 'Lo que dicen los números, en palabras', 'Proyección de guachera': 'Terneras en la guachera, semana a semana', 'Partos por mes': 'Los partos que se vienen', 'Rodeo por mes': 'Ordeñe, secas y preparto que se vienen',
       'Tasas cada 21 días': 'Servicio y concepción de cada ciclo', 'Reproducción por lactancia': 'Servidas, concepción y preñez de 1ª a 4ª+', 'Evolución': 'La zafra en curso y las cerradas, lado a lado', 'Tactos de la zafra': 'Preñez de cada tacto de la temporada',
       'Índice del tambo': 'Las mejores y las peores vacas', 'Condición corporal': 'Al secado, al parto, a los 30 días y en la lactancia',
-      'Últimos 12 meses': 'Litros y sólidos por vaca, mes a mes', 'Por lote': 'Litros y días en leche de cada lote', 'Mastitis': 'Casos, repetidos y cuándo aparecen', 'Curva de lactancia': 'Primíparas y multíparas según días en leche', 'Estructura del rodeo': 'El día del control, mes a mes: etapas de lactancia y primíparas',
+      'Últimos 12 meses': 'Litros y sólidos por vaca, mes a mes', 'Por lote': 'Litros y días en leche de cada lote', 'Mastitis': 'Incidencia, REMAST y repetición, mes a mes', 'Curva de lactancia': 'Primíparas y multíparas según días en leche', 'Estructura del rodeo': 'El día del control, mes a mes: etapas de lactancia y primíparas',
       'Top 5 del control': 'Las que más litros dieron', 'Cayeron más': 'Las que bajaron 20% o más', 'Por lactancia y por tercio': 'Litros según lactancia y días en leche',
       'tactarvq': 'Servidas sin tacto posterior', 'secar': 'Preñadas cerca del parto', 'prep': 'Vacas y vaquillonas para traer al preparto', 'partos': 'Partos probables de las próximas semanas', 'atrasados': 'Preñadas con el parto vencido hace más de 30 días',
       'venta': 'Las que cumplen tu criterio de venta', 'insem': 'Liquidación por número de servicio'
@@ -8390,9 +8482,9 @@
       { k: 'e1p', g: 'Recría y vaquillonas', t: 'Edad al primer parto', u: 'meses', alto: false, d: 1, val: function (f) { return f.vida && f.vida.e1p; }, nota: 'Vaquillonas que parieron en los últimos 2 años. Si el tambo no tiene las vaquillonas cargadas, no hay dato.' },
       { k: 'vC1', g: 'Recría y vaquillonas', t: 'Concepción 1er servicio vaquillonas', u: '%', alto: true, d: 0, val: function (f) { return f.vaq && f.vaq.c1; }, nota: 'Última zafra completa de vaquillonas (1 de mayo al 30 de abril).' },
       { k: 'vPren', g: 'Recría y vaquillonas', t: 'Preñez de vaquillonas servidas', u: '%', alto: true, d: 0, val: function (f) { return f.vaq && f.vaq.pren; }, nota: 'Vaquillonas preñadas / servidas en la última zafra completa (sin las que se fueron).' },
-      { k: 'mInc', cero: true, g: 'Mastitis', t: 'Casos cada 100 vacas por año', u: '', alto: false, d: 0, val: function (f) { return f.mast && f.mast.inc; }, nota: 'Casos de mastitis en los últimos 12 meses cada 100 vacas en ordeñe. Meta menos de 24 (Michigan); alerta desde 35 (AHDB). Solo tambos que anotan mastitis: uno que anota poco sale mejor de lo que es.' },
-      { k: 'mPv', cero: true, g: 'Mastitis', t: 'Vacas tratadas', u: '%', alto: false, d: 0, val: function (f) { return f.mast && f.mast.pv; }, nota: 'Vacas con al menos un caso / todas las vacas que pasaron por el ordeñe en los últimos 12 meses.' },
-      { k: 'mRep', cero: true, g: 'Mastitis', t: 'Casos repetidos', u: '%', alto: false, d: 0, val: function (f) { return f.mast && f.mast.rep; }, nota: 'Casos en una vaca que ya tuvo mastitis en esa lactancia. Meta menos de 20% (Michigan).' }
+      { k: 'mInc', cero: true, g: 'Mastitis', t: 'Incidencia de mastitis', u: '', alto: false, d: 0, val: function (f) { return f.mast && f.mast.inc; }, nota: 'Casos 1 (primer caso de la lactancia) en los últimos 12 meses cada 100 vacas en ordeñe por año. Meta de Ruegg: menos de 24. Solo tambos que anotan mastitis: uno que anota poco sale mejor de lo que es.' },
+      { k: 'mPrev', cero: true, g: 'Mastitis', t: 'Prevalencia de mastitis', u: '', alto: false, d: 0, val: function (f) { return f.mast && f.mast.prev; }, nota: 'Todos los tratamientos de mastitis (casos y cambios de tratamiento) en los últimos 12 meses cada 100 vacas en ordeñe por año.' },
+      { k: 'mRep', cero: true, g: 'Mastitis', t: 'Repetición de mastitis', u: '%', alto: false, d: 0, val: function (f) { return f.mast && f.mast.rep; }, nota: 'Vacas con 2 casos o más en la lactancia, en % de las vacas con mastitis de los últimos 12 meses.' }
     ];
     // ===== orden de Población (30/11/2026): bloques en orden cronológico y secciones que siguen el ciclo de la vaca =====
     // Bloque A: el último ejercicio cerrado (julio–junio o año calendario), cada tambo cortado al cierre con las mismas cuentas.
@@ -8407,7 +8499,7 @@
       { t: 'Partos', bl: 'A', c: ['#BA7517', '#854F0B', '#EF9F27'], k: ['p12V', 'p12Q'], p: ['p12V', 'p12Q'], d: 'Los partos del período, en % de la vaca masa.' },
       { t: 'Rodeo y leche', bl: 'A', c: ['#1D9E75', '#0F6E56', '#5DCAA5'], k: ['po', 'delP', 'l3', 'secaOk', 'lv12', 'picoP', 'picoM', 'pers'], p: ['po', 'secaOk', 'lv12'], d: 'Cómo quedó el rodeo en ordeñe y cuánto produjo.' },
       { t: 'Recría y reposición', bl: 'A', c: ['#7F77DD', '#534AB7', '#AFA9EC'], k: ['e1s', 'e1p', 'p24', 'vC1', 'vPren', 'repo'], p: ['e1p', 'repo'], d: 'Las vaquillonas que entran y las vacas que hay que reponer.' },
-      { t: 'Bajas y salud', bl: 'A', c: ['#D85A30', '#993C1D', '#F0997B'], k: ['salT', 'muV', 'mTer', 'czRep', 'czMas', 'czPat', 'salLac', 'mInc', 'mPv', 'mRep'], p: ['salT', 'muV', 'mTer', 'mInc'], d: 'Por qué y cuándo salen las vacas, y la mastitis.' },
+      { t: 'Bajas y salud', bl: 'A', c: ['#D85A30', '#993C1D', '#F0997B'], k: ['salT', 'muV', 'mTer', 'czRep', 'czMas', 'czPat', 'salLac', 'mInc', 'mPrev', 'mRep'], p: ['salT', 'muV', 'mTer', 'mInc'], d: 'Por qué y cuándo salen las vacas, y la mastitis.' },
       { t: 'Temporada en curso', bl: 'B', c: ['#378ADD', '#185FA5', '#85B7EB'], k: ['servE', 'serv3', 'servC', 'concE', 'concC', 'prenE', 'prenC', 'vac150'], p: ['servE', 'serv3', 'servC', 'concE', 'concC', 'prenE', 'prenC', 'vac150'], d: 'Cómo viene la reproducción hoy, a la fecha de cada respaldo.' },
       { t: 'Lo que viene', bl: 'C', c: ['#1D9E75', '#0F6E56', '#5DCAA5'], k: ['oto'], p: ['oto'], d: 'Los partos confirmados por tacto.' }
     ];
@@ -10581,8 +10673,8 @@
       else if (a === 'medinfo') { state.medInfo = state.medInfo === state.rp ? null : state.rp; render(); }
       else if (a === 'ixtoro') { state.idxToro = b.dataset.tor; render(); }
       else if (a === 'ixtoros') { state.idxToro = null; render(); }
-      else if (a === 'mastv') { state.mastVista = b.dataset.mv; render(); }
-      else if (a === 'mastc') { state.mastCont = b.dataset.mc; render(); }
+      else if (a === 'mastf') { state.mastF = state.mastF === b.dataset.mf ? null : b.dataset.mf; render(); }
+      else if (a === 'secg') { var sg = b.dataset.sg, as_ = state.secGr === undefined ? 'cro' : state.secGr; state.secGr = as_ === sg ? '' : sg; render(); }
       else if (a === 'celg') { var cg = b.dataset.cg, ac = state.celGr === undefined ? 'cro' : state.celGr; state.celGr = ac === cg ? '' : cg; render(); }
       else if (a === 'mastxls') listadoMastitis();
       else if (a === 'tzsel') { state.tzSel = state.tzSel === b.dataset.tzf ? null : b.dataset.tzf; render(); }
