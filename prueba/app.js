@@ -2311,10 +2311,14 @@
         (function () {
           // Próximos partos (19/12/2026): pestañas Todas / Vacas / Vaquillonas, y Excel y WhatsApp de lo que se ve
           var pc = pxCat(), L = t.partos.filter(function (x) { return pc === 'todas' || (pc === 'vaq') === (x.a.cat === 'vaquillona'); });
+          // ordenar por caravana o por parto (21/12/2026), como Para preparto; el WhatsApp y el Excel salen en el mismo orden
+          var po = pxOrd();
+          if (po === 'rp') L = L.slice().sort(function (x, y) { return numRp(x.a, y.a); });
           state.pxLista = L; state.pxVtxt = vtxt;
           var tabs = '<div class="secreg pxcat"><div class="rcut" role="group" aria-label="Categoría">' + [['todas', 'Todas'], ['vacas', 'Vacas'], ['vaq', 'Vaquillonas']].map(function (c) { return '<button class="fchip" data-pxcat="' + c[0] + '" aria-pressed="' + (pc === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div></div>';
           var qui = pc === 'vacas' ? 'de vacas' : pc === 'vaq' ? 'de vaquillonas' : 'de vacas y vaquillonas';
-          var tool = '<div class="secenvb"><p class="secselnote">Partos probables ' + qui + ' ' + vtxt + '.</p><span class="icl">' + waBtn('comppartos', L.length) + '<small>Texto</small></span><span class="icl">' + icoBtn('xlspartos', 'icxl', xlsIco(26), 'Bajar el listado en Excel', !L.length) + '<small>Excel</small></span></div>';
+          var ord = '<div class="sectool"><span class="secord"><span>Ordenar</span><button class="fchip" data-pxord="rp" aria-pressed="' + (po === 'rp') + '">Caravana</button><button class="fchip" data-pxord="parto" aria-pressed="' + (po !== 'rp') + '">Parto</button></span></div>';
+          var tool = ord + '<div class="secenvb"><p class="secselnote">Partos probables ' + qui + ' ' + vtxt + '.</p><span class="icl">' + waBtn('comppartos', L.length) + '<small>Texto</small></span><span class="icl">' + icoBtn('xlspartos', 'icxl', xlsIco(26), 'Bajar el listado en Excel', !L.length) + '<small>Excel</small></span></div>';
           return secTareas('partos', 'Próximos partos', tabs + chips + tool, L, function (x) {
             return rowHTML(x.a, { right: '<span class="when">' + A.rel(x.dias) + '</span>', sub: 'Parto probable ' + A.fmt(x.fecha) });
           }, 'Ningún parto probable ' + qui + ' ' + vtxt + '.');
@@ -2477,6 +2481,7 @@
     }
     /* ----- Próximos partos: categoría, Excel y WhatsApp (19/12/2026) ----- */
     function pxHasta() { var f = state.pxH || getP('pxh'); if (!f || f < today()) f = A.addDays(today(), 30); return (state.pxH = f); }
+    function pxOrd() { return state.pxOrd || getP('pxord') || 'parto'; }
     function pxCat() { var c = state.pxCat || getP('pxcat'); return c === 'vacas' || c === 'vaq' ? c : 'todas'; }
     function pxCatTxt() { var c = pxCat(); return c === 'vacas' ? 'Vacas' : c === 'vaq' ? 'Vaquillonas' : 'Vacas y vaquillonas'; }
     function pxCatNom(a) { return a.cat === 'vaquillona' ? 'Vaquillona' : a.cat === 'seca' ? 'Seca' : 'En ordeñe'; }
@@ -10708,6 +10713,7 @@
       if ((el = e.target.closest('[data-secrng]'))) { var rn = +el.dataset.secrng; A.setSecado(rn); try { localStorage.setItem('libreta:secado', String(rn)); } catch (x) {} render(); return; }
       if ((el = e.target.closest('[data-ppd]'))) { var pq = el.dataset.ppd.split(':'); setPpRango(+pq[0], ppRango()[+pq[0]] + +pq[1]); return; }
       if ((el = e.target.closest('[data-pxcat]'))) { state.pxCat = el.dataset.pxcat; setP('pxcat', state.pxCat); render(); return; }
+      if ((el = e.target.closest('[data-pxord]'))) { state.pxOrd = el.dataset.pxord; setP('pxord', state.pxOrd); render(); return; }
       if ((el = e.target.closest('[data-ppord]'))) { state.ppOrd = el.dataset.ppord; setP('ppord', state.ppOrd); render(); return; }
       if ((el = e.target.closest('[data-sectl]'))) { setSecLts(secLts() + +el.dataset.sectl); return; }
       if ((el = e.target.closest('[data-seclts]'))) { state.secLts = +el.dataset.seclts; try { localStorage.setItem('libreta:seclts', el.dataset.seclts); } catch (x) {} render(); return; }
