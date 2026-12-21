@@ -12,6 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Libreta">
+<script>/* botón Instalar (21/12/2026): se guarda el aviso de instalación de Chrome para mostrarlo con la franja propia */window.__bip=null;addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__bip=e;try{dispatchEvent(new Event('libreta-bip'))}catch(x){}});</script>
 <script>try{if(localStorage.getItem('libreta:vet')){document.documentElement.classList.add('tvet');document.querySelector('meta[name=theme-color]').content='#2B3034';document.querySelector('link[rel=manifest]').href='manifest-vet.webmanifest';document.querySelector('link[rel=apple-touch-icon]').href='iconvet-192.png'}}catch(e){}</script>
 <style>
 /* Layout: encabezado azul (modo veterinario: gris marcador, blanco y turquesa) con el tambo, contenido en una columna, barra de pestañas abajo. La caravana amarilla es el elemento firma. */
@@ -951,6 +952,58 @@ details.lac summary .l{flex:1}
 <script src="fosapp.js?v=p507"></script>
 <script src="unrar.js"></script>
 <script src="unrar-wasm.js"></script>
-<script src="app.js?v=p541"></script>
+<script src="app.js?v=p542"></script>
+<script>
+/* Franja «Instalar» (21/12/2026, opción A): fija sobre el menú de abajo, solo en Android y solo si la Libreta no está en el
+   escritorio. En Chrome (o Samsung Internet) el botón abre el cartel de instalación del teléfono. Dentro del navegador de
+   otra app (Instagram, Facebook, vista web) dice «Abrir en Chrome»: copia el link del tambo y abre la Libreta en Chrome.
+   Con la × no aparece por 4 días; una vez instalada, no aparece más. */
+(function () {
+  var ua = navigator.userAgent || '', LS = function (k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return null; };
+  if (!/Android/i.test(ua)) return;
+  var anclada = function () { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: minimal-ui)').matches; } catch (e) { return false; } };
+  if (anclada() || LS('libreta:instalada')) return;
+  var enApp = /; wv\)|WhatsApp|FBAN|FBAV|FB_IAB|Instagram|Line\//i.test(ua);
+  var cerrada = function () { var t = +(LS('libreta:instx') || 0); return t && Date.now() - t < 4 * 864e5; };
+  var css = document.createElement('style');
+  css.textContent = '.insban{position:fixed;left:10px;right:10px;z-index:29;max-width:620px;margin:0 auto;background:var(--navy);color:var(--on-navy);border-radius:18px;padding:12px 10px 12px 14px;display:flex;align-items:center;gap:12px;box-shadow:0 8px 24px rgba(0,0,0,.28)}' +
+    '.insban img{width:44px;height:44px;border-radius:11px;flex:none}.insban .it{flex:1;min-width:0;line-height:1.25;font-size:14px}.insban .it b{display:block;font-size:16px}' +
+    '.insban .ib{flex:none;border:0;border-radius:12px;background:var(--gold);color:var(--on-gold);font:inherit;font-weight:800;font-size:16px;padding:12px 14px;cursor:pointer}' +
+    '.insban .ix{flex:none;border:0;background:none;color:inherit;opacity:.6;font-size:26px;line-height:1;padding:4px 6px;cursor:pointer}.conins .pie{padding-bottom:calc(170px + env(safe-area-inset-bottom,0px))}';
+  document.head.appendChild(css);
+  var el = null, modo = '';
+  function pos() { if (!el) return; var n = document.getElementById('nav'), h = n && !n.hidden ? n.offsetHeight : 0; el.style.bottom = 'calc(' + (h + 10) + 'px + ' + (h ? '0px' : 'env(safe-area-inset-bottom,0px)') + ')'; }
+  function quitar() { if (el) { el.remove(); el = null; } document.documentElement.classList.remove('conins'); }
+  function mostrar(m) {
+    if (el || cerrada() || anclada()) return; modo = m;
+    var ico = (document.documentElement.classList.contains('tvet') ? 'iconvet' : 'icon2') + '-192.png';
+    el = document.createElement('div'); el.className = 'insban'; el.setAttribute('role', 'region'); el.setAttribute('aria-label', 'Instalar la Libreta');
+    el.innerHTML = '<img src="' + ico + '" alt=""><span class="it">' + (m === 'chrome' ? '<b>Instalá la Libreta</b>Se hace desde Chrome' : '<b>Poné la Libreta en el escritorio</b>Se abre como una app') + '</span>' +
+      '<button class="ib" type="button">' + (m === 'chrome' ? 'Abrir en Chrome' : 'Instalar') + '</button><button class="ix" type="button" aria-label="Cerrar">×</button>';
+    el.querySelector('.ix').onclick = function () { LS('libreta:instx', String(Date.now())); quitar(); };
+    el.querySelector('.ib').onclick = accion;
+    document.body.appendChild(el); document.documentElement.classList.add('conins'); pos();
+  }
+  function accion() {
+    if (modo === 'instalar' && window.__bip) {
+      var e = window.__bip; window.__bip = null;
+      e.prompt(); (e.userChoice || Promise.resolve({})).then(function (r) { if (r && r.outcome === 'accepted') { LS('libreta:instalada', '1'); quitar(); } else { quitar(); } });
+      return;
+    }
+    if (modo === 'chrome') {
+      // el link del tambo lleva la clave después del #, que no puede viajar en la dirección para Chrome: se copia para pegarlo allá
+      var l = LS('libreta:ultLink') || '';
+      var ir = function () { location.href = 'intent://' + location.host + location.pathname + location.search + '#Intent;scheme=https;package=com.android.chrome;end'; };
+      if (l && navigator.clipboard) navigator.clipboard.writeText(l).then(function () { alert('Copié el link del tambo. En Chrome, si la Libreta abre vacía, tocá «¿Te mandaron un link? Pegalo acá».'); ir(); }, ir);
+      else ir();
+    }
+  }
+  addEventListener('libreta-bip', function () { if (el && modo === 'chrome') quitar(); mostrar('instalar'); });
+  addEventListener('appinstalled', function () { LS('libreta:instalada', '1'); quitar(); });
+  if (window.__bip) mostrar('instalar');
+  else if (enApp) setTimeout(function () { if (!window.__bip) mostrar('chrome'); }, 1500);
+  setInterval(pos, 1200); addEventListener('resize', pos);
+})();
+</script>
 </body>
 </html>
