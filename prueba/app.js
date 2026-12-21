@@ -5569,7 +5569,8 @@
         fila('Curadas en el seco <small>% de las que secaron altas</small>', '≥' + SECO_CUR + '%', function (g) { return g.nA >= 5 ? pcv(g.cur.length, g.nA) : null; }, cCur) +
         fila('Crónicas <small>% de las que secaron altas</small>', '', function (g) { return g.nA >= 5 ? pcv(g.cro.length, g.nA) : null; }) +
         fila('Vaquillonas al parto <small>% con ' + CEL_CORTE + ' mil o más, 10 a 50 días en leche</small>', '&lt;' + SECO_VAQ + '%', function (g) { return g.vaqN >= 5 ? pcv(g.vaq.length, g.vaqN) : null; }, cVaq) +
-        '<tr><td>Vacas con los dos controles <small>y vaquillonas con control</small></td><td></td>' + A_.map(function (o) { return '<td class="mtv">' + nf(o.G.n) + ' · ' + nf(o.G.vaqN) + '</td>'; }).join('') + '</tr></tbody></table>';
+        '<tr><td>Vacas con los dos controles <small>antes del secado y después del parto</small></td><td></td>' + A_.map(function (o) { return '<td class="mtv">' + nf(o.G.n) + '</td>'; }).join('') + '</tr>' +
+        '<tr><td>Vaquillonas con control <small>entre los 10 y los 50 días en leche</small></td><td></td>' + A_.map(function (o) { return '<td class="mtv">' + nf(o.G.vaqN) + '</td>'; }).join('') + '</tr></tbody></table>';
       var lista = '';
       if (gr && G[gr] && gr !== 'vaqN') {
         var L = G[gr].slice().sort(function (a, b) { return (b.des || b.cs) - (a.des || a.cs); });
