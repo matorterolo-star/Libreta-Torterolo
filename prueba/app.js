@@ -2465,10 +2465,10 @@
     }
     function prepExcel() {
       var L = state.ppLista || []; if (!L.length) return;
-      var f = ppFecha(), r = ppRango(), head = ['Caravana', 'Nombre', 'Categoría', 'Lactancia', 'Parto probable', 'Días al parto'];
-      var fila = function (x) { return [/^\d+$/.test(x.a.rp) ? +x.a.rp : x.a.rp, nombreVis(x.a) || '', ppCat(x.a)[1], x.a.cat !== 'vaquillona' && x.a.pN ? x.a.pN : '', A.fmt(x.P), x.dp]; };
+      var f = ppFecha(), r = ppRango(), head = ['Caravana', 'Categoría', 'Lactancia', 'Parto probable', 'Días al parto'];
+      var fila = function (x) { return [/^\d+$/.test(x.a.rp) ? +x.a.rp : x.a.rp, ppCat(x.a)[1], x.a.cat !== 'vaquillona' && x.a.pN ? x.a.pN : '', A.fmt(x.P), x.dp]; };
       var tit = 'Para preparto el ' + A.fmt(f);
-      var enc = { hoja: 'Para preparto', titulo: tit, crit: 'De ' + r[0] + ' a ' + r[1] + ' días al parto (vacas y vaquillonas preñadas)', anchos: [10, 16, 12, 9, 13, 10], tambo: PERFIL.nombre || 'Tambo', fecha: A.fmt(today()), n: L.length, head: head, filas: L.map(fila) };
+      var enc = { hoja: 'Para preparto', titulo: tit, crit: 'De ' + r[0] + ' a ' + r[1] + ' días al parto (vacas y vaquillonas preñadas)', anchos: [10, 12, 9, 13, 10], tambo: PERFIL.nombre || 'Tambo', fecha: A.fmt(today()), n: L.length, head: head, filas: L.map(fila) };
       var nombre = ('Para preparto ' + (PERFIL.nombre || '') + ' ' + f).replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim() + '.xlsx', buf = xlsxConEncabezado(enc);
       var file = null; try { file = new File([buf], nombre, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }); } catch (e) {}
       state.xout = { wb: null, blob: new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), file: file, csv: null, nombre: nombre };
@@ -2487,10 +2487,10 @@
     function pxCatNom(a) { return a.cat === 'vaquillona' ? 'Vaquillona' : a.cat === 'seca' ? 'Seca' : 'En ordeñe'; }
     function partosExcel() {
       var L = state.pxLista || []; if (!L.length) return;
-      var head = ['Caravana', 'Nombre', 'Categoría', 'Lactancia', 'Parto probable', 'Días al parto'];
-      var fila = function (x) { return [/^\d+$/.test(x.a.rp) ? +x.a.rp : x.a.rp, nombreVis(x.a) || '', pxCatNom(x.a), x.a.cat !== 'vaquillona' && x.a.pN ? x.a.pN : '', A.fmt(x.fecha), x.dias]; };
+      var head = ['Caravana', 'Categoría', 'Lactancia', 'Parto probable', 'Días al parto'];
+      var fila = function (x) { return [/^\d+$/.test(x.a.rp) ? +x.a.rp : x.a.rp, pxCatNom(x.a), x.a.cat !== 'vaquillona' && x.a.pN ? x.a.pN : '', A.fmt(x.fecha), x.dias]; };
       var tit = 'Próximos partos · ' + pxCatTxt();
-      var enc = { hoja: 'Próximos partos', titulo: tit, crit: 'Partos probables ' + (state.pxVtxt || ''), anchos: [10, 16, 12, 9, 13, 10], tambo: PERFIL.nombre || 'Tambo', fecha: A.fmt(today()), n: L.length, head: head, filas: L.map(fila) };
+      var enc = { hoja: 'Próximos partos', titulo: tit, crit: 'Partos probables ' + (state.pxVtxt || ''), anchos: [10, 12, 9, 13, 10], tambo: PERFIL.nombre || 'Tambo', fecha: A.fmt(today()), n: L.length, head: head, filas: L.map(fila) };
       var nombre = ('Próximos partos ' + pxCatTxt() + ' ' + (PERFIL.nombre || '') + ' ' + today()).replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim() + '.xlsx', buf = xlsxConEncabezado(enc);
       var file = null; try { file = new File([buf], nombre, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }); } catch (e) {}
       state.xout = { wb: null, blob: new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), file: file, csv: null, nombre: nombre };
