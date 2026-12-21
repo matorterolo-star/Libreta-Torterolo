@@ -854,7 +854,7 @@
       PERFIL = { nombre: t.nombre || '', logo: t.logo || '' };
       DB = { animales: [], cargada: null, archivo: '' };
       state.q = ''; state.rp = null; state.error = ''; state.filtro = 'todas'; state.n = 60; state.tab = 'panel';
-      state.ini21 = null; state.fsec = null; state.ppF = null; state.pev = null; state.insD0 = state.insD1 = state.insR = null; state.insSel = ''; state.abiertas = {};
+      state.ini21 = null; state.fsec = null; state.ppF = null; state.pxH = null; state.pev = null; state.insD0 = state.insD1 = state.insR = null; state.insSel = ''; state.abiertas = {};
       state.cat = 'todas';
       try { if (location.hash) location.hash = ''; } catch (e) {}
       return leerDB(id).then(function (o) { if (o && TAMBOS.activo === id) { DB = o; aplicarUnidad(); if (o.origen === 'dhm' && o.lector !== 'dhm' + DHM_V) setTimeout(function () { releerDhm(id); }, 400); } return true; });
@@ -912,7 +912,7 @@
       state.destino = null;
       var t2 = tamboAct();
       PERFIL = { nombre: t2.nombre || nombre || '', logo: t2.logo || '' };
-      state.ini21 = null; state.fsec = null; state.ppF = null; state.pev = null; state.insD0 = state.insD1 = state.insR = null; state.insSel = '';
+      state.ini21 = null; state.fsec = null; state.ppF = null; state.pxH = null; state.pev = null; state.insD0 = state.insD1 = state.insR = null; state.insSel = '';
       return cambio;
     }
     function quitarTambo(id) {
@@ -2274,7 +2274,8 @@
       $('#sheetX').hidden = false;
     }
     function tareasHTML() {
-      var t = A.tareas(DB.animales.filter(function (a) { return a.cat !== 'ternera'; }), today(), state.ventana), vtxt = (VENT.filter(function (v) { return v[0] === state.ventana; })[0] || [0, ''])[1];
+      // Próximos partos (21/12/2026): en lugar de los botones de 7 días a 12 meses, una sola fecha «hasta» con calendario
+      var pxH = pxHasta(), t = A.tareas(DB.animales.filter(function (a) { return a.cat !== 'ternera'; }), today(), A.diffDays(pxH, today())), vtxt = 'hasta el ' + A.fmt(pxH);
       var fs = fechaSecado(), sLts = secLts(), sec = listaSecar(fs, sLts);
       if (state.secOrd === 'parto') sec = sec.slice().sort(function (x, y) { var a = x.dp != null ? x.dp : 9999, b = y.dp != null ? y.dp : 9999; return a - b || numRp(x.a, y.a); });
       state.secarLista = sec;
@@ -2284,9 +2285,7 @@
       var secChips = '<div class="secreg"><p class="cap">Seca óptima</p><div class="rcut">' + [[45, 50], [50, 60], [60, 70]].map(function (x) { return '<button class="fchip" data-secrng="' + x[1] + '" aria-pressed="' + (A.SECADO === x[1]) + '">' + x[0] + ' a ' + x[1] + ' d</button>'; }).join('') + '</div>';
       // litros con − y + (17/12/2026, opción A): cualquier número de 1 a 40; tocando el número se escribe
       var ltsChips = '<p class="cap">O con menos de</p><div class="secstep"><button type="button" data-sectl="-1" aria-label="Un litro menos">−</button><label><input type="number" id="seclts" value="' + sLts + '" min="1" max="40" step="1" inputmode="numeric" aria-label="Litros"><span>L</span></label><button type="button" data-sectl="1" aria-label="Un litro más">+</button></div></div>';
-      var chips = '<div class="filters" role="group" aria-label="Ventana de tiempo">' + VENT.map(function (v) {
-        return '<button class="fchip plain" data-v="' + v[0] + '" aria-pressed="' + (state.ventana === v[0]) + '">' + v[1] + '</button>';
-      }).join('') + '</div>';
+      var chips = '<label class="secfecha">Partos hasta <input type="date" id="pxh" value="' + pxH + '" min="' + today() + '"></label>';
       var GT = [], grp = function (t, html) { if (html) GT.push([t, html]); return ''; };
       var lrow = function (a, t, d) { return '<button class="lrow" data-a="' + a + '"><span class="lico">' + xlsIco(28) + '</span><span class="pttl"><h2>' + t + '</h2><small class="pdesc">' + d + '</small></span><svg class="chev rt" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>'; };
       return '<h1 class="ptitle">Tareas</h1>' + (esVet() ? '<button class="voyent" data-a="voy"><span><b>Voy mañana ' + VTAG + '</b><small>Lo que hay que ver en la visita de mañana</small></span><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' : '') + '<button class="voyent ayuent" data-a="ayu"><span><b>Yo te ayudo</b><small>Programar secados y entradas a preparto</small></span><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' + grp('Para hacer',
@@ -2315,10 +2314,10 @@
           state.pxLista = L; state.pxVtxt = vtxt;
           var tabs = '<div class="secreg pxcat"><div class="rcut" role="group" aria-label="Categoría">' + [['todas', 'Todas'], ['vacas', 'Vacas'], ['vaq', 'Vaquillonas']].map(function (c) { return '<button class="fchip" data-pxcat="' + c[0] + '" aria-pressed="' + (pc === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div></div>';
           var qui = pc === 'vacas' ? 'de vacas' : pc === 'vaq' ? 'de vaquillonas' : 'de vacas y vaquillonas';
-          var tool = '<div class="secenvb"><p class="secselnote">Partos probables ' + qui + ' en los próximos ' + vtxt + '.</p><span class="icl">' + waBtn('comppartos', L.length) + '<small>Texto</small></span><span class="icl">' + icoBtn('xlspartos', 'icxl', xlsIco(26), 'Bajar el listado en Excel', !L.length) + '<small>Excel</small></span></div>';
+          var tool = '<div class="secenvb"><p class="secselnote">Partos probables ' + qui + ' ' + vtxt + '.</p><span class="icl">' + waBtn('comppartos', L.length) + '<small>Texto</small></span><span class="icl">' + icoBtn('xlspartos', 'icxl', xlsIco(26), 'Bajar el listado en Excel', !L.length) + '<small>Excel</small></span></div>';
           return secTareas('partos', 'Próximos partos', tabs + chips + tool, L, function (x) {
             return rowHTML(x.a, { right: '<span class="when">' + A.rel(x.dias) + '</span>', sub: 'Parto probable ' + A.fmt(x.fecha) });
-          }, 'Ningún parto probable ' + qui + ' en los próximos ' + vtxt + '.');
+          }, 'Ningún parto probable ' + qui + ' ' + vtxt + '.');
         })() +
         (esVet() ? (function () {
           var L = DB.animales.map(function (a) { var pa = partoAtrasado(a); return pa ? { a: a, pp: pa.pp, d: pa.d } : null; }).filter(Boolean).sort(function (x, y) { return y.d - x.d; });
@@ -2477,6 +2476,7 @@
       $('#sheetX').hidden = false;
     }
     /* ----- Próximos partos: categoría, Excel y WhatsApp (19/12/2026) ----- */
+    function pxHasta() { var f = state.pxH || getP('pxh'); if (!f || f < today()) f = A.addDays(today(), 30); return (state.pxH = f); }
     function pxCat() { var c = state.pxCat || getP('pxcat'); return c === 'vacas' || c === 'vaq' ? c : 'todas'; }
     function pxCatTxt() { var c = pxCat(); return c === 'vacas' ? 'Vacas' : c === 'vaq' ? 'Vaquillonas' : 'Vacas y vaquillonas'; }
     function pxCatNom(a) { return a.cat === 'vaquillona' ? 'Vaquillona' : a.cat === 'seca' ? 'Seca' : 'En ordeñe'; }
@@ -2485,13 +2485,13 @@
       var head = ['Caravana', 'Nombre', 'Categoría', 'Lactancia', 'Parto probable', 'Días al parto'];
       var fila = function (x) { return [/^\d+$/.test(x.a.rp) ? +x.a.rp : x.a.rp, nombreVis(x.a) || '', pxCatNom(x.a), x.a.cat !== 'vaquillona' && x.a.pN ? x.a.pN : '', A.fmt(x.fecha), x.dias]; };
       var tit = 'Próximos partos · ' + pxCatTxt();
-      var enc = { hoja: 'Próximos partos', titulo: tit, crit: 'Partos probables en los próximos ' + (state.pxVtxt || ''), anchos: [10, 16, 12, 9, 13, 10], tambo: PERFIL.nombre || 'Tambo', fecha: A.fmt(today()), n: L.length, head: head, filas: L.map(fila) };
+      var enc = { hoja: 'Próximos partos', titulo: tit, crit: 'Partos probables ' + (state.pxVtxt || ''), anchos: [10, 16, 12, 9, 13, 10], tambo: PERFIL.nombre || 'Tambo', fecha: A.fmt(today()), n: L.length, head: head, filas: L.map(fila) };
       var nombre = ('Próximos partos ' + pxCatTxt() + ' ' + (PERFIL.nombre || '') + ' ' + today()).replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim() + '.xlsx', buf = xlsxConEncabezado(enc);
       var file = null; try { file = new File([buf], nombre, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }); } catch (e) {}
       state.xout = { wb: null, blob: new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), file: file, csv: null, nombre: nombre };
       var puedeComp = !!(navigator.share && file);
       $('#sheetXTitle').textContent = 'Próximos partos · ' + L.length + (L.length === 1 ? ' animal' : ' animales');
-      $('#xopts').innerHTML = '<p class="cap">' + esc(tit) + ' · próximos ' + esc(state.pxVtxt || '') + '</p><p class="cap">Archivo: ' + esc(nombre) + '</p>';
+      $('#xopts').innerHTML = '<p class="cap">' + esc(tit) + ' · ' + esc(state.pxVtxt || '') + '</p><p class="cap">Archivo: ' + esc(nombre) + '</p>';
       $('#xbtns').innerHTML = (puedeComp ? '<button class="btn primary big" data-a="xshare">Compartir Excel (WhatsApp, mail…)</button>' : '') +
         '<button class="btn' + (puedeComp ? '' : ' primary big') + '" data-a="xsave">Guardar Excel en el teléfono</button><button class="btn" data-a="xcancel">Cerrar</button>';
       $('#sheetX').hidden = false;
@@ -2500,7 +2500,7 @@
       var L = state.pxLista || []; if (!L.length) return;
       var c = pxCat(), q = c === 'todas';
       var txt = '*Próximos partos' + (q ? '' : ' · ' + pxCatTxt().toLowerCase()) + (PERFIL.nombre ? ' — ' + PERFIL.nombre : '') + '*\n' +
-        'Partos probables en los próximos ' + (state.pxVtxt || '') + '\n\n' +
+        'Partos probables ' + (state.pxVtxt || '') + '\n\n' +
         L.map(function (x) { return '*' + x.a.rp + '* · ' + A.fmt(x.fecha).slice(0, 5) + (q && x.a.cat === 'vaquillona' ? ' · vaquillona' : ''); }).join('\n') +
         '\n\nTotal: ' + L.length + (c === 'vaq' ? (L.length === 1 ? ' vaquillona' : ' vaquillonas') : c === 'vacas' ? (L.length === 1 ? ' vaca' : ' vacas') : (L.length === 1 ? ' animal' : ' animales')) + '\nDr. Mauro Torterolo';
       if (navigator.share) navigator.share({ text: txt }).catch(function () {});
@@ -10911,6 +10911,7 @@
       if (e.target.id === 'secr') { var sn = Math.round(e.target.value); if (SECS.indexOf(sn) >= 0) { A.setSecado(sn); try { localStorage.setItem('libreta:secado', String(sn)); } catch (x) {} render(); } return; }
       if ((e.target.id === 'evd0' || e.target.id === 'evd1') && e.target.value) { var ek = e.target.id === 'evd0' ? 'evD0' : 'evD1'; state[ek] = e.target.value; setP(e.target.id, e.target.value); if (state.evD0 > state.evD1) { if (ek === 'evD0') state.evD1 = state.evD0; else state.evD0 = state.evD1; setP('evd0', state.evD0); setP('evd1', state.evD1); } render(); return; }
       if ((e.target.id === 'ppd0' || e.target.id === 'ppd1') && e.target.value !== '') { setPpRango(e.target.id === 'ppd0' ? 0 : 1, e.target.value); return; }
+      if (e.target.id === 'pxh' && e.target.value) { state.pxH = e.target.value; setP('pxh', state.pxH); render(); return; }
       if (e.target.id === 'ppf' && e.target.value) { state.ppF = e.target.value; setP('ppf', state.ppF); render(); return; }
       if (e.target.id === 'seclts' && e.target.value) { setSecLts(e.target.value); return; }
       if (e.target.id === 'fsec' && e.target.value) { state.fsec = e.target.value; setP('fsec', state.fsec); render(); }
