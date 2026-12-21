@@ -960,9 +960,11 @@ details.lac summary .l{flex:1}
    Con la × no aparece por 4 días; una vez instalada, no aparece más. */
 (function () {
   var ua = navigator.userAgent || '', LS = function (k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return null; };
-  if (!/Android/i.test(ua)) return;
+  // ?verfranja: solo para mirarla en un teléfono donde la Libreta ya está instalada (el botón no instala nada)
+  var ver = /[?&]verfranja\b/.test(location.search);
+  if (!ver && !/Android/i.test(ua)) return;
   var anclada = function () { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: minimal-ui)').matches; } catch (e) { return false; } };
-  if (anclada() || LS('libreta:instalada')) return;
+  if (!ver && (anclada() || LS('libreta:instalada'))) return;
   var enApp = /; wv\)|WhatsApp|FBAN|FBAV|FB_IAB|Instagram|Line\//i.test(ua);
   var cerrada = function () { var t = +(LS('libreta:instx') || 0); return t && Date.now() - t < 4 * 864e5; };
   var css = document.createElement('style');
@@ -975,7 +977,7 @@ details.lac summary .l{flex:1}
   function pos() { if (!el) return; var n = document.getElementById('nav'), h = n && !n.hidden ? n.offsetHeight : 0; el.style.bottom = 'calc(' + (h + 10) + 'px + ' + (h ? '0px' : 'env(safe-area-inset-bottom,0px)') + ')'; }
   function quitar() { if (el) { el.remove(); el = null; } document.documentElement.classList.remove('conins'); }
   function mostrar(m) {
-    if (el || cerrada() || anclada()) return; modo = m;
+    if (el || (!ver && (cerrada() || anclada()))) return; modo = m;
     var ico = (document.documentElement.classList.contains('tvet') ? 'iconvet' : 'icon2') + '-192.png';
     el = document.createElement('div'); el.className = 'insban'; el.setAttribute('role', 'region'); el.setAttribute('aria-label', 'Instalar la Libreta');
     el.innerHTML = '<img src="' + ico + '" alt=""><span class="it">' + (m === 'chrome' ? '<b>Instalá la Libreta</b>Se hace desde Chrome' : '<b>Poné la Libreta en el escritorio</b>Se abre como una app') + '</span>' +
@@ -985,6 +987,7 @@ details.lac summary .l{flex:1}
     document.body.appendChild(el); document.documentElement.classList.add('conins'); pos();
   }
   function accion() {
+    if (ver && !window.__bip) { alert('Así se ve. En un teléfono que no tiene la Libreta, este botón abre el cartel para instalarla.'); return; }
     if (modo === 'instalar' && window.__bip) {
       var e = window.__bip; window.__bip = null;
       e.prompt(); (e.userChoice || Promise.resolve({})).then(function (r) { if (r && r.outcome === 'accepted') { LS('libreta:instalada', '1'); quitar(); } else { quitar(); } });
@@ -1000,7 +1003,8 @@ details.lac summary .l{flex:1}
   }
   addEventListener('libreta-bip', function () { if (el && modo === 'chrome') quitar(); mostrar('instalar'); });
   addEventListener('appinstalled', function () { LS('libreta:instalada', '1'); quitar(); });
-  if (window.__bip) mostrar('instalar');
+  if (ver) mostrar(/[?&]verfranja=chrome/.test(location.search) ? 'chrome' : 'instalar');
+  else if (window.__bip) mostrar('instalar');
   else if (enApp) setTimeout(function () { if (!window.__bip) mostrar('chrome'); }, 1500);
   setInterval(pos, 1200); addEventListener('resize', pos);
 })();
