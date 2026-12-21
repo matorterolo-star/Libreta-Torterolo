@@ -5522,48 +5522,69 @@
       if (v.lt != null) s.push(nf(v.lt, 1) + ' L');
       return rowHTML(v.a, { sub: s.join(' · ') });
     }
-    // período seco (20/12/2026, pedido de la Dra. Mette Bouman): último recuento antes del secado (hasta 60 días antes; sin fecha de
-    // secado, 60 días antes del parto) contra el primero desde los 5 días en leche (hasta los 60). Solo partos de 2ª lactancia o más
-    // (la vaquillona no tiene control antes del parto). Alta: 200 mil o más. Sanas, nuevas en el seco, curadas en el seco y crónicas.
+    // período seco (20/12/2026, pedido de la Dra. Mette Bouman; criterios de Molgat et al., J. Dairy Sci. 2026): último recuento antes
+    // del secado (hasta 60 días antes; sin fecha de secado, 60 días antes del parto) contra el primero desde los 5 días en leche (hasta
+    // los 50); seca de más de 30 días cuando se sabe la fecha de secado. Solo 2ª lactancia o más. Alta: 200 mil o más.
+    // Sanas + nuevas = 100 (de las que secaron bajas); curadas + crónicas = 100 (de las que secaron altas).
+    // Vaquillonas al parto: primer recuento de la 1ª lactancia entre los 10 y los 50 días en leche.
+    var LAC_NUE = 7, LAC_CUR = 38, LAC_PREV = 15;
+    var SECO_NUE = 10, SECO_NUE_A = 15, SECO_CUR = 80, SECO_VAQ = 10;
     function secoGrupos(d0, d1) {
-      var G = { san: [], nue: [], cur: [], cro: [] };
+      var G = { san: [], nue: [], cur: [], cro: [], vaq: [], vaqN: 0 };
       infLista().forEach(function (x) {
         var h = x.h, pa = (h.pa || []).filter(function (p) { return p[0]; }), ct = (h.ct || []).filter(function (c) { return c[4] != null; });
         if (!ct.length) return;
         pa.forEach(function (p, i) {
-          if (!i || p[2] === 'A' || p[0] < d0 || p[0] > d1 || !enSel(unidadEn(x, p[0]))) return;
-          var lim = pa[i - 1][5] && pa[i - 1][5] < p[0] ? pa[i - 1][5] : A.addDays(p[0], -60), ini = A.addDays(lim, -60), antes = null, desp = null;
-          ct.forEach(function (c) { if (c[0] >= ini && c[0] <= lim && c[0] > pa[i - 1][0]) antes = c; var d = A.diffDays(c[0], p[0]); if (!desp && d >= 5 && d <= 60) desp = c; });
+          if (p[2] === 'A' || p[0] < d0 || p[0] > d1 || !enSel(unidadEn(x, p[0]))) return;
+          var lac = p[1] || (i + 1);
+          if (lac === 1) {
+            var pr = null; ct.forEach(function (c) { var d = A.diffDays(c[0], p[0]); if (!pr && d >= 10 && d <= 50) pr = { c: c, d: d }; });
+            if (pr) { G.vaqN++; if (pr.c[4] >= CEL_CORTE) G.vaq.push({ a: x.a, f: p[0], cs: pr.c[4], d: pr.d }); }
+            return;
+          }
+          if (!i) return;
+          var sec = pa[i - 1][5] && pa[i - 1][5] < p[0] ? pa[i - 1][5] : null;
+          if (sec && A.diffDays(p[0], sec) <= 30) return;
+          var lim = sec || A.addDays(p[0], -60), ini = A.addDays(lim, -60), antes = null, desp = null;
+          ct.forEach(function (c) { if (c[0] >= ini && c[0] <= lim && c[0] > pa[i - 1][0]) antes = c; var d = A.diffDays(c[0], p[0]); if (!desp && d >= 5 && d <= 50) desp = c; });
           if (!antes || !desp) return;
           G[{ bb: 'san', ba: 'nue', ab: 'cur', aa: 'cro' }[(antes[4] >= CEL_CORTE ? 'a' : 'b') + (desp[4] >= CEL_CORTE ? 'a' : 'b')]].push({ a: x.a, f: p[0], ant: antes[4], des: desp[4] });
         });
       });
-      G.n = G.san.length + G.nue.length + G.cur.length + G.cro.length; G.nB = G.san.length + G.nue.length; G.nA = G.cur.length + G.cro.length;
+      G.nB = G.san.length + G.nue.length; G.nA = G.cur.length + G.cro.length; G.n = G.nB + G.nA;
       return G;
     }
     function secoHTML(ref) {
       var G = secoGrupos(A.addDays(ref, -364), ref);
-      if (G.n < 10) return '';
-      var pc = function (a, b) { return b ? nf(a / b * 100) + '%' : '–'; }, gr = state.secGr === undefined ? 'cro' : state.secGr;
-      var cuadro = function (k, t, sub, col) { return '<button class="celq' + (gr === k ? ' on' : '') + '" data-a="secg" data-sg="' + k + '" style="--cq:var(' + col + ')"><b>' + nf(G[k].length) + '</b><span>' + t + '</span><small>' + sub + '</small></button>'; };
-      var y = +ref.slice(0, 4), A_ = [y - 1, y].map(function (a) { var d0 = a + '-01-01', d1 = a + '-12-31' < ref ? a + '-12-31' : ref; return { a: a, G: secoGrupos(d0, d1), parcial: d1 < a + '-12-31' }; });
-      var fila = function (t, f) { return '<tr><td>' + t + '</td>' + A_.map(function (o) { return '<td class="mtv">' + (o.G.n >= 10 ? f(o.G) : '–') + '</td>'; }).join('') + '</tr>'; };
-      var tabla = '<table class="mtab"><thead><tr><th>Partos de</th>' + A_.map(function (o) { return '<th>' + o.a + (o.parcial ? '*' : '') + '</th>'; }).join('') + '</tr></thead><tbody>' +
-        fila('Nuevas en el seco <small>% de las que secaron bajas</small>', function (g) { return pc(g.nue.length, g.nB); }) +
-        fila('Curadas en el seco <small>% de las que secaron altas</small>', function (g) { return pc(g.cur.length, g.nA); }) +
-        fila('Crónicas <small>% del total</small>', function (g) { return pc(g.cro.length, g.n); }) +
-        fila('Vacas con los dos controles', function (g) { return nf(g.n); }) + '</tbody></table>';
+      if (G.n < 10 && G.vaqN < 5) return '';
+      var pcv = function (a, b) { return b ? a / b * 100 : null; }, pf = function (v) { return v == null ? '–' : nf(v) + '%'; };
+      var cNue = function (v) { return v == null ? '' : v <= SECO_NUE ? 'ok' : v <= SECO_NUE_A ? 'cerca' : 'mal'; }, cCur = function (v) { return v == null ? '' : v >= SECO_CUR ? 'ok' : 'mal'; }, cVaq = function (v) { return v == null ? '' : v < SECO_VAQ ? 'ok' : 'mal'; };
+      var gr = state.secGr === undefined ? 'cro' : state.secGr;
+      var cuadro = function (k, t, v, c, sub, col, ancho) { return '<button class="celq' + (gr === k ? ' on' : '') + '" data-a="secg" data-sg="' + k + '" style="--cq:var(' + col + ')' + (ancho ? ';grid-column:1/-1' : '') + '"><b>' + nf(G[k].length) + (v != null ? ' <em class="' + c + '">' + pf(v) + '</em>' : '') + '</b><span>' + t + '</span><small>' + sub + '</small></button>'; };
+      var vNue = pcv(G.nue.length, G.nB), vCur = pcv(G.cur.length, G.nA), vVaq = G.vaqN >= 5 ? pcv(G.vaq.length, G.vaqN) : null;
+      var y = +ref.slice(0, 4), A_ = [y - 1, y].map(function (a) { var d1 = a + '-12-31' < ref ? a + '-12-31' : ref; return { a: a, G: secoGrupos(a + '-01-01', d1), parcial: d1 < a + '-12-31' }; });
+      var fila = function (t, meta, f, cls) { return '<tr><td>' + t + '</td><td class="mtm">' + meta + '</td>' + A_.map(function (o) { var v = f(o.G); return '<td class="mtv ' + (v != null && cls ? cls(v) : '') + '">' + pf(v) + '</td>'; }).join('') + '</tr>'; };
+      var tabla = '<table class="mtab"><thead><tr><th>Partos de</th><th>Meta</th>' + A_.map(function (o) { return '<th>' + o.a + (o.parcial ? '*' : '') + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        fila('Sanas <small>% de las que secaron bajas</small>', '', function (g) { return g.nB >= 5 ? pcv(g.san.length, g.nB) : null; }) +
+        fila('Nuevas en el seco <small>% de las que secaron bajas</small>', '≤' + SECO_NUE + '%', function (g) { return g.nB >= 5 ? pcv(g.nue.length, g.nB) : null; }, cNue) +
+        fila('Curadas en el seco <small>% de las que secaron altas</small>', '≥' + SECO_CUR + '%', function (g) { return g.nA >= 5 ? pcv(g.cur.length, g.nA) : null; }, cCur) +
+        fila('Crónicas <small>% de las que secaron altas</small>', '', function (g) { return g.nA >= 5 ? pcv(g.cro.length, g.nA) : null; }) +
+        fila('Vaquillonas al parto <small>% con ' + CEL_CORTE + ' mil o más, 10 a 50 días en leche</small>', '&lt;' + SECO_VAQ + '%', function (g) { return g.vaqN >= 5 ? pcv(g.vaq.length, g.vaqN) : null; }, cVaq) +
+        '<tr><td>Vacas con los dos controles <small>antes del secado y después del parto</small></td><td></td>' + A_.map(function (o) { return '<td class="mtv">' + nf(o.G.n) + '</td>'; }).join('') + '</tr>' +
+        '<tr><td>Vaquillonas con control <small>entre los 10 y los 50 días en leche</small></td><td></td>' + A_.map(function (o) { return '<td class="mtv">' + nf(o.G.vaqN) + '</td>'; }).join('') + '</tr></tbody></table>';
       var lista = '';
-      if (gr && G[gr]) {
-        var L = G[gr].slice().sort(function (a, b) { return b.des - a.des; });
-        lista = '<p class="mabt" style="margin-top:12px">' + { san: 'Sanas', nue: 'Nuevas en el seco', cur: 'Curadas en el seco', cro: 'Crónicas' }[gr] + ' · ' + nf(L.length) + (L.length === 1 ? ' vaca' : ' vacas') + '</p>' +
-          (L.length ? L.map(function (v) { return rowHTML(v.a, { sub: 'Parió el ' + A.fmt(v.f) + ' · ' + nf(v.ant) + ' → <b>' + nf(v.des) + '</b> mil' }); }).join('') : '<p class="hint">Ninguna vaca en este grupo.</p>');
+      if (gr && G[gr] && gr !== 'vaqN') {
+        var L = G[gr].slice().sort(function (a, b) { return (b.des || b.cs) - (a.des || a.cs); });
+        lista = '<p class="mabt" style="margin-top:12px">' + { san: 'Sanas', nue: 'Nuevas en el seco', cur: 'Curadas en el seco', cro: 'Crónicas', vaq: 'Vaquillonas con células altas al parto' }[gr] + ' · ' + nf(L.length) + (L.length === 1 ? ' vaca' : ' vacas') + '</p>' +
+          (L.length ? L.map(function (v) { return rowHTML(v.a, { sub: gr === 'vaq' ? 'Parió el ' + A.fmt(v.f) + ' · <b>' + nf(v.cs) + '</b> mil a los ' + v.d + ' días' : 'Parió el ' + A.fmt(v.f) + ' · ' + nf(v.ant) + ' → <b>' + nf(v.des) + '</b> mil' }); }).join('') : '<p class="hint">Ninguna vaca en este grupo.</p>');
       }
-      return '<section class="card"><h2>Período seco</h2><p class="msub" style="margin:-4px 0 10px">Partos de los últimos 12 meses · ' + nf(G.n) + ' vacas con los dos controles</p>' +
-        '<div class="celg">' + cuadro('san', 'Sanas', 'baja → baja', '--prenada') + cuadro('nue', 'Nuevas en el seco · ' + pc(G.nue.length, G.nB), 'baja → alta · de las que secaron bajas', '--apta') +
-        cuadro('cur', 'Curadas en el seco · ' + pc(G.cur.length, G.nA), 'alta → baja · de las que secaron altas', '--muted') + cuadro('cro', 'Crónicas · ' + pc(G.cro.length, G.n), 'alta → alta · del total', '--vacia') + '</div>' + lista + tabla +
-        '<p class="cap">Último control con recuento antes del secado (hasta 60 días antes; si no está la fecha de secado, hasta 60 días antes del parto) contra el primero desde los 5 días en leche (hasta los 60). Alta: ' + CEL_CORTE + ' mil células o más. Solo vacas de 2ª lactancia o más: la vaquillona no tiene control antes del parto. Incluye las vacas que ya salieron del tambo.' +
-        (A_.some(function (o) { return o.parcial; }) ? ' * Hasta el ' + A.fmt(ref) + '.' : '') + ' En la lista: recuento antes del secado → después del parto.</p></section>';
+      return '<section class="card"><h2>Período seco</h2><p class="msub" style="margin:-4px 0 10px">Partos de los últimos 12 meses · ' + nf(G.n) + ' vacas con los dos controles · ' + nf(G.vaqN) + ' vaquillonas con control</p>' +
+        '<div class="celg">' +
+        (G.n ? cuadro('san', 'Sanas', pcv(G.san.length, G.nB), '', 'baja → baja · de las que secaron bajas', '--prenada') + cuadro('nue', 'Nuevas en el seco', vNue, cNue(vNue), 'baja → alta · meta ≤' + SECO_NUE + '%', '--apta') +
+          cuadro('cur', 'Curadas en el seco', vCur, cCur(vCur), 'alta → baja · meta ≥' + SECO_CUR + '%', '--muted') + cuadro('cro', 'Crónicas', pcv(G.cro.length, G.nA), '', 'alta → alta · de las que secaron altas', '--vacia') : '') +
+        (G.vaqN ? cuadro('vaq', 'Vaquillonas con células altas al parto', vVaq, cVaq(vVaq), 'de ' + nf(G.vaqN) + ' con control entre los 10 y los 50 días · meta &lt;' + SECO_VAQ + '%', '--link', true) : '') + '</div>' + lista + tabla +
+        '<p class="cap">Vacas de 2ª lactancia o más: último control con recuento antes del secado (hasta 60 días antes; si no está la fecha de secado, hasta 60 días antes del parto) contra el primero entre los 5 y los 50 días en leche; con fecha de secado, solo secas de más de 30 días. Sanas y nuevas suman 100% (las que secaron bajas); curadas y crónicas suman 100% (las que secaron altas). Vaquillonas: primer control de la 1ª lactancia entre los 10 y los 50 días en leche (antes, las células altas del parto bajan solas). Alta: ' + CEL_CORTE + ' mil células o más. Metas: nuevas ≤' + SECO_NUE + '% (verde), ' + SECO_NUE + ' a ' + SECO_NUE_A + '% (ámbar), más de ' + SECO_NUE_A + '% (rojo); curadas ≥' + SECO_CUR + '%; vaquillonas menos de ' + SECO_VAQ + '% (Molgat et al., J. Dairy Sci. 2026, y Dra. Mette Bouman). Incluye las vacas que ya salieron del tambo.' +
+        (A_.some(function (o) { return o.parcial; }) ? ' * Hasta el ' + A.fmt(ref) + '.' : '') + '</p></section>';
     }
     function celulasHTML() {
       if (!DB.hist || POBX) return '';
@@ -5593,8 +5614,11 @@
         var nB = G.san.length + G.nue.length, nA = G.cur.length + G.cro.length, nT = nB + nA;
         if (nT >= 10) {
           var gr = state.celGr === undefined ? 'cro' : state.celGr;
-          var cuadro = function (k, t, sub, col) { return '<button class="celq' + (gr === k ? ' on' : '') + '" data-a="celg" data-cg="' + k + '" style="--cq:var(' + col + ')"><b>' + nf(G[k].length) + '</b><span>' + t + '</span><small>' + sub + '</small></button>'; };
-          var pc = function (n, d) { return d ? nf(n / d * 100) + '%' : '–'; };
+          // 21/12/2026 (Molgat et al., J. Dairy Sci. 2026): sanas + nuevas = 100 (de las que estaban bajas), curadas + crónicas = 100 (de
+          // las que estaban altas); metas de lactancia nuevas <7% y curadas >38%, con color solo si pasaron 50 días o menos entre análisis
+          var conMeta = dias <= 50, pv = function (n, d) { return d ? n / d * 100 : null; };
+          var cuadro = function (k, t, v, c, sub, col) { return '<button class="celq' + (gr === k ? ' on' : '') + '" data-a="celg" data-cg="' + k + '" style="--cq:var(' + col + ')"><b>' + nf(G[k].length) + (v != null ? ' <em class="' + (conMeta ? c : '') + '">' + nf(v) + '%</em>' : '') + '</b><span>' + t + '</span><small>' + sub + '</small></button>'; };
+          var vNu = pv(G.nue.length, nB), vCu = pv(G.cur.length, nA);
           var lista = '';
           if (gr && G[gr]) {
             var L2 = G[gr].slice().sort(function (x, y) { return y.seg - x.seg || y.cs - x.cs; });
@@ -5603,9 +5627,10 @@
           }
           out += '<section class="card"><h2>Entre los dos últimos análisis</h2><p class="msub" style="margin:-4px 0 10px">' + A.fmt(P.fin) + ' → ' + A.fmt(L.fin) + ' · ' + dias + ' días · ' + nf(nT) + ' vacas con los dos</p>' +
             (dias > 120 ? '<p class="cap" style="margin:0 0 8px;color:var(--vacia)">Pasaron más de 4 meses entre los dos análisis: una vaca puede haberse infectado y curado en el medio sin que se vea.</p>' : '') +
-            '<div class="celg">' + cuadro('san', 'Sanas', 'baja → baja', '--prenada') + cuadro('nue', 'Nuevas · ' + pc(G.nue.length, nB), 'baja → alta', '--apta') +
-            cuadro('cur', 'Curadas · ' + pc(G.cur.length, nA), 'alta → baja', '--muted') + cuadro('cro', 'Crónicas · ' + pc(G.cro.length, nT), 'alta → alta', '--vacia') + '</div>' + lista +
-            '<p class="cap">Alta: ' + CEL_CORTE + ' mil células o más. Solo vacas que siguen en el tambo y tienen recuento en los dos análisis. Nuevas: % de las que estaban bajas; curadas: % de las que estaban altas; crónicas: % del total. En la lista: recuento anterior → último, análisis altos seguidos en la lactancia, mastitis anotadas en la lactancia, días en leche y litros del último control.' +
+            '<div class="celg">' + cuadro('san', 'Sanas', pv(G.san.length, nB), '', 'baja → baja · de las que estaban bajas', '--prenada') + cuadro('nue', 'Nuevas', vNu, vNu == null ? '' : vNu < LAC_NUE ? 'ok' : 'mal', 'baja → alta · meta &lt;' + LAC_NUE + '%', '--apta') +
+            cuadro('cur', 'Curadas', vCu, vCu == null ? '' : vCu > LAC_CUR ? 'ok' : 'mal', 'alta → baja · meta &gt;' + LAC_CUR + '%', '--muted') + cuadro('cro', 'Crónicas', pv(G.cro.length, nA), '', 'alta → alta · de las que estaban altas', '--vacia') + '</div>' +
+            (conMeta ? '' : '<p class="cap" style="margin:6px 0 0">Sin colores: las metas son para análisis mensuales (hasta 50 días entre uno y otro); aquí pasaron ' + dias + ' días.</p>') + lista +
+            '<p class="cap">Alta: ' + CEL_CORTE + ' mil células o más. Solo vacas que siguen en el tambo y tienen recuento en los dos análisis. Sanas y nuevas: % de las que estaban bajas (suman 100%); curadas y crónicas: % de las que estaban altas (suman 100%). Metas para análisis mensuales: nuevas menos de ' + LAC_NUE + '%, curadas más de ' + LAC_CUR + '% (Molgat et al., J. Dairy Sci. 2026). En la lista: recuento anterior → último, análisis altos seguidos en la lactancia, mastitis anotadas en la lactancia, días en leche y litros del último control.' +
             (paridas ? ' ' + nf(paridas) + (paridas === 1 ? ' vaca parió' : ' vacas parieron') + ' entre los dos análisis y no se comparan (están en Período seco).' : '') +
             (sinAnt ? ' ' + nf(sinAnt) + (sinAnt === 1 ? ' vaca no tiene' : ' vacas no tienen') + ' recuento en el análisis anterior.' : '') + '</p></section>';
         }
@@ -5613,9 +5638,9 @@
       out += secoHTML(ref);
       // 2) células altas, con el umbral que escribe el usuario
       var X = parseInt(getP('celalto'), 10); if (!(X >= 50)) X = 600;
-      var AL = [], conU = 0;
+      var AL = [], conU = 0, n200 = 0;
       vacas.forEach(function (a) {
-        var h = H[a.rp], u = en(h, L); if (!u) return; conU++;
+        var h = H[a.rp], u = en(h, L); if (!u) return; conU++; if (u[4] >= CEL_CORTE) n200++;
         if (u[4] < X) return;
         var lp = sanPartoAntes(h, u[0]), ini = lp ? lp[0] : '0000', an = (h.ct || []).filter(function (c) { return c[4] != null && c[0] >= ini && c[0] <= u[0]; });
         var inf = celInfo(h, ini, u[0]);
@@ -5623,6 +5648,7 @@
       });
       AL.sort(function (x, y) { return y.k - x.k || y.cs - x.cs; });
       out += '<section class="card"><h2>Células altas · ' + nf(AL.length) + (AL.length === 1 ? ' vaca' : ' vacas') + '</h2><p class="msub" style="margin:-4px 0 6px">Análisis del ' + A.fmt(L.fin) + ' · ' + nf(conU) + ' vacas con recuento</p>' +
+        (conU >= 10 ? (function () { var v = n200 / conU * 100; return '<p class="celprev">Con ' + CEL_CORTE + ' mil o más: <b class="' + (v < LAC_PREV ? 'ok' : 'mal') + '">' + nf(v) + '%</b> de las vacas (' + nf(n200) + ') · meta &lt;' + LAC_PREV + '%</p>'; })() : '') +
         '<label class="xnum">Con <input type="number" inputmode="numeric" min="50" max="9999" step="50" data-celalto="1" value="' + X + '"> mil células o más</label>' +
         (AL.length ? AL.map(function (v) { return celFila(v, '<b>' + nf(v.cs) + '</b> mil · ' + v.k + ' de ' + v.n + ' análisis'); }).join('') : '<p class="hint">Ninguna vaca con ' + nf(X) + ' mil o más en el último análisis.</p>') +
         '<p class="cap">Vacas que siguen en el tambo con el recuento del último análisis igual o por encima del número que se escribe (se guarda para este tambo). "3 de 4": cuántos análisis de la lactancia pasaron ese número; arriba, las que lo pasaron más veces. Bajar o subir el número permite ser más o menos exigente con el seguimiento de las crónicas.</p></section>';
