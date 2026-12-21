@@ -1275,7 +1275,7 @@
     /* relectura automática de DHM (18/12/2026): el respaldo de DHM se guarda tal cual en el teléfono (raw:<tambo>) y, cuando cambia
        el lector (DHM_V), al entrar al tambo se vuelve a leer solo, con los mismos lotes, sin tener que pegar el respaldo de nuevo.
        DHM_V es el número de versión de dhm.js: subirlo cada vez que se cambia dhm.js. */
-    var DHM_V = 22, RELEIDO = {};
+    var DHM_V = 23, RELEIDO = {};
     function releerDhm(id) {
       if (RELEIDO[id] || !esVet()) return; RELEIDO[id] = 1;
       idbGet('raw:' + id).then(function (raw) {

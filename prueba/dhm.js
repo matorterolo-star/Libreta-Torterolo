@@ -328,6 +328,25 @@
       if (mio[id]) { var r = ps.filter(function (m) { return m[0] >= '2023-01-01'; }); if (r.length) { (mvBy[id] = mvBy[id] || []).push.apply(mvBy[id], r); mvBy[id].sort(cmp); } }
     });
     Object.keys(mvAll).forEach(function (k) { mvAll[k].sort(cmp); });
+    /* lotes como tambos (21/12/2026): los movimientos de DHM llegan al establecimiento (Malan: 21), que no es ninguna unidad
+       (las unidades son sus lotes: 21001, 21002…). Esos pases se pasan a la unidad que dicen los lotes en esa fecha; si no,
+       los partos de esos meses quedaban en una unidad fantasma (faltaban 319 partos al sumar los tambos) y la vaca masa de
+       Las Acacias daba 25 en lugar de unas 160 (vaquillonas 137,8%). */
+    if (LT) [mvAll, mvBy].forEach(function (MV) {
+      Object.keys(MV).forEach(function (id) {
+        var L = MV[id], lp = L.filter(function (m) { return !LT[m[1]]; });
+        var en = function (f) {
+          var u = null, i; for (i = 0; i < lp.length && lp[i][0] <= f; i++) u = lp[i][1];
+          return u != null ? u : lp.length && lp[0][2] != null && !LT[lp[0][2]] ? lp[0][2] : uA[id] != null ? uA[id] : null;
+        };
+        L.forEach(function (m) {
+          if (LT[m[1]]) { var u = en(m[0]); if (u != null) m[1] = u; }
+          if (m[2] != null && LT[m[2]]) m[2] = en(addDays(m[0], -1));
+        });
+        // un pase que no cambia de unidad no es pase
+        var prev = null; MV[id] = L.filter(function (m) { var ok = m[1] !== prev; prev = m[1]; return ok; });
+      });
+    });
 
     var ref = maxF, desdeHist = addDays(ref, -730);
     // hembras que siguen activas en DHM pero no tienen ningún registro en 2 años (nunca se les dio la baja): no van a la libreta
