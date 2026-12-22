@@ -3099,12 +3099,20 @@
       // 2) vacas preñadas y por preñar hoy, y el % preñadas de hace un año
       var L = infLista();
       R.pr = rodeoPren(pev, ref);
-      var refA = (+ref.slice(0, 4) - 1) + ref.slice(4);
-      // contra el promedio de los 2 años anteriores (mismo día); si el historial no llega a 2 años, contra hace un año
-      // (la foto de hace 2 años necesita historial completo desde un año antes: las bajas viejas traen solo sus últimos partos)
-      var refB = (+ref.slice(0, 4) - 2) + ref.slice(4), dH = DB.desdeHist != null ? DB.desdeHist : A.addDays(ref, -730), vA = [];
-      [refA, refB].forEach(function (d, i) { if (i === 0 ? d >= dH : (dH === '0000' || d >= A.addDays(dH, 365))) { var v = rodeoPrenHist(L, d, pev); if (v != null) vA.push(v); } });
-      if (vA.length) { R.prA = vA.reduce(function (a, b) { return a + b; }, 0) / vA.length; R.prAn = vA.length; R.prAv = vA; }
+      /* comparación con años anteriores (22/12/2026, Dr. Torterolo): el mismo período de servicios y confirmaciones. El último
+         tacto del rodeo confirma los servicios hasta N días antes (N = días del tacto vacía en Ajustes, 30): esa es la fecha de
+         corte C. Se compara la foto del día C de este año con la del mismo día de los años anteriores, las dos con todo lo que se
+         supo después (preñada si ya se había preñado ese día, aunque el tacto fuera más tarde). */
+      var UT0 = ultTactoVacas(ref), C = UT0.f ? A.addDays(UT0.f, -A.dxRes()) : null;
+      if (C && C <= ref) {
+        var refA = (+C.slice(0, 4) - 1) + C.slice(4);
+        // contra el promedio de los 2 años anteriores (mismo día); si el historial no llega a 2 años, contra hace un año
+        // (la foto de hace 2 años necesita historial completo desde un año antes: las bajas viejas traen solo sus últimos partos)
+        var refB = (+C.slice(0, 4) - 2) + C.slice(4), dH = DB.desdeHist != null ? DB.desdeHist : A.addDays(ref, -730), vA = [];
+        [refA, refB].forEach(function (d, i) { if (i === 0 ? d >= dH : (dH === '0000' || d >= A.addDays(dH, 365))) { var v = rodeoPrenHist(L, d, pev); if (v != null) vA.push(v); } });
+        var vC = rodeoPrenHist(L, C, pev);
+        if (vA.length && vC != null) { R.prA = vA.reduce(function (a, b) { return a + b; }, 0) / vA.length; R.prAn = vA.length; R.prAv = vA; R.prC = C; R.prCv = vC; }
+      }
       // 3) último diagnóstico de gestación (tacto) cargado, y vacas y vaquillonas pendientes de tacto
       // último día de tacto real: al menos 5 vacas en ordeñe tactadas ese día (no cuentan vaquillonas, secas ni diagnósticos sueltos
       // como un aborto cargado en la tabla de tactos)
@@ -3156,11 +3164,11 @@
       var t3, P = R.pr;
       if (P.P + P.PP === 0) t3 = tile('g', 'ptvac', 'Vacas preñadas', '–', 'Sin vacas para contar', '', null, 'ptvac');
       else {
-        var d2 = R.prA != null && P.pct != null ? P.pct - R.prA : null, s2 = d2 == null ? 'g' : d2 <= -10 ? 'r' : d2 <= -5 ? 'a' : 'v';
+        var d2 = R.prA != null && R.prCv != null ? R.prCv - R.prA : null, s2 = d2 == null ? 'g' : d2 <= -10 ? 'r' : d2 <= -5 ? 'a' : 'v';
         var cA = R.prAn === 2 ? 'el promedio de los 2 años anteriores' : 'hace un año';
         if (s2 === 'r') avisos.push(['mal', 'Vacas preñadas: ' + nf(Math.abs(Math.round(d2))) + ' puntos menos que ' + cA]);
         t3 = tile(s2, 'ptvac', 'Vacas preñadas', p0(P.pct), n0(P.P) + ' preñadas · ' + n0(P.PP) + ' por preñar',
-          d2 == null ? '' : flecha(d2) + nf(Math.round(d2)) + (R.prAn === 2 ? ' pts vs prom. 2 años' : ' pts vs hace un año'), null, 'ptvac');
+          d2 == null ? '' : flecha(d2) + nf(Math.round(d2)) + ' pts al ' + R.prC.slice(8, 10) + '/' + R.prC.slice(5, 7) + (R.prAn === 2 ? ' vs prom. 2 años' : ' vs hace un año'), null, 'ptvac');
       }
       // 4) último diagnóstico: amarillo desde 21 días, rojo con más de 30
       var t4;
@@ -3178,7 +3186,7 @@
       var sanBtn = sanPanelHTML();
       var pinf = state.pinfo === 'ptvac' ? '<section class="card pinfocard"><h3>Vacas preñadas: cómo se calcula</h3>' +
         '<p>Es una foto del rodeo el día del respaldo: vacas en ordeñe y secas preñadas, sobre preñadas más por preñar. Por preñar son las vacas no preñadas, sin descarte programado y con la espera voluntaria cumplida.</p>' +
-        '<p><b>Hace un año:</b> la misma foto ese día, con todo lo que se supo después. Cuenta como preñada a la vaca que ya se había preñado ese día, aunque el tacto se haya hecho meses más tarde, si la preñez no se perdió antes.</p>' +
+        '<p><b>La comparación con hace un año</b> es hasta la misma fecha en los dos años, para mirar el mismo período de servicios y confirmaciones. Esa fecha es la que cubre el último tacto: el día del último tacto menos ' + A.dxRes() + ' días' + (R.prC ? ' (este año, el ' + A.fmt(R.prC) + ')' : '') + '. En los dos años cuenta como preñada a la vaca que ya se había preñado ese día, aunque el tacto se haya hecho después, si la preñez no se perdió antes.</p>' +
         '<p><b>Por qué no da igual que la preñez de Rodeo › Evolución:</b> miran vacas distintas. El Panel mira solo las vacas que están hoy en el tambo, y cuenta como por preñar a todas las que cumplieron la espera, aunque hayan parido hace poco. Evolución mira las vacas de la zafra, también las que se vendieron o murieron vacías.</p>' +
         '<button class="fchip plain" data-pinfo="ptvac">Cerrar</button></section>' : '';
       return '<h1 class="ptitle">Panel</h1>' + res + '<div class="panel">' + t1 + t2 + t3 + t4 + '</div>' + pinf + sanBtn +
