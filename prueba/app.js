@@ -3747,6 +3747,10 @@
       if (Z0 && !Z0.F && Z0.Z && Z0.R && Z0.R.n0 && (!cols.length || cols[cols.length - 1].y < +Z0.ini.slice(0, 4))) cols.push({ y: +Z0.ini.slice(0, 4), lbl: zafLbl(Z0.ini), L: lacResumen(Z0.Z), R: Z0.R, cur: true, estado: Z0.estado, ini: Z0.ini });
       if (!cols.length) return '';
       cols = cols.slice(-4);
+      // en el teléfono (22/12/2026, opción B): las 3 últimas zafras, que entran en la pantalla; "Ver todas" muestra las 4
+      var nZaf = cols.length, angosto = window.innerWidth < 700;
+      if (nZaf > 3 && angosto && !state.zafTodas) cols = cols.slice(-3);
+      var btnZaf = nZaf > 3 && angosto ? '<button class="fchip plain zafver" data-zaftodas>' + (state.zafTodas ? 'Ver solo las 3 últimas' : 'Ver todas las zafras (' + nZaf + ')') + '</button>' : '';
       var gris = 'color:var(--muted)';
       var filas = '<tr class="pzest"><td>Estado</td>' + cols.map(function (c) { return '<td>' + c.estado + '</td>'; }).join('') + '</tr>' +
         EVO_IND.filter(function (I) { return !I.solo || I.solo(cols); }).map(function (I) {
@@ -3801,7 +3805,7 @@
       }
       return '<section class="card"><h2>Evolución</h2>' + (prenOK() ? prenHTML(true) : '') +
         '<h3 class="vh3">Zafras</h3><p class="cap" style="margin-top:0">' + (cols.some(function (c) { return /\*/.test(c.lbl); }) ? '* reconstruida con la historia del respaldo · ' : '') + 'en gris, la zafra que todavía no cerró</p>' +
-        '<table class="tbl rtbl titbl lztbl evotbl"><thead><tr><th></th>' + cols.map(function (c) { return '<th' + (c.cur ? ' style="' + gris + '"' : '') + '>' + c.lbl.replace('Zafra ', 'Z') + '</th>'; }).join('') + '</tr></thead><tbody>' + filas + '</tbody></table>' +
+        '<div class="evowrap"><table class="tbl rtbl titbl lztbl evotbl"><thead><tr><th></th>' + cols.map(function (c) { return '<th' + (c.cur ? ' style="' + gris + '"' : '') + '>' + c.lbl.replace('Zafra ', 'Z') + '</th>'; }).join('') + '</tr></thead><tbody>' + filas + '</tbody></table></div>' + btnZaf +
         graf + cic + '<p class="cap">Tocá Servidas, Preñez total, Concepción o los intervalos para verlos por lactancia. Parto–1er servicio: el real del tambo y, abajo, el de las paridas en la zafra. ' +
         '<b>En curso</b> hasta el último servicio que cuenta; <b>provisoria</b> hasta que se cierra; <b>cerrada</b>: ' + (esCont() ? 'el 15 de marzo del año siguiente' : 'con el último tacto antes del primer servicio de la zafra siguiente') + '. Al cerrarse sus números se guardan fijos y ya no cambian. ' +
         '<b>Vacas en la zafra:</b> vacas con al menos un parto, en el rodeo al inicio de servicios o paridas después, no preñadas al inicio y paridas al menos ' + pev + ' días (espera voluntaria) antes del último servicio que cuenta. Las vaquillonas entran cuando paren. ' +
@@ -10772,6 +10776,7 @@
         setTab(el.dataset.t); return;
       }
       if ((el = e.target.closest('[data-voy]'))) { state.voyLista = el.dataset.voy; render(); window.scrollTo(0, 0); return; }
+      if ((el = e.target.closest('[data-zaftodas]'))) { state.zafTodas = !state.zafTodas; render(); return; }
       if ((el = e.target.closest('[data-pinfo]'))) { e.preventDefault(); state.pinfo = state.pinfo === el.dataset.pinfo ? null : el.dataset.pinfo; render(); return; }
       if ((el = e.target.closest('[data-pan]'))) {
         var pa = el.dataset.pan;
