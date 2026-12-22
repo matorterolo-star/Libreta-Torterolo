@@ -3048,14 +3048,32 @@
       R.pct = R.P + R.PP ? R.P / (R.P + R.PP) * 100 : null;
       return R;
     }
-    // la misma foto hace un año, con el historial: preñada si el último tacto después del parto dio preñada y no hubo servicio después
+    /* la misma foto hace un año, con todo lo que se supo después (22/12/2026, Dr. Torterolo): la vaca estaba preñada el día D si
+       se había preñado antes de D, aunque el tacto se haya hecho meses después. Se sabe por el parto siguiente (concepción del
+       programa o parto − gestación) o por un tacto preñada posterior (preñó el último servicio antes del tacto), siempre que
+       la preñez no se haya perdido antes de D (regla de pérdida de la app: aborto, tacto vacía, servicio o celo). */
+    function prenEn(h, p, D) {
+      var pa = h.pa || [], i = pa.findIndex(function (q) { return q[0] === p; }), np = pa[i + 1] || null, hasta = np ? np[0] : '9999';
+      var sv = (h.ev || []).filter(function (e) { return e[1] === 'S' && e[0] > p && e[0] < hasta; });
+      if (np && !/^A/i.test(np[2] || '')) {
+        var c = np[4] || A.addDays(np[0], -A.GEST);
+        return c > p && c <= D;
+      }
+      return (h.ta || []).some(function (t) {
+        if (t[0] <= p || t[0] >= hasta || !esPren(t[1])) return false;
+        var an = A.antesDx(sv, t[0]), c = an.length ? an[an.length - 1][0] : null;
+        if (!c || c > D) return false;
+        var q = A.perdioPren(h, esVacia, t[0], hasta);
+        return !q || q.f > D;
+      });
+    }
     function rodeoPrenHist(L, D, pev) {
       var P = 0, PP = 0;
       L.forEach(function (x) {
         var h = x.h; if (x.a.bFecha && x.a.bFecha <= D) return;
         var pa = (h.pa || []).filter(function (q) { return q[0] <= D; }); if (!pa.length || !enSel(unidadEn(x, D))) return;
-        var p = pa[pa.length - 1][0], ta = (h.ta || []).filter(function (t) { return t[0] > p && t[0] <= D; }), lt = ta[ta.length - 1];
-        if (lt && esPren(lt[1]) && !h.ev.some(function (e) { return e[1] === 'S' && e[0] > lt[0] && e[0] <= D; })) { P++; return; }
+        var p = pa[pa.length - 1][0];
+        if (prenEn(h, p, D)) { P++; return; }
         if (x.a.dFecha && x.a.dFecha <= D) return;
         if (A.diffDays(D, p) < pev) return;
         PP++;
@@ -3104,9 +3122,10 @@
       var R = panelDatos(), n0 = function (x) { return x == null ? '–' : nf(Math.round(x)); }, p0 = function (x) { return x == null ? '–' : Math.round(x) + '%'; };
       var MESL = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'setiembre', 'octubre', 'noviembre', 'diciembre'];
       var avisos = [];
-      var tile = function (sem, act, tit, v, l, d, dsem) {
+      // info (22/12/2026, opción B): una "i" al lado del título que abre debajo del Panel cómo se calcula ese cuadro
+      var tile = function (sem, act, tit, v, l, d, dsem, info) {
         var c = SEM[sem];
-        return '<button class="ptile ' + c + '" data-pan="' + act + '" aria-label="' + tit + '"><span class="pth">' + tit + '</span><i class="pdot" aria-hidden="true"></i>' +
+        return '<button class="ptile ' + c + '" data-pan="' + act + '" aria-label="' + tit + '"><span class="pth">' + tit + (info ? '<span class="pinfo" role="button" tabindex="0" data-pinfo="' + info + '" aria-label="Cómo se calcula" aria-pressed="' + (state.pinfo === info) + '">i</span>' : '') + '</span><i class="pdot" aria-hidden="true"></i>' +
           '<b class="pv">' + v + '</b><span class="pl">' + l + '</span>' + (d ? '<span class="pd ' + SEM[dsem || sem] + '">' + d + '</span>' : '') + '</button>';
       };
       var flecha = function (x) { return x >= 0 ? '▲ +' : '▼ '; };
@@ -3135,13 +3154,13 @@
       }
       // 3) vacas preñadas
       var t3, P = R.pr;
-      if (P.P + P.PP === 0) t3 = tile('g', 'ptvac', 'Vacas preñadas', '–', 'Sin vacas para contar', '');
+      if (P.P + P.PP === 0) t3 = tile('g', 'ptvac', 'Vacas preñadas', '–', 'Sin vacas para contar', '', null, 'ptvac');
       else {
         var d2 = R.prA != null && P.pct != null ? P.pct - R.prA : null, s2 = d2 == null ? 'g' : d2 <= -10 ? 'r' : d2 <= -5 ? 'a' : 'v';
         var cA = R.prAn === 2 ? 'el promedio de los 2 años anteriores' : 'hace un año';
         if (s2 === 'r') avisos.push(['mal', 'Vacas preñadas: ' + nf(Math.abs(Math.round(d2))) + ' puntos menos que ' + cA]);
         t3 = tile(s2, 'ptvac', 'Vacas preñadas', p0(P.pct), n0(P.P) + ' preñadas · ' + n0(P.PP) + ' por preñar',
-          d2 == null ? '' : flecha(d2) + nf(Math.round(d2)) + (R.prAn === 2 ? ' pts vs prom. 2 años' : ' pts vs hace un año'));
+          d2 == null ? '' : flecha(d2) + nf(Math.round(d2)) + (R.prAn === 2 ? ' pts vs prom. 2 años' : ' pts vs hace un año'), null, 'ptvac');
       }
       // 4) último diagnóstico: amarillo desde 21 días, rojo con más de 30
       var t4;
@@ -3157,7 +3176,12 @@
         ? '<div class="pres ' + (hayMal ? 'mal' : 'at') + '" role="alert"><span class="pri" aria-hidden="true">⚠</span><div><b>' + (avisos.length === 1 ? '1 indicador para revisar' : avisos.length + ' indicadores para revisar') + '</b>' + avisos.map(function (x) { return '<span>' + x[1] + '</span>'; }).join('') + '</div></div>'
         : '<div class="pres ok"><span class="pri" aria-hidden="true">✓</span><div><b>Todo en orden</b><span>Los indicadores están bien.</span></div></div>';
       var sanBtn = sanPanelHTML();
-      return '<h1 class="ptitle">Panel</h1>' + res + '<div class="panel">' + t1 + t2 + t3 + t4 + '</div>' + sanBtn +
+      var pinf = state.pinfo === 'ptvac' ? '<section class="card pinfocard"><h3>Vacas preñadas: cómo se calcula</h3>' +
+        '<p>Es una foto del rodeo el día del respaldo: vacas en ordeñe y secas preñadas, sobre preñadas más por preñar. Por preñar son las vacas no preñadas, sin descarte programado y con la espera voluntaria cumplida.</p>' +
+        '<p><b>Hace un año:</b> la misma foto ese día, con todo lo que se supo después. Cuenta como preñada a la vaca que ya se había preñado ese día, aunque el tacto se haya hecho meses más tarde, si la preñez no se perdió antes.</p>' +
+        '<p><b>Por qué no da igual que la preñez de Rodeo › Evolución:</b> miran vacas distintas. El Panel mira solo las vacas que están hoy en el tambo, y cuenta como por preñar a todas las que cumplieron la espera, aunque hayan parido hace poco. Evolución mira las vacas de la zafra, también las que se vendieron o murieron vacías.</p>' +
+        '<button class="fchip plain" data-pinfo="ptvac">Cerrar</button></section>' : '';
+      return '<h1 class="ptitle">Panel</h1>' + res + '<div class="panel">' + t1 + t2 + t3 + t4 + '</div>' + pinf + sanBtn +
         '<p class="cap">Según ' + SRC() + ' del ' + A.fmt(R.ref) + '. Tocá un cuadro para ver el detalle. Reproducción: tasa de servicio del último ciclo terminado y concepción del último ciclo con resultados (la máxima si todavía no está tactado); en rojo con servicio menor a 50% o concepción menor a 40%, en amarillo con menos de 60% o 45%. Leche: litros por vaca en ordeñe del último mes con control, contra el mismo mes del año anterior (amarillo 5% menos, rojo 10% menos). Vacas preñadas: vacas en ordeñe y secas preñadas sobre las preñadas más las por preñar (sin descarte y con la espera voluntaria cumplida' + (P.E || P.DS ? '; aparte quedan ' + [P.E ? P.E + ' en espera' : '', P.DS ? P.DS + ' vacías con descarte' : ''].filter(Boolean).join(' y ') : '') + '), contra el promedio del mismo día de los 2 años anteriores' + (R.prAv && R.prAv.length === 2 ? ' (' + R.prAv.map(function (v) { return p0(v); }).join(' y ') + ')' : R.prAv ? ' (con historial de un solo año: ' + p0(R.prAv[0]) + ')' : '') + ' (amarillo 5 puntos menos, rojo 10). Último tacto: último día en que se tactaron 5 vacas en ordeñe o más (no cuentan vaquillonas, secas ni registros sueltos, como un aborto cargado como tacto); amarillo desde 21 días, rojo con más de 30.</p>';
     }
     // Celos perdidos: días entre un celo o servicio y el siguiente de cada animal en la temporada (mismo inicio que los ciclos de 21 días).
@@ -10732,6 +10756,7 @@
         setTab(el.dataset.t); return;
       }
       if ((el = e.target.closest('[data-voy]'))) { state.voyLista = el.dataset.voy; render(); window.scrollTo(0, 0); return; }
+      if ((el = e.target.closest('[data-pinfo]'))) { e.preventDefault(); state.pinfo = state.pinfo === el.dataset.pinfo ? null : el.dataset.pinfo; render(); return; }
       if ((el = e.target.closest('[data-pan]'))) {
         var pa = el.dataset.pan;
         if (pa === 'leche') { setTab('leche'); return; }
