@@ -246,10 +246,11 @@
           C.svs.push({ c: cy.n, f: e[0], toro: e[2] || '', ins: e[3] || '', r: r === true ? 'ok' : r === false ? 'mal' : 'pend' });
         });
         if (det) C.svs.slice(n0).forEach(function (s) { s.pri = L.n === 1; var an = L.sv.filter(function (e) { return e[0] < s.f; }); s.dp = an.length ? diffDays(s.f, an[an.length - 1][0]) : null; });
+        // un celo después del servicio la deja vacía y apta desde el ciclo del celo en adelante (no para atrás; 22/12/2026)
         // servida en un ciclo anterior y todavía sin resultado (sin tacto vacía ni nuevo servicio): no es apta
         // hasta que se la vuelva a servir; si después el tacto da vacía, cuenta para atrás
         var prev = null; L.sv.forEach(function (e) { if (e[0] < cy.ini) prev = e[0]; });
-        var pendiente = prev && !L.conc && !L.sv.some(function (e) { return e[0] > prev; }) && !repitio(h, prev, L.np) && !L.neg.some(function (d) { return d > prev && diffDays(d, prev) >= DXR; });
+        var pendiente = prev && !L.conc && !L.sv.some(function (e) { return e[0] > prev; }) && !repitio(h, prev, L.np && L.np <= cy.fin ? L.np : addDays(cy.fin, 1)) && !L.neg.some(function (d) { return d > prev && diffDays(d, prev) >= DXR; });
         // preñada al inicio del ciclo con una preñez que después se perdió
         var prenIni = L.perd.some(function (q) { return q.c < cy.ini && q.f >= cy.ini; });
         // espera voluntaria con el día del parto incluido (como FOSAPP)
