@@ -556,7 +556,7 @@ details.nota{margin:8px 0 0}details.nota>summary{display:inline-flex;align-items
 .sgh{display:none}
 /* modo veterinario: bloques que se despliegan; sin nombre ni logo del tambo */
 .sheet-card.vet .field,.sheet-card.vet .logorow,.sheet-card.vet .sguardar{display:none!important}
-.sheet-card.vet.fos label[for=inNombre]{display:block!important}.sheet-card.vet label.dxr{display:block!important}label.dxr small{display:block;margin-top:6px;font-size:13px;font-weight:400;color:var(--muted)}.sheet-card.vet.fos .sguardar{display:block!important}
+.sheet-card.vet.fos label[for=inNombre]{display:block!important}.sheet-card.vet.fos .sguardar{display:block!important}
 .sheet-card.vet .sacc{gap:8px}
 .sheet-card.vet .sgh{display:flex;width:100%;align-items:center;justify-content:space-between;min-height:54px;padding:0 16px;border:1.5px solid var(--navy);border-radius:14px;background:var(--surface);color:var(--ink);font:inherit;font-size:17px;font-weight:800;cursor:pointer}
 .sheet-card.vet .sgh::after{content:'';width:9px;height:9px;border-right:2.5px solid currentColor;border-bottom:2.5px solid currentColor;transform:rotate(45deg);margin:-4px 4px 0}
@@ -869,10 +869,6 @@ details.lac summary .l{flex:1}
     <label class="field" for="inNombre">Nombre del tambo
       <input id="inNombre" type="text" autocomplete="off" placeholder="Ej: Agropecuaria Capurro">
     </label>
-    <label class="field dxr" for="inDxr">Tacto vacía: días desde el servicio
-      <input id="inDxr" type="number" inputmode="numeric" min="20" max="60" placeholder="30">
-      <small>Un tacto vacía dice que el servicio falló si se hizo al menos estos días después. Si la vaca repitió o tuvo un celo, falló sin esperar al tacto.</small>
-    </label>
     <div class="logorow">
       <div class="logoprev" id="logoPrev"></div>
       <div class="logobtns">
@@ -956,7 +952,7 @@ details.lac summary .l{flex:1}
 <script src="fosapp.js?v=p507"></script>
 <script src="unrar.js"></script>
 <script src="unrar-wasm.js"></script>
-<script src="app.js?v=p553"></script>
+<script src="app.js?v=p554"></script>
 <script>
 /* Franja «Instalar» (21/12/2026, opción A): fija sobre el menú de abajo, solo en Android y solo si la Libreta no está en el
    escritorio. En Chrome (o Samsung Internet) el botón abre el cartel de instalación del teléfono. Dentro del navegador de

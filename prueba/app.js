@@ -6,10 +6,10 @@
   /* resultado de un servicio, una sola regla para toda la app (22/12/2026, Dr. Torterolo):
      · preñó: el último servicio antes de un tacto preñada (sin mínimo de días: un tacto preñada a los 24 días vale);
      · falló: si después hubo otro servicio o un celo (repitió), sin esperar al tacto; o un tacto vacía hecho al menos DXR
-       días después del servicio (antes de eso el tacto no puede decir que falló). DXR lo escribe cada productor o
-       veterinario en Ajustes; 30 por defecto. */
-  var DXR = 30;
-  function setDxRes(n) { n = +n; DXR = n >= 20 && n <= 60 ? Math.round(n) : 30; }
+       días después del servicio (antes de eso el tacto no puede decir que falló). DXR = 28 días, fijo y sin
+       mostrarse (22/12/2026, Dr. Torterolo). */
+  var DXR = 28;
+  function setDxRes(n) { n = +n; DXR = n >= 20 && n <= 60 ? Math.round(n) : 28; }
   // servicios que un tacto preñada del día T puede confirmar: todos los anteriores (preñó el último)
   function antesDx(sv, T) { return sv.filter(function (e) { return e[0] <= T; }); }
   // repitió: celo anotado al menos 5 días después del servicio (el celo del mismo día es el que se sirvió)
@@ -1415,7 +1415,6 @@
       $('#btnVet').textContent = esVet() ? 'Modo veterinario activo · salir' : 'Modo veterinario';
       $('#btnVet').hidden = !esVet(); // productores y operarios no ven el botón; el veterinario lo prende con el link …/#vet
       $('#actInfo').textContent = esVet() ? '' : ACT.length ? 'Activada para: ' + ACT.map(function (x) { return (x.n || ('productor ' + x.p.join(', '))) + (x.r === 'op' ? ' (operario)' : ''); }).join(' · ') : 'Sin activar';
-      $('#inDxr').value = dxrActual(); $('label[for="inDxr"]').hidden = esOperario() || !DB.animales.length;
       $('#sheet').hidden = false;
       if (!fijo) setTimeout(function () { $('#inNombre').focus(); }, 60);
     }
@@ -2951,7 +2950,7 @@
     var PEVS = [40, 45, 50, 60];
     // días desde el servicio para que un tacto vacía diga que el servicio falló (22/12/2026): por tambo, 30 por defecto;
     // se escribe a mano en Ajustes (no hay botones)
-    function dxrActual() { var v = +getP('dxr'); return v >= 20 && v <= 60 ? v : 30; }
+    function dxrActual() { return 28; } // tacto vacía desde 28 días del servicio, fijo (22/12/2026)
     // espera voluntaria: la que eligió el veterinario para este tambo (queda guardada), si no la de la base, si no 45
     function pevActual() { return state.pev || +getP('pev') || (DB.config && DB.config.pev) || 45; }
     // por defecto: el primer servicio a una vaca (con al menos un parto) desde el 1 de mayo de la zafra; el productor lo puede cambiar
@@ -3618,7 +3617,7 @@
     function cicComp(C, fin) { return C.filter(function (c) { return c.ini <= fin; }).map(function (c) { return [c.n, c.aptas, c.serv, c.sOk, c.sMal, c.pren, c.cerrado ? 1 : 0]; }); }
     // versión de las reglas reproductivas de la foto (22/12/2026, Dr. Torterolo): 2 = regla única (resultado del servicio, celo y pérdida de preñez).
     // Las fotos hechas con la regla anterior se rehacen con la nueva cuando el respaldo tiene la historia de esa zafra.
-    var FOTO_RG = 2;
+    var FOTO_RG = 3; // 3: tacto vacía desde 28 días
     function fotoZafra(an, i0, f0, corte, pev, ref) {
       var A2 = anAl(an, corte, ref), Z = A.zafraPren(A2, esPren, esVacia, i0, f0, pev, corte);
       var Q = A.pren150(A2, esPren, esVacia, i0, f0 < corte ? f0 : corte, pev, corte), R = zafResumen(Z, i0, Q), Q2 = [];
@@ -9315,7 +9314,7 @@
        Todo se guarda en el almacenamiento grande del equipo (IndexedDB), no en el chico (localStorage). */
     var POBE = null;
     // versión de las cuentas del informe: subirla cuando cambia un cálculo, así los informes móviles guardados se rearman solos
-    var EJ_VER = 8; // 8: regla única de resultado del servicio, celo y pérdida de preñez (22/12/2026); 7: vaca masa sin las vaquillonas antes de su primer parto
+    var EJ_VER = 9; // 9: tacto vacía desde 28 días; 8: 8: regla única de resultado del servicio, celo y pérdida de preñez (22/12/2026); 7: vaca masa sin las vaquillonas antes de su primer parto
     // 6: // 6: servidas y preñez general de las mismas vacas que la cascada
     // 5: la cascada cuenta las servidas // 4: en parición continua, servidas, preñez general e intervalos de enero a diciembre
     var EJ_MARGEN = 90, EJ_MES0 = null, EJ_SIN21 = false, EJ_FUERA21 = ['serv', 'serv3', 'pren', 'prenA', 'prenP'];
@@ -9504,7 +9503,7 @@
       var F = S.A, err = R.filas.filter(function (f) { return f.sin || f.error; }), fo = ejFotos(P);
       var ids = {}; F.forEach(function (f) { ids[f.id] = 1; });
       var vm = F.reduce(function (s, f) { return s + (f.vm || 0); }, 0);
-      var est = '<div class="ejest">' + (POBE.foto ? '<span><b>Foto del ' + A.fmt(R.foto) + '</b> · no cambia aunque se carguen más tambos' + ((R.v || 0) < 8 ? ' · cerrada con la regla reproductiva anterior al 22/12/2026' : '') + '</span><button class="btn noprint" data-a="ejmovil">Volver al informe móvil</button>'
+      var est = '<div class="ejest">' + (POBE.foto ? '<span><b>Foto del ' + A.fmt(R.foto) + '</b> · no cambia aunque se carguen más tambos' + ((R.v || 0) < 9 ? ' · cerrada con la regla reproductiva anterior al 22/12/2026' : '') + '</span><button class="btn noprint" data-a="ejmovil">Volver al informe móvil</button>'
           : '<span><b>Informe móvil</b> · armado el ' + A.fmt(R.hecho) + ' con todos los tambos guardados; se actualiza solo cuando cambian</span><button class="btn primary noprint" data-a="ejfoto">Cerrar informe (foto)</button>') +
         '<button class="btn noprint" data-a="ejpdf">PDF del informe</button></div>' +
         (fo.length ? '<p class="cap noprint" style="margin:8px 0 0">Fotos: ' + fo.map(function (q) { return '<button class="fchip" data-a="ejverfoto" data-fk="' + esc(q.k) + '" aria-pressed="' + (POBE.foto === q.k) + '">' + A.fmt(q.R.foto) + ' · ' + ejNT(q.R) + ' tambos</button>'; }).join(' ') + '</p>' : '') +
@@ -10997,7 +10996,6 @@
       else if (a === 'ucancel') cerrarUnidad(null);
     });
     document.addEventListener('change', function (e) {
-      if (e.target.id === 'inDxr') { var v = Math.round(+e.target.value); if (!(v >= 20 && v <= 60)) v = 30; e.target.value = v; setP('dxr', v); render(); return; }
       if (e.target.dataset && e.target.dataset.infdd) { var iv = e.target.value, ik = e.target.dataset.infdd; if (ik === 'z') state.infZ = iv === 'evo' ? 'evo' : +iv; else if (ik === 'c') state.infC = iv; else state.infIns = iv === '' ? null : (state.infInsL || [])[+iv] || null; render(); return; }
       if (e.target.dataset && e.target.dataset.celalto) { var cx = parseInt(e.target.value, 10); if (cx >= 50) setP('celalto', String(cx)); render(); return; }
       if (e.target.id === 'rindr') { setP('rindcorte', String(Math.round(e.target.value))); render(); return; }
