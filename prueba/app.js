@@ -3616,20 +3616,23 @@
     }
     // ciclos de 21 días de una zafra, compactos para la foto (15/12/2026): [n, aptas, servidas, servicios preñados, servicios vacíos, preñadas, cerrado]
     function cicComp(C, fin) { return C.filter(function (c) { return c.ini <= fin; }).map(function (c) { return [c.n, c.aptas, c.serv, c.sOk, c.sMal, c.pren, c.cerrado ? 1 : 0]; }); }
+    // versión de las reglas reproductivas de la foto (22/12/2026, Dr. Torterolo): 2 = regla única (resultado del servicio, celo y pérdida de preñez).
+    // Las fotos hechas con la regla anterior se rehacen con la nueva cuando el respaldo tiene la historia de esa zafra.
+    var FOTO_RG = 2;
     function fotoZafra(an, i0, f0, corte, pev, ref) {
       var A2 = anAl(an, corte, ref), Z = A.zafraPren(A2, esPren, esVacia, i0, f0, pev, corte);
       var Q = A.pren150(A2, esPren, esVacia, i0, f0 < corte ? f0 : corte, pev, corte), R = zafResumen(Z, i0, Q), Q2 = [];
       try { Q2 = A.pren150(A2, esPren, esVacia, i0, f0 < corte ? f0 : corte, pev, corte, 200).filter(function (r) { return !r.excl; }); } catch (e) {}
       R.n200 = Q2.length; R.ok200 = Q2.filter(function (r) { return r.ok; }).length;
       var CC = null; try { CC = cicComp(A.ciclos21(A2, esPren, i0, pev, corte, null, esVacia), f0); } catch (e) {}
-      return { ini: i0, fin: f0, corte: corte, hecha: ref, rec: A.diffDays(ref, corte) > 60, cont: esCont(), pev: pev, R: R, L: lacResumen(Z), CC: CC };
+      return { ini: i0, fin: f0, corte: corte, hecha: ref, rec: A.diffDays(ref, corte) > 60, cont: esCont(), pev: pev, rg: FOTO_RG, R: R, L: lacResumen(Z), CC: CC };
     }
     // arma las fotos que faltan de las zafras cerradas (hasta 5 para atrás, con la historia que tenga el respaldo)
     function fotosZafras(an, ini, pev, ref) {
       if (POBCALC || POBCORTE || DB.fuente !== 'syscaw' || !DB.hist) return false;
       var F = DB.fotosZaf || {}, sk = fotoSel(), desde = DB.desdeHist || '0000', nuevo = false;
       for (var j = 0; j < 6; j++) {
-        var y0 = +ini.slice(0, 4) - j, k = y0 + '|' + sk; if (F[k]) continue;
+        var y0 = +ini.slice(0, 4) - j, k = y0 + '|' + sk; if (F[k] && (F[k].rg || 1) >= FOTO_RG) continue;
         var i0 = zafIni(y0, ini); if (!i0 || i0 > ref || i0 < desde) continue;
         var corte = zafCorte(i0, ref); if (!corte) continue;
         try { F[k] = fotoZafra(an, i0, finZaf(i0), corte, pev, ref); nuevo = true; } catch (e) {}
@@ -9312,7 +9315,7 @@
        Todo se guarda en el almacenamiento grande del equipo (IndexedDB), no en el chico (localStorage). */
     var POBE = null;
     // versión de las cuentas del informe: subirla cuando cambia un cálculo, así los informes móviles guardados se rearman solos
-    var EJ_VER = 7; // 7: vaca masa sin las vaquillonas antes de su primer parto
+    var EJ_VER = 8; // 8: regla única de resultado del servicio, celo y pérdida de preñez (22/12/2026); 7: vaca masa sin las vaquillonas antes de su primer parto
     // 6: // 6: servidas y preñez general de las mismas vacas que la cascada
     // 5: la cascada cuenta las servidas // 4: en parición continua, servidas, preñez general e intervalos de enero a diciembre
     var EJ_MARGEN = 90, EJ_MES0 = null, EJ_SIN21 = false, EJ_FUERA21 = ['serv', 'serv3', 'pren', 'prenA', 'prenP'];
@@ -9501,7 +9504,7 @@
       var F = S.A, err = R.filas.filter(function (f) { return f.sin || f.error; }), fo = ejFotos(P);
       var ids = {}; F.forEach(function (f) { ids[f.id] = 1; });
       var vm = F.reduce(function (s, f) { return s + (f.vm || 0); }, 0);
-      var est = '<div class="ejest">' + (POBE.foto ? '<span><b>Foto del ' + A.fmt(R.foto) + '</b> · no cambia aunque se carguen más tambos</span><button class="btn noprint" data-a="ejmovil">Volver al informe móvil</button>'
+      var est = '<div class="ejest">' + (POBE.foto ? '<span><b>Foto del ' + A.fmt(R.foto) + '</b> · no cambia aunque se carguen más tambos' + ((R.v || 0) < 8 ? ' · cerrada con la regla reproductiva anterior al 22/12/2026' : '') + '</span><button class="btn noprint" data-a="ejmovil">Volver al informe móvil</button>'
           : '<span><b>Informe móvil</b> · armado el ' + A.fmt(R.hecho) + ' con todos los tambos guardados; se actualiza solo cuando cambian</span><button class="btn primary noprint" data-a="ejfoto">Cerrar informe (foto)</button>') +
         '<button class="btn noprint" data-a="ejpdf">PDF del informe</button></div>' +
         (fo.length ? '<p class="cap noprint" style="margin:8px 0 0">Fotos: ' + fo.map(function (q) { return '<button class="fchip" data-a="ejverfoto" data-fk="' + esc(q.k) + '" aria-pressed="' + (POBE.foto === q.k) + '">' + A.fmt(q.R.foto) + ' · ' + ejNT(q.R) + ' tambos</button>'; }).join(' ') + '</p>' : '') +
