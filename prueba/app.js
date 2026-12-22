@@ -216,14 +216,18 @@
           if (pos.length) { var T = pos[pos.length - 1][0], antes = antesDx(sv, T); conc = antes.length ? antes[antes.length - 1][0] : null;
  }
         }
-        // preñeces perdidas: tacto positivo seguido de un servicio; la vaca está preñada desde la concepción hasta ese servicio
+        // preñeces perdidas: tacto positivo seguido de un servicio, un celo o un tacto vacía (la regla de pérdida de la app);
+        // la vaca está preñada desde la concepción hasta ese evento y después vuelve a ser apta (no para atrás)
         var neg = h.ta.filter(function (t) { return t[0] > p[0] && t[0] < hasta && !esPren(t[1]); }).map(function (t) { return t[0]; });
+        var cel = h.ev.filter(function (e) { return e[1] === 'C' && e[0] > p[0] && e[0] < hasta; }).map(function (e) { return e[0]; });
         var perd = [];
         h.ta.forEach(function (t) {
           if (t[0] <= p[0] || t[0] >= hasta || !esPren(t[1])) return;
-          var desp = sv.filter(function (e) { return e[0] > t[0] && (!np || !conc || e[0] <= conc); }); if (!desp.length) return;
-          // termina con el primer servicio posterior o con un tacto vacía anterior a ese servicio
-          var f = desp[0][0]; neg.forEach(function (d) { if (d > t[0] && d < f) f = d; });
+          var desp = sv.filter(function (e) { return e[0] > t[0] && (!np || !conc || e[0] <= conc); });
+          var otros = neg.concat(cel).filter(function (d) { return d > t[0] && (!np || !conc || d <= conc); }).sort();
+          if (!desp.length && !otros.length) return;
+          // termina con el primero: servicio, celo o tacto vacía posterior al tacto preñada
+          var f = desp.length ? desp[0][0] : otros[0]; otros.forEach(function (d) { if (d < f) f = d; });
           var ant = sv.filter(function (e) { return e[0] <= t[0]; });
           perd.push({ c: ant.length ? ant[ant.length - 1][0] : addDays(t[0], -45), f: f });
         });
@@ -246,15 +250,17 @@
           C.svs.push({ c: cy.n, f: e[0], toro: e[2] || '', ins: e[3] || '', r: r === true ? 'ok' : r === false ? 'mal' : 'pend' });
         });
         if (det) C.svs.slice(n0).forEach(function (s) { s.pri = L.n === 1; var an = L.sv.filter(function (e) { return e[0] < s.f; }); s.dp = an.length ? diffDays(s.f, an[an.length - 1][0]) : null; });
-        // un celo después del servicio la deja vacía y apta desde el ciclo del celo en adelante (no para atrás; 22/12/2026)
+        // un celo después del servicio es como un tacto vacía: el servicio falló y la vaca cuenta como apta para atrás, en todos
+        // los ciclos desde ese servicio (22/12/2026). Si en el medio hubo un tacto preñada, no: es una pérdida de preñez (perd).
         // servida en un ciclo anterior y todavía sin resultado (sin tacto vacía ni nuevo servicio): no es apta
         // hasta que se la vuelva a servir; si después el tacto da vacía, cuenta para atrás
         var prev = null; L.sv.forEach(function (e) { if (e[0] < cy.ini) prev = e[0]; });
-        var pendiente = prev && !L.conc && !L.sv.some(function (e) { return e[0] > prev; }) && !repitio(h, prev, L.np && L.np <= cy.fin ? L.np : addDays(cy.fin, 1)) && !L.neg.some(function (d) { return d > prev && diffDays(d, prev) >= DXR; });
+        var pendiente = prev && !L.conc && !L.sv.some(function (e) { return e[0] > prev; }) && !repitio(h, prev, L.np) && !L.neg.some(function (d) { return d > prev && diffDays(d, prev) >= DXR; });
         // preñada al inicio del ciclo con una preñez que después se perdió
         var prenIni = L.perd.some(function (q) { return q.c < cy.ini && q.f >= cy.ini; });
         // espera voluntaria con el día del parto incluido (como FOSAPP)
-        var apta = !pendiente && !prenIni && diffDays(cy.fin, L.p) + 1 >= pev && (!L.conc || L.conc >= cy.ini) && (!x.salida || x.salida > cy.mid) && !(x.desc && x.desc <= cy.ini);
+        var perdAntes = L.conc && L.perd.some(function (q) { return q.c === L.conc && q.f < cy.ini; });
+        var apta = !pendiente && !prenIni && diffDays(cy.fin, L.p) + 1 >= pev && (!L.conc || L.conc >= cy.ini || perdAntes) && (!x.salida || x.salida > cy.mid) && !(x.desc && x.desc <= cy.ini);
         // como SysCaw: una vaca servida en el ciclo cuenta como apta aunque no haya cumplido la espera voluntaria
         var servCiclo = L.sv.some(function (e) { return e[0] >= cy.ini && e[0] <= cy.fin; });
         // (también si estaba preñada de antes: servirla quiere decir que esa preñez se perdió)
