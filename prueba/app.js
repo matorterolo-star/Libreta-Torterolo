@@ -3,13 +3,17 @@
   'use strict';
 
   var GEST = 283, SECADO = 60, DX_MIN = 35;
-  /* días desde el servicio para que un tacto le dé resultado (22/12/2026, Dr. Torterolo): lo define cada productor o veterinario,
-     30 por defecto. El mismo para el tacto preñada (preñó el último servicio hecho al menos DXR días antes) y para el tacto
-     vacía (falló el servicio hecho al menos DXR días antes). Es la única regla de resultado de toda la app. */
+  /* resultado de un servicio, una sola regla para toda la app (22/12/2026, Dr. Torterolo):
+     · preñó: el último servicio antes de un tacto preñada (sin mínimo de días: un tacto preñada a los 24 días vale);
+     · falló: si después hubo otro servicio o un celo (repitió), sin esperar al tacto; o un tacto vacía hecho al menos DXR
+       días después del servicio (antes de eso el tacto no puede decir que falló). DXR lo escribe cada productor o
+       veterinario en Ajustes; 30 por defecto. */
   var DXR = 30;
   function setDxRes(n) { n = +n; DXR = n >= 20 && n <= 60 ? Math.round(n) : 30; }
-  // servicios que un tacto del día T puede confirmar: los hechos al menos DXR días antes
-  function antesDx(sv, T) { return sv.filter(function (e) { return diffDays(T, e[0]) >= DXR; }); }
+  // servicios que un tacto preñada del día T puede confirmar: todos los anteriores (preñó el último)
+  function antesDx(sv, T) { return sv.filter(function (e) { return e[0] <= T; }); }
+  // repitió: celo anotado al menos 5 días después del servicio (el celo del mismo día es el que se sirvió)
+  function repitio(h, f, hasta) { return (h.ev || []).some(function (e) { return e[1] === 'C' && diffDays(e[0], f) >= 5 && (!hasta || e[0] < hasta); }); }
   /* pérdida de preñez (22/12/2026, Dr. Torterolo): una preñez confirmada por tacto (tacto preñada el día T) se perdió si antes de
      'hasta' (el parto siguiente o el límite de la gestación) la vaca tuvo un aborto, un tacto vacía, un nuevo servicio o un celo.
      tipo 'aborto' si hay un aborto anotado; si no, 'otra' (la gestación no siguió). Una sola regla para toda la app. */
@@ -245,7 +249,7 @@
         // servida en un ciclo anterior y todavía sin resultado (sin tacto vacía ni nuevo servicio): no es apta
         // hasta que se la vuelva a servir; si después el tacto da vacía, cuenta para atrás
         var prev = null; L.sv.forEach(function (e) { if (e[0] < cy.ini) prev = e[0]; });
-        var pendiente = prev && !L.conc && !L.sv.some(function (e) { return e[0] > prev; }) && !L.neg.some(function (d) { return d > prev && diffDays(d, prev) >= DXR; });
+        var pendiente = prev && !L.conc && !L.sv.some(function (e) { return e[0] > prev; }) && !repitio(h, prev, L.np) && !L.neg.some(function (d) { return d > prev && diffDays(d, prev) >= DXR; });
         // preñada al inicio del ciclo con una preñez que después se perdió
         var prenIni = L.perd.some(function (q) { return q.c < cy.ini && q.f >= cy.ini; });
         // espera voluntaria con el día del parto incluido (como FOSAPP)
@@ -309,12 +313,12 @@
           }
         }
       }
-      return { p: p[0], n: p[1], np: np ? np[0] : null, sv: sv, ta: ta, conc: conc, est: est, pos: ta.filter(function (t) { return esPren(t[1]); }).map(function (t) { return t[0]; }), perdida: perdida };
+      return { h: h, p: p[0], n: p[1], np: np ? np[0] : null, sv: sv, ta: ta, conc: conc, est: est, pos: ta.filter(function (t) { return esPren(t[1]); }).map(function (t) { return t[0]; }), perdida: perdida };
     });
   }
-  // servida sin resultado: después del último servicio no hay otro servicio ni tacto vacía (DXR días o más después)
+  // servida sin resultado: después del último servicio no hay otro servicio, celo ni tacto vacía (DXR días o más después)
   function sinResultado(L, ult, esPren) {
-    return !L.sv.some(function (e) { return e[0] > ult; }) && !L.ta.some(function (t) { return t[0] > ult && diffDays(t[0], ult) >= DXR && !esPren(t[1]); });
+    return !L.sv.some(function (e) { return e[0] > ult; }) && !repitio(L.h, ult, L.np) && !L.ta.some(function (t) { return t[0] > ult && diffDays(t[0], ult) >= DXR && !esPren(t[1]); });
   }
   /* Zafra: del inicio de servicios (ini) al último servicio que cuenta (fin). Entra cada vaca (al menos un parto) con la
      lactancia que corre en la zafra: en el rodeo al inicio o parida después, no preñada al inicio, y parida al menos
@@ -364,7 +368,7 @@
         var f = e[0]; if (f < ini || f > fin) return;
         if (f === sT1 && v1 === 'prenada') { sRes++; return; }
         if (f === L.conc || f === sT1) { sOk++; sRes++; return; }
-        var falla = L.sv.some(function (o) { return o[0] > f; }) || (L.conc && L.conc > f) || !!L.np ||
+        var falla = L.sv.some(function (o) { return o[0] > f; }) || (L.conc && L.conc > f) || !!L.np || repitio(h, f, L.np) ||
           L.ta.some(function (t) { return t[0] > f && diffDays(t[0], f) >= DXR && !esPren(t[1]); });
         if (falla) sRes++;
       });
@@ -384,7 +388,7 @@
         var f = e[0]; if (f < desde || f > hasta) return;
         if (f === sT1 && v1 === 'prenada') { out.push([f, false]); return; }
         if (f === L.conc || f === sT1) { out.push([f, true]); return; }
-        var falla = L.sv.some(function (o) { return o[0] > f; }) || (L.conc && L.conc > f) || !!L.np ||
+        var falla = L.sv.some(function (o) { return o[0] > f; }) || (L.conc && L.conc > f) || !!L.np || repitio(h, f, L.np) ||
           L.ta.some(function (t) { return t[0] > f && diffDays(t[0], f) >= DXR && !esPren(t[1]); });
         out.push([f, falla ? false : null]);
       });
@@ -425,7 +429,7 @@
         if (f === conc) return push(e, i + 1, 'ok', false, 0, null);
         if (f === sT1 && vq1 === 'prenada') return push(e, i + 1, 'mal', false, 0, null);
         if (f === sT1) return push(e, i + 1, 'ok', perd || vq1 === 'nueva', 0, null);
-        var falla = sq.some(function (o) { return o[0] > f; }) || (conc && conc > f) || !!p1 || tq.some(function (t) { return t[0] > f && diffDays(t[0], f) >= DXR && !esPren(t[1]); });
+        var falla = sq.some(function (o) { return o[0] > f; }) || (conc && conc > f) || !!p1 || repitio(h, f, lim) || tq.some(function (t) { return t[0] > f && diffDays(t[0], f) >= DXR && !esPren(t[1]); });
         if (falla) return push(e, i + 1, 'mal', false, 0, null);
         if (diffDays(ref, f) < 24) return;
         push(e, i + 1, 'pend', false, 0, null);
@@ -439,7 +443,7 @@
         var f = e[0]; if (f < desde || f > hasta) return;
         if (f === sT1 && v1 === 'prenada') return push(e, i + 1, 'mal', false, L.n, L.p);
         if (f === L.conc || f === sT1) return push(e, i + 1, 'ok', f !== L.conc && perd, L.n, L.p);
-        var falla = L.sv.some(function (o) { return o[0] > f; }) || (L.conc && L.conc > f) || !!L.np || L.ta.some(function (t) { return t[0] > f && diffDays(t[0], f) >= DXR && !esPren(t[1]); });
+        var falla = L.sv.some(function (o) { return o[0] > f; }) || (L.conc && L.conc > f) || !!L.np || repitio(h, f, L.np) || L.ta.some(function (t) { return t[0] > f && diffDays(t[0], f) >= DXR && !esPren(t[1]); });
         if (falla) return push(e, i + 1, 'mal', false, L.n, L.p);
         if (diffDays(ref, f) < 24) return;
         push(e, i + 1, 'pend', false, L.n, L.p);
@@ -802,7 +806,7 @@
     });
     return { vacas: U, por: por, n: U.length, k: n, prom: { rel: R.rel.m, da: R.da.m } };
   }
-  var api = { perdioPren: perdioPren, setDxRes: setDxRes, dxRes: function () { return DXR; }, antesDx: antesDx, setTactoHasta: setTactoHasta, MESES: MESES, indice: indice, promesa: promesa, lineaVida: lineaVida, ciclos21: ciclos21, zafraPren: zafraPren, pren150: pren150, servRes: servRes, servDet: servDet, setSecado: setSecado, proyeccion: proyeccion, PREPARTO: PREPARTO, derive: derive, search: search, conteo: conteo, tareas: tareas, resumen: resumen, fmt: fmt, rel: rel, diffDays: diffDays, addDays: addDays, ymd: ymd, GEST: GEST, setGest: setGest, SECADO: SECADO, DX_MIN: DX_MIN };
+  var api = { repitio: repitio, perdioPren: perdioPren, setDxRes: setDxRes, dxRes: function () { return DXR; }, antesDx: antesDx, setTactoHasta: setTactoHasta, MESES: MESES, indice: indice, promesa: promesa, lineaVida: lineaVida, ciclos21: ciclos21, zafraPren: zafraPren, pren150: pren150, servRes: servRes, servDet: servDet, setSecado: setSecado, proyeccion: proyeccion, PREPARTO: PREPARTO, derive: derive, search: search, conteo: conteo, tareas: tareas, resumen: resumen, fmt: fmt, rel: rel, diffDays: diffDays, addDays: addDays, ymd: ymd, GEST: GEST, setGest: setGest, SECADO: SECADO, DX_MIN: DX_MIN };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof document !== 'undefined') initUI(api);
 
@@ -1398,6 +1402,7 @@
       $('#btnVet').textContent = esVet() ? 'Modo veterinario activo · salir' : 'Modo veterinario';
       $('#btnVet').hidden = !esVet(); // productores y operarios no ven el botón; el veterinario lo prende con el link …/#vet
       $('#actInfo').textContent = esVet() ? '' : ACT.length ? 'Activada para: ' + ACT.map(function (x) { return (x.n || ('productor ' + x.p.join(', '))) + (x.r === 'op' ? ' (operario)' : ''); }).join(' · ') : 'Sin activar';
+      $('#inDxr').value = dxrActual(); $('label[for="inDxr"]').hidden = esOperario() || !DB.animales.length;
       $('#sheet').hidden = false;
       if (!fijo) setTimeout(function () { $('#inNombre').focus(); }, 60);
     }
@@ -2931,9 +2936,9 @@
     }
     /* ----- reproducción cada 21 días ----- */
     var PEVS = [40, 45, 50, 60];
-    // días desde el servicio para que el tacto le dé resultado (22/12/2026): por tambo, 30 por defecto
-    var DXRS = [25, 28, 30, 35];
-    function dxrActual() { return +getP('dxr') || 30; }
+    // días desde el servicio para que un tacto vacía diga que el servicio falló (22/12/2026): por tambo, 30 por defecto;
+    // se escribe a mano en Ajustes (no hay botones)
+    function dxrActual() { var v = +getP('dxr'); return v >= 20 && v <= 60 ? v : 30; }
     // espera voluntaria: la que eligió el veterinario para este tambo (queda guardada), si no la de la base, si no 45
     function pevActual() { return state.pev || +getP('pev') || (DB.config && DB.config.pev) || 45; }
     // por defecto: el primer servicio a una vaca (con al menos un parto) desde el 1 de mayo de la zafra; el productor lo puede cambiar
@@ -3389,7 +3394,6 @@
         '<label class="secfecha">Inicio de servicios <input type="date" id="ini21" value="' + ini + '" max="' + ref + '"></label>' +
         (function () { var d = iniZafra(); if (!d) return ''; if (esCont()) return d === ini ? '<p class="cap inidef">Servicio todo el año: la zafra va del 1 de enero al 31 de diciembre.</p>' : '<p class="cap inidef">Servicio todo el año: la zafra va del 1 de enero al 31 de diciembre · <button class="lnk" data-a="ini21def">usar esa fecha</button></p>'; return d === ini ? '<p class="cap inidef">Primer servicio a una vaca de la zafra (desde el 1 de mayo).</p>' : '<p class="cap inidef">Primer servicio de la zafra: ' + A.fmt(d) + ' · <button class="lnk" data-a="ini21def">usar esa fecha</button></p>'; })() +
         '<div class="secsel"><span>Espera voluntaria</span>' + PEVS.map(function (n) { return '<button class="fchip plain" data-pev="' + n + '" aria-pressed="' + (pev === n) + '">' + n + '</button>'; }).join('') + '<span>días <small>(' + pevTxt + ')</small></span></div>' +
-        '<div class="secsel"><span>Tacto válido desde</span>' + DXRS.map(function (n) { return '<button class="fchip plain" data-dxr="' + n + '" aria-pressed="' + (dxrActual() === n) + '">' + n + '</button>'; }).join('') + '<span>días del servicio</span></div>' +
         (C.length ? '<div class="kpis"><div><b>' + p(T.serv, T.aptas) + '</b><span>Tasa de servicio</span></div><div><b>' + p(T.sOk, T.sOk + T.sMal) + '</b><span>Tasa de concepción</span></div><div class="tp"><b>' + p(T.pren, T.aptas) + '</b><span>Tasa de preñez</span></div></div>' +
           '<p class="cap">Promedio de los ' + nCerr + ' ciclos cerrados.</p>' +
           torosHTML(C.svs) +
@@ -3858,7 +3862,7 @@
           conc = h.pa[0][4] || null;
           if (!conc) { var est = A.addDays(p1, -A.GEST), best = null; sv.forEach(function (e) { var d = Math.abs(A.diffDays(e[0], est)); if (d <= 20 && (!best || d < best[1])) best = [e[0], d]; }); conc = best ? best[0] : null; }
         } else {
-          // un tacto positivo solo confirma servicios de al menos A.dxRes() días antes (el parámetro del tambo, 30 por defecto)
+          // un tacto preñada confirma el último servicio anterior (la regla única de la app, A.antesDx)
           var pos = (h.ta || []).filter(function (t) { return t[0] > sv[0][0] && esPren(t[1]); });
           if (pos.length) { var T = pos[pos.length - 1][0], antes = A.antesDx(sv, T); conc = antes.length ? antes[antes.length - 1][0] : null; var tc = pos[pos.length - 1][1], tn = DB.codes && DB.codes[tc] ? DB.codes[tc][0] || tc : tc; src = 'tacto «' + esc(tn) + '» ' + f5(T); }
         }
@@ -3870,8 +3874,9 @@
           var j = sv.indexOf(e), sig = sv[j + 1] && sv[j + 1][0] <= ref ? sv[j + 1][0] : null, ng = neg.filter(function (d) { return d > e[0] && A.diffDays(d, e[0]) >= A.dxRes(); })[0];
           if (conc && e[0] <= conc) { r = e[0] === conc ? 'ok' : 'mal'; por = r === 'ok' ? src : sig ? 'repitió ' + f5(sig) : src; }
           else if (!conc) {
-            r = sig || ng ? 'mal' : A.diffDays(ref, e[0]) < 24 ? null : 'pend';
-            por = sig ? 'repitió ' + f5(sig) : ng ? 'tacto vacía ' + f5(ng) : 'sin diagnóstico';
+            var cel = !sig && A.repitio(h, e[0], p1 !== '9999' ? p1 : null) ? (h.ev || []).filter(function (c) { return c[1] === 'C' && A.diffDays(c[0], e[0]) >= 5; })[0][0] : null;
+            r = sig || cel || ng ? 'mal' : A.diffDays(ref, e[0]) < 24 ? null : 'pend';
+            por = sig ? 'repitió ' + f5(sig) : cel ? 'celo ' + f5(cel) : ng ? 'tacto vacía ' + f5(ng) : 'sin diagnóstico';
           }
           if (!r) return;
           (R.det[k] = R.det[k] || []).push({ rp: x.rp, f: e[0], toro: e[2] || '', r: r, por: por });
@@ -3887,7 +3892,7 @@
         if (cz) R.pren++;
         else if (x.salida) R.baja++;
         else if (conc) R.espera++; // preñada antes de la zafra (no debería pasar)
-        else { var ult = svz[svz.length - 1][0], fallo = neg.some(function (d) { return d > ult && A.diffDays(d, ult) >= A.dxRes(); }); if (fallo) R.vac++; else R.espera++; }
+        else { var ult = svz[svz.length - 1][0], fallo = A.repitio(h, ult, p1 !== '9999' ? p1 : null) || neg.some(function (d) { return d > ult && A.diffDays(d, ult) >= A.dxRes(); }); if (fallo) R.vac++; else R.espera++; }
       });
       R.edad.sort(function (a, b) { return a - b; });
       R.edadMed = R.edad.length ? R.edad[Math.floor(R.edad.length / 2)] : null;
@@ -10719,7 +10724,6 @@
       if ((el = e.target.closest('[data-f]'))) { state.filtro = el.dataset.f; state.n = 60; render(); return; }
       if ((el = e.target.closest('[data-msec]'))) { var mp = el.dataset.msec.split('|'); state.msec = state.msec || {}; state.msec[mp[0]] = mp[1] || null; state.rindVer = null; render(); window.scrollTo(0, 0); return; }
       if ((el = e.target.closest('[data-pev]'))) { state.pev = +el.dataset.pev; setP('pev', state.pev); render(); return; }
-      if ((el = e.target.closest('[data-dxr]'))) { setP('dxr', +el.dataset.dxr); render(); return; }
       if ((el = e.target.closest('[data-clper]'))) { state.clPer = el.dataset.clper; render(); return; }
       if ((el = e.target.closest('[data-clg]'))) { state.clG = +el.dataset.clg; render(); return; }
       if ((el = e.target.closest('[data-clmes]'))) { var cm = +el.dataset.clmes; state.clMes = state.clMes === cm ? null : cm; render(); return; }
@@ -10921,6 +10925,7 @@
       else if (a === 'ucancel') cerrarUnidad(null);
     });
     document.addEventListener('change', function (e) {
+      if (e.target.id === 'inDxr') { var v = Math.round(+e.target.value); if (!(v >= 20 && v <= 60)) v = 30; e.target.value = v; setP('dxr', v); render(); return; }
       if (e.target.dataset && e.target.dataset.infdd) { var iv = e.target.value, ik = e.target.dataset.infdd; if (ik === 'z') state.infZ = iv === 'evo' ? 'evo' : +iv; else if (ik === 'c') state.infC = iv; else state.infIns = iv === '' ? null : (state.infInsL || [])[+iv] || null; render(); return; }
       if (e.target.dataset && e.target.dataset.celalto) { var cx = parseInt(e.target.value, 10); if (cx >= 50) setP('celalto', String(cx)); render(); return; }
       if (e.target.id === 'rindr') { setP('rindcorte', String(Math.round(e.target.value))); render(); return; }
