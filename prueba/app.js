@@ -3,6 +3,10 @@
   'use strict';
 
   var GEST = 283, SECADO = 60, DX_MIN = 35;
+  // días de servida para tactar (23/12/2026, Dr. Torterolo): los que se escriben en la Lista para revisación; 35 si no se puso nada.
+  // DX_MIN queda solo para el corte de las proyecciones, que no se mueve con esto.
+  var DX_TAC = 35;
+  function setDxTac(n) { n = Math.round(+n); DX_TAC = n >= 1 && n <= 999 ? n : DX_MIN; api.DX_TAC = DX_TAC; }
   /* resultado de un servicio, una sola regla para toda la app (22/12/2026, Dr. Torterolo):
      · preñó: el último servicio antes de un tacto preñada (sin mínimo de días: un tacto preñada a los 24 días vale);
      · falló: si después hubo otro servicio o un celo (repitió), sin esperar al tacto; o un tacto vacía hecho al menos DXR
@@ -73,7 +77,7 @@
       if (o.partoProb) o.secado = addDays(o.partoProb, -SECADO);
     } else if (esServicio(a)) {
       o.servDespuesTacto = !!(a.tFecha && a.sFecha > a.tFecha);
-      if ((!a.tFecha || a.tFecha < a.sFecha) && o.diasServ >= DX_MIN) o.pendienteTacto = true;
+      if ((!a.tFecha || a.tFecha < a.sFecha) && o.diasServ >= DX_TAC) o.pendienteTacto = true;
     }
     return o;
   }
@@ -821,7 +825,7 @@
     });
     return { vacas: U, por: por, n: U.length, k: n, prom: { rel: R.rel.m, da: R.da.m } };
   }
-  var api = { iepVale: iepVale, repitio: repitio, perdioPren: perdioPren, setDxRes: setDxRes, dxRes: function () { return DXR; }, antesDx: antesDx, setTactoHasta: setTactoHasta, MESES: MESES, indice: indice, promesa: promesa, lineaVida: lineaVida, ciclos21: ciclos21, zafraPren: zafraPren, pren150: pren150, servRes: servRes, servDet: servDet, setSecado: setSecado, proyeccion: proyeccion, PREPARTO: PREPARTO, derive: derive, search: search, conteo: conteo, tareas: tareas, resumen: resumen, fmt: fmt, rel: rel, diffDays: diffDays, addDays: addDays, ymd: ymd, GEST: GEST, setGest: setGest, SECADO: SECADO, DX_MIN: DX_MIN };
+  var api = { iepVale: iepVale, repitio: repitio, perdioPren: perdioPren, setDxRes: setDxRes, dxRes: function () { return DXR; }, antesDx: antesDx, setTactoHasta: setTactoHasta, MESES: MESES, indice: indice, promesa: promesa, lineaVida: lineaVida, ciclos21: ciclos21, zafraPren: zafraPren, pren150: pren150, servRes: servRes, servDet: servDet, setSecado: setSecado, proyeccion: proyeccion, PREPARTO: PREPARTO, derive: derive, search: search, conteo: conteo, tareas: tareas, resumen: resumen, fmt: fmt, rel: rel, diffDays: diffDays, addDays: addDays, ymd: ymd, GEST: GEST, setGest: setGest, SECADO: SECADO, DX_MIN: DX_MIN, DX_TAC: DX_TAC, setDxTac: setDxTac };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof document !== 'undefined') initUI(api);
 
@@ -1800,8 +1804,8 @@
       var hoy = today(), pp = A.derive(a, hoy).partoProb || a.partoProb; if (!pp) return false;
       var d = A.diffDays(pp, hoy); return d >= 0 && d <= A.PREPARTO;
     }
-    // preñada con el parto probable vencido hace más de 30 días (solo modo veterinario): dato a revisar con el productor
-    var ATRASO_DIAS = 30;
+    // preñada con el parto probable vencido hace más de ATRASO_DIAS días (solo modo veterinario): dato a revisar con el productor
+    var ATRASO_DIAS = 21; // 21 desde el 23/12/2026 (antes 30)
     function partoAtrasado(a) {
       if (a.estado !== 'prenada' || (a.cat !== 'vaca' && a.cat !== 'seca')) return null;
       var hoy = today(), pp = A.derive(a, hoy).partoProb || a.partoProb; if (!pp) return null;
@@ -2330,7 +2334,7 @@
       return '<h1 class="ptitle">Tareas</h1>' + (esVet() ? '<button class="voyent" data-a="voy"><span><b>Voy mañana ' + VTAG + '</b><small>Lo que hay que ver en la visita de mañana</small></span><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' : '') + '<button class="voyent ayuent" data-a="ayu"><span><b>Yo te ayudo</b><small>Programar secados y entradas a preparto</small></span><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' + grp('Para hacer',
         (function () {
           var rowT = function (x) { return rowHTML(x.a, { right: '<span class="when late">hace ' + x.dias + ' días</span>', sub: 'Servicio ' + A.fmt(x.fecha) + (x.a.toro && !/^celo/i.test(x.a.toro) ? ' · ' + esc(limpiaToro(x.a.toro)) : '') }); };
-          var nota = 'Servidas hace ' + A.DX_MIN + ' días o más, sin tacto posterior.';
+          var nota = 'Servidas hace ' + A.DX_TAC + ' días o más, sin tacto posterior.';
           var vq = t.tactar.filter(function (x) { return x.a.cat === 'vaquillona'; }), vc = t.tactar.filter(function (x) { return x.a.cat !== 'vaquillona'; });
           return secTareas('tactar', 'Para tactar · vacas', nota, vc, rowT, 'No hay vacas pendientes de tacto.') +
             secTareas('tactarvq', 'Para tactar · vaquillonas', nota, vq, rowT, 'No hay vaquillonas pendientes de tacto.');
@@ -3083,7 +3087,7 @@
     }
     function panelDatos() {
       var ini = inicio21(), pev = pevActual(), ref = DB.fecha || today();
-      var k = (DB.guardada || 0) + '|' + A.dxRes() + '|' + (DB.sel ? DB.sel.join(',') : '') + '|' + DB.animales.length + '|' + ini + '|' + pev + '|' + ref + '|' + today();
+      var k = (DB.guardada || 0) + '|' + A.dxRes() + '|' + (DB.sel ? DB.sel.join(',') : '') + '|' + DB.animales.length + '|' + ini + '|' + pev + '|' + ref + '|' + today() + '|' + A.DX_TAC;
       if (PANC.k === k) return PANC.r;
       var R = { ref: ref, ini: ini, fin: finTemporada(ini) };
       // 1) reproducción cada 21 días: último ciclo terminado (servicio) y último ciclo con resultados (concepción)
@@ -6529,7 +6533,7 @@
       'Índice del tambo': 'Las mejores y las peores vacas', 'Condición corporal': 'Al secado, al parto, a los 30 días y en la lactancia',
       'Últimos 12 meses': 'Litros y sólidos por vaca, mes a mes', 'Por lote': 'Litros y días en leche de cada lote', 'Mastitis': 'Incidencia, REMAST y repetición, mes a mes', 'Curva de lactancia': 'Primíparas y multíparas según días en leche', 'Estructura del rodeo': 'El día del control, mes a mes: etapas de lactancia y primíparas',
       'Top 5 del control': 'Las que más litros dieron', 'Cayeron más': 'Las que bajaron 20% o más', 'Por lactancia y por tercio': 'Litros según lactancia y días en leche',
-      'tactarvq': 'Servidas sin tacto posterior', 'secar': 'Preñadas cerca del parto', 'prep': 'Vacas y vaquillonas para traer al preparto', 'partos': 'Partos probables de las próximas semanas', 'atrasados': 'Preñadas con el parto vencido hace más de 30 días',
+      'tactarvq': 'Servidas sin tacto posterior', 'secar': 'Preñadas cerca del parto', 'prep': 'Vacas y vaquillonas para traer al preparto', 'partos': 'Partos probables de las próximas semanas', 'atrasados': 'Preñadas con el parto vencido hace más de ' + ATRASO_DIAS + ' días',
       'venta': 'Las que cumplen tu criterio de venta', 'insem': 'Liquidación por número de servicio'
     };
     // en la ficha de la vaca las tarjetas tienen su propia descripción
@@ -6540,7 +6544,7 @@
     };
     function descDe(k, ficha) {
       if (ficha) return DESC_FICHA[k] || '';
-      if (k === 'tactar' || k === 'tactarvq') return 'Servidas hace ' + A.DX_MIN + ' días o más, sin tacto';
+      if (k === 'tactar' || k === 'tactarvq') return 'Servidas hace ' + A.DX_TAC + ' días o más, sin tacto';
       if (/^Preñez de la zafra/.test(k)) return 'Preñez acumulada contra la zafra anterior';
       if (/^La vaca /.test(k)) return 'La línea de vida del tambo';
       return DESC[k] || '';
@@ -9835,6 +9839,8 @@
     function exportarTactar() {
       var parches = state.xmode === 'parches', todos = state.xmode === 'todos', etq = todos ? 'Animales' : parches ? 'Parches' : 'Lista';
       try { localStorage.setItem(xKey(), JSON.stringify(state.xf)); } catch (e) {}
+      // los días de servidas de la Lista para revisación mandan en Para tactar, Panel, Voy mañana y planilla: se ponen al día ya
+      if (state.xmode === 'lista') { var dxA = A.DX_TAC; A.setDxTac(state.xf.sdx); if (A.DX_TAC !== dxA) render(); }
       var L = xFiltradas().sort(function (x, y) { return numRp(x.a, y.a); }), ref = today();
       var fila = function (x) {
         var a = x.a, h = DB.hist ? DB.hist[a.rp] : null, ins = null, serv = a.sFecha && !/^celo/i.test(a.toro || '');
@@ -9944,7 +9950,7 @@
         return [pp ? pp.slice(8, 10) + '-' + pp.slice(5, 7) + '-' + pp.slice(2, 4) : 'Preñada', ''];
       }
       if (/^a/i.test(a.r1 || '') && dl !== '' && dl <= 30) return ['ABORTO', dl];
-      if (a.estado === 'servida' && a.sFecha) { var ds = A.diffDays(ref, a.sFecha); return [ds >= A.DX_MIN ? 'REVISAR' : 'PARCHE', ds]; }
+      if (a.estado === 'servida' && a.sFecha) { var ds = A.diffDays(ref, a.sFecha); return [ds >= A.DX_TAC ? 'REVISAR' : 'PARCHE', ds]; }
       if (a.result && a.tFecha && (!a.pFecha || a.tFecha >= a.pFecha)) return [a.result, dl];
       if (simple && dl !== '' && dl < PLT_PARIDA) return null;
       return ['PARIDA', dl];
@@ -10197,7 +10203,7 @@
       else window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
     }
     /* ----- Voy mañana (modo veterinario): lo que hay que ver en la visita de mañana, en cuatro cuadros + leche y próximos 30 días.
-       Todo calculado a la fecha de la visita (mañana). Sin descartes. A tocar: vacas en ordeñe servidas hace 35 días o más,
+       Todo calculado a la fecha de la visita (mañana). Sin descartes. A tocar: vacas en ordeñe servidas hace DX_TAC días o más,
        vacías o con tacto sin preñez sin servicio después, y preñadas con celo o servicio después del tacto.
        A liberar: vacas en ordeñe paridas hace 30 días o más, sin servicio ni tacto. ----- */
     function voyDatos() {
@@ -10210,11 +10216,11 @@
         if (a.cat === 'vaca') {
           var ev = prenConEvento(a);
           if (ev) R.tocar.push({ a: a, k: 'pren', t: ev[1] === 'S' ? 'Preñada + servicio' : 'Preñada + celo', d: A.diffDays(ref, ev[0]), u: 'días', al: true });
-          else if (a.estado === 'servida' && a.sFecha) { var ds = A.diffDays(ref, a.sFecha); if (ds >= A.DX_MIN) R.tocar.push({ a: a, k: 'serv', t: 'Servida · diagnóstico de preñez', d: ds, u: 'días de servida' }); }
+          else if (a.estado === 'servida' && a.sFecha) { var ds = A.diffDays(ref, a.sFecha); if (ds >= A.DX_TAC) R.tocar.push({ a: a, k: 'serv', t: 'Servida · diagnóstico de preñez', d: ds, u: 'días de servida' }); }
           else if (a.estado !== 'prenada' && a.result && a.tFecha && (!a.pFecha || a.tFecha >= a.pFecha)) R.tocar.push({ a: a, k: 'vac', t: a.result + ' · sin servicio', d: dl, u: 'días de parida' });
           else if (a.estado !== 'prenada' && dl != null && dl >= PLT_PARIDA) R.liberar.push({ a: a, t: 'Parida', d: dl, u: 'días de parida' });
         }
-        if (a.cat === 'vaquillona' && a.estado === 'servida' && a.sFecha) { var dv = A.diffDays(ref, a.sFecha); if (dv >= A.DX_MIN) R.vaq.push({ a: a, t: 'Servida', d: dv, u: 'días de servida' }); }
+        if (a.cat === 'vaquillona' && a.estado === 'servida' && a.sFecha) { var dv = A.diffDays(ref, a.sFecha); if (dv >= A.DX_TAC) R.vaq.push({ a: a, t: 'Servida', d: dv, u: 'días de servida' }); }
         if (repetidora(a) && a.cat === 'vaca') R.repe.push({ a: a, t: 'Repetidora', d: a.sN, u: 'servicios' });
         if (a.estado === 'prenada') {
           var pp = A.derive(a, ref).partoProb || a.partoProb; if (!pp) return;
@@ -10248,7 +10254,7 @@
       var P = panelOK() ? panelDatos() : null, le = P && P.le, d4 = le && le.prev ? (le.v / le.prev - 1) * 100 : null;
       return '<div class="voy">' + volver + '<h1 class="ptitle">Voy mañana</h1><p class="voysub">' + dsem.replace(/^./, function (x) { return x.toUpperCase(); }) + ' ' + A.fmt(R.ref).slice(0, 5) + (ult > '0000' ? ' · último tacto hace ' + A.diffDays(R.ref, ult) + ' días' : '') + '</p>' +
         // cuadro principal a lo ancho: el número grande es a tocar por preñez; a la derecha, sin servicio, preñadas con celo y total
-        '<button class="vhero" data-voy="tocar"><span class="vh1"><b>' + R.nServ + '</b><em>A tocar por preñez</em><small>servidas +' + A.DX_MIN + ' días</small></span><span class="vh2">' +
+        '<button class="vhero" data-voy="tocar"><span class="vh1"><b>' + R.nServ + '</b><em>A tocar por preñez</em><small>servidas +' + A.DX_TAC + ' días</small></span><span class="vh2">' +
           '<span><b>' + R.nVac + '</b> sin servicio</span>' + (R.nPren ? '<span><b>' + R.nPren + '</b> preñ. con celo</span>' : '') + '<span class="vtot"><b>' + R.tocar.length + '</b> en total</span></span>' +
           '<svg class="vch" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
         '<div class="vg">' + c('b', 'liberar', R.liberar.length, 'A liberar', 'paridas +' + PLT_PARIDA + ' días') + c('c', 'vaq', R.vaq.length, 'Vaquillonas', 'a tocar') + '</div>' +
@@ -10579,7 +10585,7 @@
       $('#sheetXTitle').textContent = (simple ? 'Planilla simple · ' : 'Planilla completa · ') + L.length + ' vacas';
       $('#xopts').innerHTML = '<p class="cap" style="margin:0 0 6px">Vacas en ordeñe por caravana, en tres columnas para imprimir (' + pags + (pags === 1 ? ' hoja' : ' hojas') + ').' + (simple ? ' Sin preñadas, descartes ni paridas de menos de ' + PLT_PARIDA + ' días.' : '') + '</p>' +
         (nAl ? '<p class="ralerta">⚠ ' + nAl + (nAl === 1 ? ' vaca preñada tiene' : ' vacas preñadas tienen') + ' celo o servicio después del tacto (en rojo en la planilla).</p>' : '') +
-        '<details class="nota"><summary>Qué dice cada vaca</summary><p class="cap">' + (simple ? '' : 'Preñada: fecha probable de parto · ') + 'REVISAR: servida hace ' + A.DX_MIN + ' días o más · PARCHE: servida hace menos de ' + A.DX_MIN + ' días (el número son los días de servida) · PARIDA: sin servicio ni tacto, con los días de parida · con tacto sin preñez: el resultado y los días de parida · ' + 'SECAR: marcada en Tareas › Para secar por preñez (días al parto) · SECAR LTS: marcada por leche (litros del último control) · ' + (simple ? '' : 'DESCARTE · ') + 'PREÑ+CELO / PREÑ+SERV: preñada con celo o servicio después del tacto (días desde ese celo o servicio) · SECAR+CELO / SECAR+SERV: lo mismo, en una vaca que hay que secar' + '. Al lado de cada vaca queda una columna en blanco para anotar.</p></details>' +
+        '<details class="nota"><summary>Qué dice cada vaca</summary><p class="cap">' + (simple ? '' : 'Preñada: fecha probable de parto · ') + 'REVISAR: servida hace ' + A.DX_TAC + ' días o más · PARCHE: servida hace menos de ' + A.DX_TAC + ' días (el número son los días de servida) · PARIDA: sin servicio ni tacto, con los días de parida · con tacto sin preñez: el resultado y los días de parida · ' + 'SECAR: marcada en Tareas › Para secar por preñez (días al parto) · SECAR LTS: marcada por leche (litros del último control) · ' + (simple ? '' : 'DESCARTE · ') + 'PREÑ+CELO / PREÑ+SERV: preñada con celo o servicio después del tacto (días desde ese celo o servicio) · SECAR+CELO / SECAR+SERV: lo mismo, en una vaca que hay que secar' + '. Al lado de cada vaca queda una columna en blanco para anotar.</p></details>' +
         '<p class="cap">' + ['Revisar', 'Parche', 'Paridas', 'Con tacto sin preñez', 'Para secar', 'Preñadas con celo o servicio', 'Preñadas', 'Descarte'].filter(function (k) { return cu[k]; }).map(function (k) { return '<b>' + cu[k] + '</b> ' + k.toLowerCase(); }).join(' · ') + '</p>' +
         '<div class="xprev">' + L.map(function (a) { var f = F[a.rp]; return '<div><b>' + esc(a.rp) + '</b><span' + (f[2] ? ' style="color:var(--vacia);font-weight:700"' : '') + '>' + esc(f[0] + (f[1] !== '' ? ' ' + String(f[1]).replace('.', ',') : '')) + '</span></div>'; }).join('') + '</div><p class="cap">Archivo: ' + esc(nombre) + '</p>';
       var puede = !!(navigator.share && file);
@@ -10649,7 +10655,8 @@
       });
       NPREV = N;
     }
-    function render() { A.setDxRes(dxrActual()); renderBase(); try { animNums(); } catch (e) {} }
+    function diasTactar() { try { return (JSON.parse(localStorage.getItem('libreta:xf')) || {}).sdx; } catch (e) { return null; } }
+    function render() { A.setDxTac(diasTactar()); A.setDxRes(dxrActual()); renderBase(); try { animNums(); } catch (e) {} }
     function renderBase() {
       gestSync();
       icarCt();
