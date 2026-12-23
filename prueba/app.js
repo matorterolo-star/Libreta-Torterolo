@@ -261,7 +261,9 @@
         // servida en un ciclo anterior y todavía sin resultado (sin tacto vacía ni nuevo servicio): no es apta
         // hasta que se la vuelva a servir; si después el tacto da vacía, cuenta para atrás
         var prev = null; L.sv.forEach(function (e) { if (e[0] < cy.ini) prev = e[0]; });
-        var pendiente = prev && !L.conc && !L.sv.some(function (e) { return e[0] > prev; }) && !repitio(h, prev, L.np) && !L.neg.some(function (d) { return d > prev && diffDays(d, prev) >= DXR; });
+        // (también después de una preñez perdida: el servicio nuevo queda sin resultado como cualquier otro, 22/12/2026)
+        var concVive = L.conc && !L.perd.some(function (q) { return q.c === L.conc && q.f <= prev; });
+        var pendiente = prev && !concVive && !L.sv.some(function (e) { return e[0] > prev; }) && !repitio(h, prev, L.np) && !L.neg.some(function (d) { return d > prev && diffDays(d, prev) >= DXR; });
         // preñada al inicio del ciclo con una preñez que después se perdió
         var prenIni = L.perd.some(function (q) { return q.c < cy.ini && q.f >= cy.ini; });
         // espera voluntaria con el día del parto incluido (como FOSAPP)
