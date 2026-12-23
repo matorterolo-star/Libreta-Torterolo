@@ -5975,10 +5975,9 @@
     // y si no en litros a 305 días. La lactancia en curso, contra lo que llevan por día las vacas en ordeñe de su número con días en leche parecidos.
     // Rojo: menos de RIND_ROJO; ámbar: hasta 90%; verde: 90% o más.
     var RIND = null, RIND_ROJO = 75, RIND_VERDE = 90, RIND_VOTO = 100;
-    // Siempre abajo (23/12/2026, Dr. Torterolo): lista de la más mala a la menos mala, con el promedio de sus lactancias al lado; se elige
-    // hasta qué promedio se muestra. El corte ya no cambia el color de los puntos (rojo: menos de 75%; ámbar: hasta 90%).
-    var RIND_CORTES = [75, 80, 85, 90];
-    function rindCorte() { var v = parseInt(getP('rindhasta'), 10); return RIND_CORTES.indexOf(v) >= 0 ? v : 80; }
+    // Siempre abajo (23/12/2026, Dr. Torterolo): sin botones; siempre todas las vacas malas, de la más mala a la menos mala, con el promedio
+    // de sus lactancias al lado, hasta RIND_HASTA %. Los puntos tienen color fijo (rojo: menos de 75%; ámbar: hasta 90%).
+    var RIND_HASTA = 85;
     function rindOrd(n) { return n + 'ª'; }
     function rinde() {
       if (RIND && RIND.db === DB) return RIND;
@@ -6070,7 +6069,7 @@
     // vacas del tambo que estuvieron abajo (menos de 90%) en más de la mitad de sus lactancias, contando la que está en curso desde los
     // 100 días, con un promedio de hasta «corte»; de la más mala a la menos mala
     function rindLista(corte) {
-      corte = corte || rindCorte();
+      corte = corte || RIND_HASTA;
       var R = rinde(), out = [];
       (DB.animales || []).forEach(function (a) {
         if (a.cat && a.cat !== 'vaca' && a.cat !== 'seca') return;
@@ -6161,7 +6160,7 @@
     // ficha: franja "Siempre abajo" al pie del encabezado (opción C), con los puntos de sus lactancias; abre el visor de esa vaca
     function rindFranja(a) {
       if (!DB.hist || (a.cat !== 'vaca' && a.cat !== 'seca')) return '';
-      var x = rindLista(RIND_ROJO).filter(function (y) { return y.a.rp === a.rp; })[0]; if (!x) return ''; // en la ficha, solo las de promedio 75% o menos, sin importar el corte elegido
+      var x = rindLista(RIND_ROJO).filter(function (y) { return y.a.rp === a.rp; })[0]; if (!x) return ''; // en la ficha, solo las de promedio 75% o menos, menos que en la lista para no llenar las fichas de avisos
       return RIND_CSS + '<style>.rfr{display:flex;align-items:center;gap:10px;width:100%;margin:-6px 0 14px;padding:11px 14px;border:0;border-radius:14px;background:color-mix(in srgb,#D64541 12%,var(--surface));color:var(--ink);font:inherit;text-align:left;cursor:pointer}' +
         '.rfr .rft{font-weight:800;font-size:15px;color:#B3261E;display:inline-flex;align-items:center;gap:6px}.rfr .rdots{flex:1}.rfr .rch{font-size:22px;line-height:1;color:#B3261E}</style>' +
         '<button class="rfr" data-rindficha="' + esc(a.rp) + '" aria-label="Siempre abajo: ver sus curvas"><span class="rft"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4v15M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Siempre abajo</span>' +
@@ -6169,21 +6168,18 @@
     }
     function rindListaHTML() {
       if (!DB.hist) return '';
-      var R = rinde(), L = rindLista(), c = rindCorte();
-      // corte elegible por todos (veterinario, productor y operario), con botones: no se mueve sin querer al hacer scroll
-      var per = '<p class="cap noimg" style="margin:4px 0 6px">Mostrar hasta este % de promedio</p><div class="rcut noimg" role="group" aria-label="Mostrar hasta este promedio">' + RIND_CORTES.map(function (v) { return '<button class="fchip" data-rindcut="' + v + '" aria-pressed="' + (v === c) + '">' + v + '%</button>'; }).join('') + '</div>' +
-        '<style>.rcut{display:flex;gap:6px;margin:0 0 12px}.rcut .fchip{flex:1;padding:7px 0;text-align:center}</style>';
+      var R = rinde(), L = rindLista();
       var fila = function (x) {
         return rowHTML(x.a, { sub: '<b class="rvest">' + esc(labelOf(x.a)) + '</b>' + (x.a.rech ? ' · Descarte' : '') + '<br>Abajo en ' + x.ab + ' de ' + x.nl + ' lactancias<br><span class="rdots">' + x.D.map(function (r) { return rindDot(r, false); }).join('') + '</span>', sinCat: true,
           right: '<b class="rpct ' + (x.m < RIND_ROJO ? 'r' : 'a') + '">' + x.m + '%</b>' }).replace('data-rp=', 'data-rindver=');
       };
       return RIND_CSS + '<section class="card fijo consh">' + '<button class="shic" data-a="cardimg" aria-label="Compartir como imagen" title="Compartir"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 14v5h14v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' + '<h2>Siempre abajo · ' + nf(L.length) + (L.length === 1 ? ' vaca' : ' vacas') + '</h2>' +
-        '<p class="cap" style="margin:0 0 8px">De la más mala a la menos mala. El % es el promedio de sus lactancias contra sus compañeras: 100% es la vaca del medio.</p>' + per +
-        '<details class="nota"><summary>Cómo se calcula</summary><p class="cap">Entran las vacas que estuvieron por debajo del ' + RIND_VERDE + '% en más de la mitad de sus lactancias. Cada lactancia cerrada se compara con las del tambo de su mismo número, de vacas que parieron hasta 2 años antes o después, ' + (R.sol ? 'en kg de sólidos (como en el Índice del tambo: con menos de 4 análisis, con el % de grasa y proteína promedio del tambo)' : R.hayAn ? 'en litros (como en el Índice del tambo: en este tambo los análisis de sólidos no son regulares)' : 'en litros') + ' por día de lactancia, hasta 305 días: una lactancia más corta porque la vaca volvió a parir rápido no la perjudica. La que está en curso se compara con las vacas en ordeñe de su lactancia con días en leche parecidos, y cuenta desde los ' + RIND_VOTO + ' días en leche. Un punto por lactancia, de la 1ª a la última.</p></details>' +
+        '<p class="cap" style="margin:0 0 8px">De la más mala a la menos mala. El % es el promedio de sus lactancias contra sus compañeras: 100% es la vaca del medio.</p>' +
+        '<details class="nota"><summary>Cómo se calcula</summary><p class="cap">Entran todas las vacas con un promedio de ' + RIND_HASTA + '% o menos que estuvieron por debajo del ' + RIND_VERDE + '% en más de la mitad de sus lactancias. Cada lactancia cerrada se compara con las del tambo de su mismo número, de vacas que parieron hasta 2 años antes o después, ' + (R.sol ? 'en kg de sólidos (como en el Índice del tambo: con menos de 4 análisis, con el % de grasa y proteína promedio del tambo)' : R.hayAn ? 'en litros (como en el Índice del tambo: en este tambo los análisis de sólidos no son regulares)' : 'en litros') + ' por día de lactancia, hasta 305 días: una lactancia más corta porque la vaca volvió a parir rápido no la perjudica. La que está en curso se compara con las vacas en ordeñe de su lactancia con días en leche parecidos, y cuenta desde los ' + RIND_VOTO + ' días en leche. Un punto por lactancia, de la 1ª a la última.</p></details>' +
         (L.length ? L.map(fila).join('') + rindLeyenda() +
           '<p class="cap" style="margin:10px 0 0">Tocá una vaca para ver su curva en cada lactancia contra sus compañeras.</p>' +
           ''
-          : '<p class="hint">Ninguna vaca con un promedio de ' + c + '% o menos. Probá con un % más alto.</p>') + '</section>';
+          : '<p class="hint">Ninguna vaca con un promedio de ' + RIND_HASTA + '% o menos.</p>') + '</section>';
     }
 
     // ----- ficha: franja de estado -----
@@ -10839,7 +10835,6 @@
       if ((cpt = e.target.closest('[data-rindficha]'))) { var rrp = cpt.dataset.rindficha; state.msec = state.msec || {}; state.msec.leche = 'Siempre abajo'; setTab('leche'); state.rindVer = rrp; state.rindLac = null; render(); return; }
       if ((cpt = e.target.closest('[data-rindver]'))) { state.rindVer = cpt.dataset.rindver || null; state.rindLac = null; render(); window.scrollTo(0, 0); return; }
       if ((cpt = e.target.closest('[data-rindnav]'))) { var rl = rindLista(), ri = -1; rl.forEach(function (x, j) { if (x.a.rp === state.rindVer) ri = j; }); if (rl.length) { state.rindVer = rl[(ri + +cpt.dataset.rindnav + rl.length) % rl.length].a.rp; state.rindLac = null; render(); } return; }
-      if ((cpt = e.target.closest('[data-rindcut]'))) { setP('rindhasta', cpt.dataset.rindcut); render(); return; }
       if ((cpt = e.target.closest('[data-rindlac]'))) { state.rindLac = +cpt.dataset.rindlac; render(); return; }
       if ((cpt = e.target.closest('[data-secck]'))) { secToggle(cpt); return; }
       if ((cpt = e.target.closest('[data-ayud]'))) { ayuToggle(cpt.dataset.ayud); return; }
