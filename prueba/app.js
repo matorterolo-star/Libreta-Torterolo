@@ -130,6 +130,20 @@
     partos.sort(function (x, y) { return x.dias - y.dias; });
     return { tactar: tactar, secar: secar, partos: partos };
   }
+  /* Partos por mes: hasta dónde está completa (23/12/2026, regla del Dr. Torterolo). Va hasta lo confirmado por tacto; el último mes con
+     partos confirmados sale incompleto si todavía pueden parir en él vacas servidas que no se confirmaron porque no dieron los días.
+     Los meses de atrás quedan completos (las sueltas no se toman en cuenta). Devuelve el último mes completo, AAAA-MM. */
+  function mesPartosCompleto(animales, hoy, ref) {
+    var ult = null, pend = {};
+    animales.forEach(function (a) {
+      if (a.cat === 'ternera') return;
+      if (a.estado === 'prenada') { var P = derive(a, hoy).partoProb; if (P && P >= hoy && (!ult || P > ult)) ult = P; }
+      else if (a.estado === 'servida' && a.sFecha) pend[addDays(a.sFecha, GEST).slice(0, 7)] = 1;
+    });
+    if (!ult) return addDays(hoy.slice(0, 7) + '-01', -1).slice(0, 7);
+    var m = ult.slice(0, 7), y = +m.slice(0, 4), n = +m.slice(5, 7), fin = addDays((n === 12 ? y + 1 : y) + '-' + pad(n === 12 ? 1 : n + 1) + '-01', -1);
+    return pend[m] || fin > addDays(ref, GEST) ? addDays(m + '-01', -1).slice(0, 7) : m;
+  }
   // Proyección del rodeo adulto a mitad de cada mes: en ordeñe, secas (secado hasta 30 días antes del parto) y preparto (30 días antes del parto).
   // Vaquillonas preñadas entran al preparto 30 días antes del parto y después pasan a ordeñe. No descuenta descartes ni muertes.
   var PREPARTO = 30;
@@ -825,7 +839,7 @@
     });
     return { vacas: U, por: por, n: U.length, k: n, prom: { rel: R.rel.m, da: R.da.m } };
   }
-  var api = { iepVale: iepVale, repitio: repitio, perdioPren: perdioPren, setDxRes: setDxRes, dxRes: function () { return DXR; }, antesDx: antesDx, setTactoHasta: setTactoHasta, MESES: MESES, indice: indice, promesa: promesa, lineaVida: lineaVida, ciclos21: ciclos21, zafraPren: zafraPren, pren150: pren150, servRes: servRes, servDet: servDet, setSecado: setSecado, proyeccion: proyeccion, PREPARTO: PREPARTO, derive: derive, search: search, conteo: conteo, tareas: tareas, resumen: resumen, fmt: fmt, rel: rel, diffDays: diffDays, addDays: addDays, ymd: ymd, GEST: GEST, setGest: setGest, SECADO: SECADO, DX_MIN: DX_MIN, DX_TAC: DX_TAC, setDxTac: setDxTac };
+  var api = { iepVale: iepVale, repitio: repitio, perdioPren: perdioPren, setDxRes: setDxRes, dxRes: function () { return DXR; }, antesDx: antesDx, setTactoHasta: setTactoHasta, MESES: MESES, indice: indice, promesa: promesa, lineaVida: lineaVida, ciclos21: ciclos21, zafraPren: zafraPren, pren150: pren150, servRes: servRes, servDet: servDet, setSecado: setSecado, proyeccion: proyeccion, mesPartosCompleto: mesPartosCompleto, PREPARTO: PREPARTO, derive: derive, search: search, conteo: conteo, tareas: tareas, resumen: resumen, fmt: fmt, rel: rel, diffDays: diffDays, addDays: addDays, ymd: ymd, GEST: GEST, setGest: setGest, SECADO: SECADO, DX_MIN: DX_MIN, DX_TAC: DX_TAC, setDxTac: setDxTac };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof document !== 'undefined') initUI(api);
 
@@ -2662,7 +2676,7 @@
     }
     // hasta dónde los datos son reales: preñeces confirmadas por tacto a la fecha de los datos
     function limReal() { var ref = DB.fuente === 'syscaw' ? (DB.fecha || today()) : (DB.cargada || today()); return A.addDays(ref, A.GEST - A.DX_MIN); }
-    function mesReal(m) { return !m.key || m.key < limReal().slice(0, 7); }
+    function mesReal(m) { return !m.key || m.key <= A.mesPartosCompleto(DB.animales, today(), DB.fuente === 'syscaw' ? (DB.fecha || today()) : (DB.cargada || today())); }
     /* ----- simulación de descartes -----
        Aprende del tambo con qué litros salieron las vacas vendidas en los últimos 24 meses (último control dentro de los 60 días
        antes de la salida; mediana). Cada vaca en ordeñe con descarte programado o vacía sigue su curva (pendiente de sus últimos
