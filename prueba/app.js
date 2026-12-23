@@ -3140,9 +3140,15 @@
     var SEM = { v: 'ok', a: 'at', r: 'mal', g: 'nd' };
     /* ----- Hoy (23/12/2026, opción A): botón arriba del Panel que junta las listas del día. No calcula nada propio: usa las
        mismas listas de Tareas (Para tactar, Para secar, Para preparto, Partos atrasados). Lo único nuevo es «Sin servicio»:
-       paridas hace más de SIN_SERV_ROJO días sin servicio, la misma regla de la franja roja de la ficha, sin descartes. */
+       paridas hace más de SIN_SERV_ROJO días sin servicio, la misma regla de la franja roja de la ficha, más las que dieron vacías al tacto y no se sirvieron después
+       (con cualquier día de parida, pedido del Dr. Torterolo), sin descartes. */
+    function vaciaSinServ(a) {
+      return /^vac/i.test(a.result || '') && a.tFecha && a.pFecha && a.tFecha >= a.pFecha && !(a.sFecha && a.sFecha > a.tFecha && !/^celo/i.test(a.toro || ''));
+    }
     function sinServicio(a) {
-      if (a.bTipo || a.rech || a.estado === 'prenada' || a.estado === 'servida' || (a.cat && a.cat !== 'vaca' && a.cat !== 'seca') || !a.pFecha) return null;
+      if (a.bTipo || a.rech || a.estado === 'prenada' || (a.cat && a.cat !== 'vaca' && a.cat !== 'seca') || !a.pFecha) return null;
+      if (vaciaSinServ(a)) return A.diffDays(today(), a.pFecha);
+      if (a.estado === 'servida') return null;
       if (a.sFecha && a.sFecha > a.pFecha && !/^celo/i.test(a.toro || '')) return null;
       var d = A.diffDays(today(), a.pFecha); return d > Math.max(SIN_SERV_ROJO, pevActual() + 20) ? d : null;
     }
@@ -3154,7 +3160,7 @@
         { k: 'secar', t: 'Para secar', s: 'A ' + A.SECADO + ' días o menos del parto, o menos de ' + lt + ' litros' + el(fs), l: listaSecar(fs, lt) },
         { k: 'prep', t: 'Para preparto', s: 'De ' + r[0] + ' a ' + r[1] + ' días al parto' + el(pf), l: listaPreparto() },
         { k: 'tactar', t: 'Para tactar', s: 'Vacas servidas hace ' + A.DX_TAC + ' días o más', l: A.tareas(DB.animales.filter(function (a) { return a.cat !== 'ternera' && a.cat !== 'vaquillona'; }), H, 30).tactar },
-        { k: 'sinserv', t: 'Sin servicio', s: 'Más de ' + Math.max(SIN_SERV_ROJO, pevActual() + 20) + ' días de paridas', rojo: true, l: por(sinServicio) },
+        { k: 'sinserv', t: 'Sin servicio', s: 'Más de ' + Math.max(SIN_SERV_ROJO, pevActual() + 20) + ' días de paridas, o vacías al tacto', rojo: true, l: por(sinServicio) },
         { k: 'atrasados', t: 'Partos atrasados', s: 'Más de ' + ATRASO_DIAS + ' días pasada la fecha', rojo: true, l: por(function (a) { var p = partoAtrasado(a); return p ? p.d : null; }) }];
       var u = {}; L.forEach(function (x) { x.l.forEach(function (y) { u[y.a.rp] = 1; }); });
       return { L: L, n: Object.keys(u).length };
@@ -3171,7 +3177,7 @@
       var x = R.L.filter(function (q) { return q.k === state.hoy; })[0];
       if (x) return volver + '<h1 class="ptitle">' + x.t + '</h1><p class="hoysub">' + x.l.length + (x.l.length === 1 ? ' vaca' : ' vacas') + ' · ' + x.s.charAt(0).toLowerCase() + x.s.slice(1) + '</p>' +
         (x.k === 'atrasados' ? '<p class="secnote">Puede faltar cargar un parto, un aborto o la baja. Revisalas.</p>' : '') +
-        (x.l.length ? '<div class="list">' + x.l.map(function (y) { return rowHTML(y.a, { right: '<span class="when late">' + y.d + ' días</span>', sub: x.k === 'atrasados' ? 'Parto probable ' + A.fmt(partoAtrasado(y.a).pp) : 'Parto ' + A.fmt(y.a.pFecha) + (y.a.tFecha && y.a.tFecha >= y.a.pFecha ? ' · ' + (y.a.result ? esc(y.a.result) : 'tacto') + ' ' + A.fmt(y.a.tFecha).slice(0, 5) : '') }); }).join('') + '</div>' : '<p class="hint">No hay vacas en esta lista.</p>') + pie;
+        (x.l.length ? '<div class="list">' + x.l.map(function (y) { return rowHTML(y.a, { right: '<span class="when late">' + y.d + ' días' + (x.k === 'sinserv' ? ' parida' : '') + '</span>', sub: x.k === 'atrasados' ? 'Parto probable ' + A.fmt(partoAtrasado(y.a).pp) : 'Parto ' + A.fmt(y.a.pFecha) + (y.a.tFecha && y.a.tFecha >= y.a.pFecha ? ' · ' + (y.a.result ? esc(y.a.result) : 'tacto') + ' ' + A.fmt(y.a.tFecha).slice(0, 5) : '') }); }).join('') + '</div>' : '<p class="hint">No hay vacas en esta lista.</p>') + pie;
       return volver + '<h1 class="ptitle hoyt">Hoy</h1><p class="hoysub">' + DIAS[dt.getDay()] + ' ' + dt.getDate() + ' de ' + MESL[dt.getMonth()] + ' · ' + nf(R.n) + (R.n === 1 ? ' animal' : ' animales') + '</p>' +
         '<div class="hoyl">' + R.L.map(function (q) {
           var n = q.l.length;
