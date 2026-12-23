@@ -2483,8 +2483,8 @@
       setP('ppd0', String(r[0])); setP('ppd1', String(r[1])); render();
     }
     function ppOrd() { return state.ppOrd || getP('ppord') || 'parto'; }
-    function listaPreparto() {
-      var f = ppFecha(), r = ppRango(), out = [];
+    function listaPreparto(f) {
+      f = f || ppFecha(); var r = ppRango(), out = [];
       DB.animales.forEach(function (a) {
         if (a.estado !== 'prenada' || (a.cat !== 'vaca' && a.cat !== 'seca' && a.cat !== 'vaquillona') || a.bTipo) return;
         var d = A.derive(a, today()), P = d.partoProb || a.partoProb; if (!P) return;
@@ -3154,11 +3154,12 @@
     }
     function hoyDatos() {
       var por = function (f) { return DB.animales.map(function (a) { var x = f(a); return x == null ? null : { a: a, d: x }; }).filter(Boolean).sort(function (x, y) { return y.d - x.d || numRp(x.a, y.a); }); };
-      var r = ppRango(), pf = ppFecha(), fs = fechaSecado(), lt = secLts(), H = today(), el = function (f) { return f === H ? '' : ' el ' + A.fmt(f).slice(0, 5); };
+      // Hoy es siempre hoy (23/12/2026, Dr. Torterolo): la fecha programada en Para secar o Para preparto no lo cambia (ni se borra)
+      var r = ppRango(), lt = secLts(), H = today();
       // orden pedido por el Dr. Torterolo (23/12/2026)
       var L = [
-        { k: 'secar', t: 'Para secar', s: 'A ' + A.SECADO + ' días o menos del parto, o menos de ' + lt + ' litros' + el(fs), l: listaSecar(fs, lt) },
-        { k: 'prep', t: 'Para preparto', s: 'De ' + r[0] + ' a ' + r[1] + ' días al parto' + el(pf), l: listaPreparto() },
+        { k: 'secar', t: 'Para secar', s: 'A ' + A.SECADO + ' días o menos del parto, o menos de ' + lt + ' litros', l: listaSecar(H, lt) },
+        { k: 'prep', t: 'Para preparto', s: 'De ' + r[0] + ' a ' + r[1] + ' días al parto', l: listaPreparto(H) },
         { k: 'tactar', t: 'Para tactar', s: 'Vacas servidas hace ' + A.DX_TAC + ' días o más', l: A.tareas(DB.animales.filter(function (a) { return a.cat !== 'ternera' && a.cat !== 'vaquillona'; }), H, 30).tactar },
         { k: 'sinserv', t: 'Sin servicio', s: 'Más de ' + Math.max(SIN_SERV_ROJO, pevActual() + 20) + ' días de paridas, o vacías al tacto', rojo: true, l: por(sinServicio) },
         { k: 'atrasados', t: 'Partos atrasados', s: 'Más de ' + ATRASO_DIAS + ' días pasada la fecha', rojo: true, l: por(function (a) { var p = partoAtrasado(a); return p ? p.d : null; }) }];
@@ -3175,9 +3176,26 @@
       var volver = '<button class="backbtn" data-a="hoycerrar"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver</button>';
       var pie = '<p class="cap">Según ' + SRC() + ' del ' + A.fmt(DB.fecha || DB.cargada || H) + '. Lo que se hizo después no aparece hasta cargar un respaldo nuevo.</p>';
       var x = R.L.filter(function (q) { return q.k === state.hoy; })[0];
-      if (x) return volver + '<h1 class="ptitle">' + x.t + '</h1><p class="hoysub">' + x.l.length + (x.l.length === 1 ? ' vaca' : ' vacas') + ' · ' + x.s.charAt(0).toLowerCase() + x.s.slice(1) + '</p>' +
-        (x.k === 'atrasados' ? '<p class="secnote">Puede faltar cargar un parto, un aborto o la baja. Revisalas.</p>' : '') +
-        (x.l.length ? '<div class="list">' + x.l.map(function (y) { return rowHTML(y.a, { right: '<span class="when late">' + y.d + ' días' + (x.k === 'sinserv' ? ' parida' : '') + '</span>', sub: x.k === 'atrasados' ? 'Parto probable ' + A.fmt(partoAtrasado(y.a).pp) : 'Parto ' + A.fmt(y.a.pFecha) + (y.a.tFecha && y.a.tFecha >= y.a.pFecha ? ' · ' + (y.a.result ? esc(y.a.result) : 'tacto') + ' ' + A.fmt(y.a.tFecha).slice(0, 5) : '') }); }).join('') + '</div>' : '<p class="hint">No hay vacas en esta lista.</p>') + pie;
+      if (x) {
+        var secMn = secMin(), fila = function (y) {
+          var a = y.a, o;
+          if (x.k === 'secar') {
+            var l = y.lt != null ? nf(y.lt, 1) + ' lts' : '', pt = postTacto(a), al = pt ? '<span class="alr"><b>' + (pt[1] === 'S' ? 'Preñada + servicio' : 'Preñada + celo') + (pt[0] ? ' ' + A.fmt(pt[0]).slice(0, 5) : '') + '</b>' + ALR_SVG + '</span><br>' : '';
+            o = y.venc ? { right: '<span class="secrt"><span class="secpill pv">Parto vencido</span><span class="when late">hace ' + y.venc + (y.venc === 1 ? ' día' : ' días') + '</span></span>', sub: al + 'Debía parir ' + A.fmt(y.P).slice(0, 5) + (l ? '<br>' + l : '') } :
+              { right: '<span class="secrt"><span class="secpill ' + (y.porF ? 'pp">Por preñez' : 'pl">Por leche') + '</span><span class="when' + (y.porF && y.dp != null ? (y.dp < secMn ? ' late' : ' ok') : '') + '">' + (y.porF ? y.dp + ' días al parto' : l) + '</span></span>', sub: al + (y.P ? 'Parto ' + A.fmt(y.P).slice(0, 5) : 'Preñada') + (y.porF ? (l ? '<br>' + l : '') : y.dp != null && y.dp >= 0 ? '<br>' + y.dp + ' días al parto' : '') };
+          } else if (x.k === 'prep') {
+            var c = ppCat(a), lc = ppLact(a);
+            o = { right: '<span class="secrt"><span class="secpill ' + c[0] + '">' + c[1] + '</span><span class="when">' + y.dp + (y.dp === 1 ? ' día' : ' días') + '</span></span>', sub: 'Parto ' + A.fmt(y.P).slice(0, 5) + (lc ? '<br>' + lc : ''), sinCat: true };
+          } else if (x.k === 'atrasados') o = { right: '<span class="when late">' + y.d + ' días</span>', sub: 'Parto probable ' + A.fmt(partoAtrasado(a).pp) };
+          else o = { right: '<span class="when late">' + y.d + ' días parida</span>', sub: 'Parto ' + A.fmt(a.pFecha) + (a.tFecha && a.tFecha >= a.pFecha ? ' · ' + (a.result ? esc(a.result) : 'tacto') + ' ' + A.fmt(a.tFecha).slice(0, 5) : '') };
+          return rowHTML(a, o);
+        };
+        var fp = x.k === 'secar' ? fechaSecado() : x.k === 'prep' ? ppFecha() : null, nl = x.l.length;
+        var otra = fp ? '<p class="secnote"><button class="lnk" data-hoy="t:' + x.k + '">' + (fp > H ? 'Ver lo programado para el ' + A.fmt(fp).slice(0, 5) : 'Programar otra fecha o enviar la lista') + '</button></p>' : '';
+        return volver + '<h1 class="ptitle">' + x.t + '</h1><p class="hoysub">' + nl + (x.k === 'prep' ? (nl === 1 ? ' animal' : ' animales') : (nl === 1 ? ' vaca' : ' vacas')) + (fp ? ' hoy' : '') + ' · ' + x.s.charAt(0).toLowerCase() + x.s.slice(1) + '</p>' + otra +
+          (x.k === 'atrasados' ? '<p class="secnote">Puede faltar cargar un parto, un aborto o la baja. Revisalas.</p>' : '') +
+          (nl ? '<div class="list">' + x.l.map(fila).join('') + '</div>' : '<p class="hint">No hay vacas en esta lista.</p>') + pie;
+      }
       return volver + '<h1 class="ptitle hoyt">Hoy</h1><p class="hoysub">' + DIAS[dt.getDay()] + ' ' + dt.getDate() + ' de ' + MESL[dt.getMonth()] + ' · ' + nf(R.n) + (R.n === 1 ? ' animal' : ' animales') + '</p>' +
         '<div class="hoyl">' + R.L.map(function (q) {
           var n = q.l.length;
@@ -10835,8 +10853,9 @@
       }
       if ((el = e.target.closest('[data-hoy]'))) {
         var kh = el.dataset.hoy;
-        // Para tactar, secar y preparto abren su lista de Tareas (con sus días, orden y envíos); las otras dos se ven acá
-        if (kh === 'tactar' || kh === 'secar' || kh === 'prep') {
+        // Para tactar abre su lista de Tareas; las demás se ven acá, calculadas a hoy. «t:secar» y «t:prep» van a la lista de Tareas, con su fecha
+        if (kh === 'tactar' || kh === 't:secar' || kh === 't:prep') {
+          kh = kh.replace('t:', '');
           state.desp = {}; state.desp[kh] = true; state.msec = state.msec || {}; state.msec.tareas = 'Para hacer'; setTab('tareas');
           var sh = document.querySelector('[data-desp="' + kh + '"]'); if (sh) sh.closest('section').scrollIntoView({ block: 'start' });
           return;
