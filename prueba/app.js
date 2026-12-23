@@ -896,7 +896,7 @@
       saveTambos();
       PERFIL = { nombre: t.nombre || '', logo: t.logo || '' };
       DB = { animales: [], cargada: null, archivo: '' };
-      state.q = ''; state.rp = null; state.error = ''; state.filtro = 'todas'; state.n = 60; state.hoy = false; state.tab = 'panel';
+      state.q = ''; state.rp = null; state.error = ''; state.filtro = 'todas'; state.n = 60; state.hoy = false; state.panAv = false; state.tab = 'panel';
       state.ini21 = null; state.fsec = null; state.ppF = null; state.pxH = null; state.pev = null; state.insD0 = state.insD1 = state.insR = null; state.insSel = ''; state.abiertas = {};
       state.cat = 'todas';
       try { if (location.hash) location.hash = ''; } catch (e) {}
@@ -1179,7 +1179,7 @@
           busy(false);
           if (state.lnkPend) { var tl = tamboAct(); if (tl) { tl.lnkIn = state.lnkPend; saveTambos(); } state.lnkPend = null; }
           if (state.archPend) { var ta = tamboAct(); if (ta) { ta.arch = state.archPend; saveTambos(); } state.archPend = null; }
-          saveDB(); state.q = ''; state.rp = null; state.error = ''; state.filtro = 'todas'; state.hoy = false; state.tab = 'panel'; state.cat = 'todas';
+          saveDB(); state.q = ''; state.rp = null; state.error = ''; state.filtro = 'todas'; state.hoy = false; state.panAv = false; state.tab = 'panel'; state.cat = 'todas';
           try { location.hash = ''; } catch (e) {}
           render();
           // el nombre queda fijo: el que trae el respaldo
@@ -1462,7 +1462,7 @@
     /* ----- navegación ----- */
     function setTab(t) {
       if (t === 'buscar') state.bInf = false; // Buscar abre siempre en caravanas
-      state.tab = t; state.ctlIdx = 0; state.rp = null; state.informe = false; state.pobl = false; state.voy = false; state.voyLista = null; state.ayu = false; state.hoy = false;
+      state.tab = t; state.ctlIdx = 0; state.rp = null; state.informe = false; state.pobl = false; state.voy = false; state.voyLista = null; state.ayu = false; state.hoy = false; state.panAv = false;
       try { if (location.hash) location.hash = ''; } catch (e) {}
       render(); window.scrollTo(0, 0);
     }
@@ -3257,16 +3257,20 @@
           R.nTactar != null ? n0(R.nTactar) + ' para tactar' : '');
       }
       var hayMal = avisos.some(function (x) { return x[0] === 'mal'; });
-      var res = avisos.length
-        ? '<div class="pres ' + (hayMal ? 'mal' : 'at') + '" role="alert"><span class="pri" aria-hidden="true">⚠</span><div><b>' + (avisos.length === 1 ? '1 indicador para revisar' : avisos.length + ' indicadores para revisar') + '</b>' + avisos.map(function (x) { return '<span>' + x[1] + '</span>'; }).join('') + '</div></div>'
-        : '<div class="pres ok"><span class="pri" aria-hidden="true">✓</span><div><b>Todo en orden</b><span>Los indicadores están bien.</span></div></div>';
+      // aviso plegado (23/12/2026, opción 1): símbolo con la cantidad al lado del título; al tocarlo se despliega. Si está todo bien, no sale nada
+      var nAv = avisos.length, tAv = nAv === 1 ? '1 indicador para revisar' : nAv + ' indicadores para revisar', cAv = hayMal ? 'mal' : 'at';
+      var avb = nAv ? '<button class="avb ' + cAv + '" data-a="panav" aria-expanded="' + !!state.panAv + '" aria-label="' + tAv + '"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 4L2.8 20h18.4L12 4z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M12 10v4.5M12 17v.3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>' + nAv + '</button>' : '';
+      var txAv = '<div><b>' + tAv + '</b>' + avisos.map(function (x) { return '<span>' + x[1] + '</span>'; }).join('') + '</div></div>';
+      var res = nAv && state.panAv ? '<div class="pres ' + cAv + '" role="status">' + txAv : '';
+      // la imagen para compartir lleva siempre el aviso completo, esté o no desplegado en la pantalla
+      state.panPres = nAv ? '<div class="pres ' + cAv + '"><span class="pri" aria-hidden="true">⚠</span>' + txAv : '<div class="pres ok"><span class="pri" aria-hidden="true">✓</span><div><b>Todo en orden</b><span>Los indicadores están bien.</span></div></div>';
       var sanBtn = sanPanelHTML();
       var pinf = state.pinfo === 'ptvac' ? '<section class="card pinfocard"><h3>Vacas preñadas: cómo se calcula</h3>' +
         '<p>Es una foto del rodeo el día del respaldo: vacas en ordeñe y secas preñadas, sobre preñadas más por preñar. Por preñar son las vacas no preñadas, sin descarte programado y con la espera voluntaria cumplida.</p>' +
         '<p><b>La comparación con hace un año</b> es hasta la misma fecha en los dos años, para mirar el mismo período de servicios y confirmaciones. Esa fecha es el servicio más reciente que el último tacto confirmó preñado' + (R.prC ? ' (este año, el ' + A.fmt(R.prC) + ')' : '') + '. En los dos años cuenta como preñada a la vaca que ya se había preñado ese día, aunque el tacto se haya hecho después, si la preñez no se perdió antes.</p>' +
         '<p><b>Por qué no da igual que la preñez de Rodeo › Evolución:</b> miran vacas distintas. El Panel mira solo las vacas que están hoy en el tambo, y cuenta como por preñar a todas las que cumplieron la espera, aunque hayan parido hace poco. Evolución mira las vacas de la zafra, también las que se vendieron o murieron vacías.</p>' +
         '<button class="fchip plain" data-pinfo="ptvac">Cerrar</button></section>' : '';
-      return '<h1 class="ptitle">Panel</h1>' + hoyBtnHTML() + res + '<div class="panel">' + t1 + t2 + t3 + t4 + '</div>' + pinf + sanBtn +
+      return '<div class="ptop"><h1 class="ptitle">Panel</h1>' + avb + '</div>' + res + hoyBtnHTML() + '<div class="panel">' + t1 + t2 + t3 + t4 + '</div>' + pinf + sanBtn +
         '<p class="cap">Según ' + SRC() + ' del ' + A.fmt(R.ref) + '. Tocá un cuadro para ver el detalle. Reproducción: tasa de servicio del último ciclo terminado y concepción del último ciclo con resultados (la máxima si todavía no está tactado); en rojo con servicio menor a 50% o concepción menor a 40%, en amarillo con menos de 60% o 45%. Leche: litros por vaca en ordeñe del último mes con control, contra el mismo mes del año anterior (amarillo 5% menos, rojo 10% menos). Vacas preñadas: vacas en ordeñe y secas preñadas sobre las preñadas más las por preñar (sin descarte y con la espera voluntaria cumplida' + (P.E || P.DS ? '; aparte quedan ' + [P.E ? P.E + ' en espera' : '', P.DS ? P.DS + ' vacías con descarte' : ''].filter(Boolean).join(' y ') : '') + '), contra el promedio del mismo día de los 2 años anteriores' + (R.prAv && R.prAv.length === 2 ? ' (' + R.prAv.map(function (v) { return p0(v); }).join(' y ') + ')' : R.prAv ? ' (con historial de un solo año: ' + p0(R.prAv[0]) + ')' : '') + ' (amarillo 5 puntos menos, rojo 10). Último tacto: último día en que se tactaron 5 vacas en ordeñe o más (no cuentan vaquillonas, secas ni registros sueltos, como un aborto cargado como tacto); amarillo desde 21 días, rojo con más de 30.</p>';
     }
     // Celos perdidos: días entre un celo o servicio y el siguiente de cada animal en la temporada (mismo inicio que los ciclos de 21 días).
@@ -6581,8 +6585,8 @@
     // resumen de visita: los cuatro cuadros del Panel con su semáforo y los avisos
     function compartirPanel() {
       var main = $('#main') || document.querySelector('main'), pan = main && main.querySelector('.panel'); if (!pan) return;
-      var d = document.createElement('div'), pres = main.querySelector('.pres');
-      if (pres) d.appendChild(pres.cloneNode(true));
+      var d = document.createElement('div');
+      d.innerHTML = state.panPres || '';
       var pc = pan.cloneNode(true); pc.style.marginTop = '10px'; d.appendChild(pc);
       shMandar([shHoja('Resumen de visita', 'Visita del ' + A.fmt(today()), '', d, 500)], 'Resumen de visita');
     }
@@ -11039,6 +11043,7 @@
       else if (a === 'ayucerrar') { state.ayu = state.ayu && state.ayu !== 'menu' ? 'menu' : false; render(); window.scrollTo(0, 0); }
       else if (a === 'ayuenv') ayuEnviar(b.dataset.d);
       else if (a === 'ayusug') ayuUsarSug();
+      else if (a === 'panav') { state.panAv = !state.panAv; render(); }
       else if (a === 'hoycerrar') { state.hoy = state.hoy && state.hoy !== 'menu' ? 'menu' : false; render(); window.scrollTo(0, 0); }
       else if (a === 'voy') { state.voy = true; state.voyLista = null; render(); window.scrollTo(0, 0); }
       else if (a === 'voycerrar') { if (state.voyLista) state.voyLista = null; else state.voy = false; render(); window.scrollTo(0, 0); }
