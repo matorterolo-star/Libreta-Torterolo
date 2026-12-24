@@ -3,6 +3,10 @@
   'use strict';
 
   var GEST = 283, SECADO = 60, DX_MIN = 35;
+  // días de servida para tactar (23/12/2026, Dr. Torterolo): los que se escriben en la Lista para revisación; 35 si no se puso nada.
+  // DX_MIN queda solo para el corte de las proyecciones, que no se mueve con esto.
+  var DX_TAC = 35;
+  function setDxTac(n) { n = Math.round(+n); DX_TAC = n >= 1 && n <= 999 ? n : DX_MIN; api.DX_TAC = DX_TAC; }
   /* resultado de un servicio, una sola regla para toda la app (22/12/2026, Dr. Torterolo):
      · preñó: el último servicio antes de un tacto preñada (sin mínimo de días: un tacto preñada a los 24 días vale);
      · falló: si después hubo otro servicio o un celo (repitió), sin esperar al tacto; o un tacto vacía hecho al menos DXR
@@ -73,7 +77,7 @@
       if (o.partoProb) o.secado = addDays(o.partoProb, -SECADO);
     } else if (esServicio(a)) {
       o.servDespuesTacto = !!(a.tFecha && a.sFecha > a.tFecha);
-      if ((!a.tFecha || a.tFecha < a.sFecha) && o.diasServ >= DX_MIN) o.pendienteTacto = true;
+      if ((!a.tFecha || a.tFecha < a.sFecha) && o.diasServ >= DX_TAC) o.pendienteTacto = true;
     }
     return o;
   }
@@ -125,6 +129,20 @@
     secar.sort(function (x, y) { return x.dias - y.dias; });
     partos.sort(function (x, y) { return x.dias - y.dias; });
     return { tactar: tactar, secar: secar, partos: partos };
+  }
+  /* Partos por mes: hasta dónde está completa (23/12/2026, regla del Dr. Torterolo). Va hasta lo confirmado por tacto; el último mes con
+     partos confirmados sale incompleto si todavía pueden parir en él vacas servidas que no se confirmaron porque no dieron los días.
+     Los meses de atrás quedan completos (las sueltas no se toman en cuenta). Devuelve el último mes completo, AAAA-MM. */
+  function mesPartosCompleto(animales, hoy, ref) {
+    var ult = null, pend = {};
+    animales.forEach(function (a) {
+      if (a.cat === 'ternera') return;
+      if (a.estado === 'prenada') { var P = derive(a, hoy).partoProb; if (P && P >= hoy && (!ult || P > ult)) ult = P; }
+      else if (a.estado === 'servida' && a.sFecha) pend[addDays(a.sFecha, GEST).slice(0, 7)] = 1;
+    });
+    if (!ult) return addDays(hoy.slice(0, 7) + '-01', -1).slice(0, 7);
+    var m = ult.slice(0, 7), y = +m.slice(0, 4), n = +m.slice(5, 7), fin = addDays((n === 12 ? y + 1 : y) + '-' + pad(n === 12 ? 1 : n + 1) + '-01', -1);
+    return pend[m] || fin > addDays(ref, GEST) ? addDays(m + '-01', -1).slice(0, 7) : m;
   }
   // Proyección del rodeo adulto a mitad de cada mes: en ordeñe, secas (secado hasta 30 días antes del parto) y preparto (30 días antes del parto).
   // Vaquillonas preñadas entran al preparto 30 días antes del parto y después pasan a ordeñe. No descuenta descartes ni muertes.
@@ -821,7 +839,7 @@
     });
     return { vacas: U, por: por, n: U.length, k: n, prom: { rel: R.rel.m, da: R.da.m } };
   }
-  var api = { iepVale: iepVale, repitio: repitio, perdioPren: perdioPren, setDxRes: setDxRes, dxRes: function () { return DXR; }, antesDx: antesDx, setTactoHasta: setTactoHasta, MESES: MESES, indice: indice, promesa: promesa, lineaVida: lineaVida, ciclos21: ciclos21, zafraPren: zafraPren, pren150: pren150, servRes: servRes, servDet: servDet, setSecado: setSecado, proyeccion: proyeccion, PREPARTO: PREPARTO, derive: derive, search: search, conteo: conteo, tareas: tareas, resumen: resumen, fmt: fmt, rel: rel, diffDays: diffDays, addDays: addDays, ymd: ymd, GEST: GEST, setGest: setGest, SECADO: SECADO, DX_MIN: DX_MIN };
+  var api = { iepVale: iepVale, repitio: repitio, perdioPren: perdioPren, setDxRes: setDxRes, dxRes: function () { return DXR; }, antesDx: antesDx, setTactoHasta: setTactoHasta, MESES: MESES, indice: indice, promesa: promesa, lineaVida: lineaVida, ciclos21: ciclos21, zafraPren: zafraPren, pren150: pren150, servRes: servRes, servDet: servDet, setSecado: setSecado, proyeccion: proyeccion, mesPartosCompleto: mesPartosCompleto, PREPARTO: PREPARTO, derive: derive, search: search, conteo: conteo, tareas: tareas, resumen: resumen, fmt: fmt, rel: rel, diffDays: diffDays, addDays: addDays, ymd: ymd, GEST: GEST, setGest: setGest, SECADO: SECADO, DX_MIN: DX_MIN, DX_TAC: DX_TAC, setDxTac: setDxTac };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof document !== 'undefined') initUI(api);
 
@@ -892,7 +910,7 @@
       saveTambos();
       PERFIL = { nombre: t.nombre || '', logo: t.logo || '' };
       DB = { animales: [], cargada: null, archivo: '' };
-      state.q = ''; state.rp = null; state.error = ''; state.filtro = 'todas'; state.n = 60; state.tab = 'panel';
+      state.q = ''; state.rp = null; state.error = ''; state.filtro = 'todas'; state.n = 60; state.hoy = false; state.panAv = false; state.tab = 'panel';
       state.ini21 = null; state.fsec = null; state.ppF = null; state.pxH = null; state.pev = null; state.insD0 = state.insD1 = state.insR = null; state.insSel = ''; state.abiertas = {};
       state.cat = 'todas';
       try { if (location.hash) location.hash = ''; } catch (e) {}
@@ -987,7 +1005,7 @@
       abrirTambo(id).then(function () { busy(false); render(); window.scrollTo(0, 0); toast((PERFIL.nombre || 'Tambo') + ': ' + DB.animales.length + ' animales'); });
     }
     /* ----- inicio del modo veterinario: aparece al abrir la app; desde ahí se elige el tambo ----- */
-    function irInicio() { closeSheet(); closeSheetT(); state.inicio = true; state.pobl = false; state.informe = false; state.rp = null; try { if (location.hash) location.hash = ''; } catch (e) {} render(); window.scrollTo(0, 0); }
+    function irInicio() { closeSheet(); closeSheetT(); state.inicio = true; state.hoy = false; state.pobl = false; state.informe = false; state.rp = null; try { if (location.hash) location.hash = ''; } catch (e) {} render(); window.scrollTo(0, 0); }
     function inicioHTML() {
       var fecha = new Date().toLocaleDateString('es-UY', { weekday: 'long', day: 'numeric', month: 'long' });
       // siempre en orden alfabético (dic 2026); "último" marca el tambo abierto más recientemente
@@ -1175,7 +1193,7 @@
           busy(false);
           if (state.lnkPend) { var tl = tamboAct(); if (tl) { tl.lnkIn = state.lnkPend; saveTambos(); } state.lnkPend = null; }
           if (state.archPend) { var ta = tamboAct(); if (ta) { ta.arch = state.archPend; saveTambos(); } state.archPend = null; }
-          saveDB(); state.q = ''; state.rp = null; state.error = ''; state.filtro = 'todas'; state.tab = 'panel'; state.cat = 'todas';
+          saveDB(); state.q = ''; state.rp = null; state.error = ''; state.filtro = 'todas'; state.hoy = false; state.panAv = false; state.tab = 'panel'; state.cat = 'todas';
           try { location.hash = ''; } catch (e) {}
           render();
           // el nombre queda fijo: el que trae el respaldo
@@ -1458,7 +1476,7 @@
     /* ----- navegación ----- */
     function setTab(t) {
       if (t === 'buscar') state.bInf = false; // Buscar abre siempre en caravanas
-      state.tab = t; state.ctlIdx = 0; state.rp = null; state.informe = false; state.pobl = false; state.voy = false; state.voyLista = null; state.ayu = false;
+      state.tab = t; state.ctlIdx = 0; state.rp = null; state.informe = false; state.pobl = false; state.voy = false; state.voyLista = null; state.ayu = false; state.hoy = false; state.panAv = false;
       try { if (location.hash) location.hash = ''; } catch (e) {}
       render(); window.scrollTo(0, 0);
     }
@@ -1800,8 +1818,8 @@
       var hoy = today(), pp = A.derive(a, hoy).partoProb || a.partoProb; if (!pp) return false;
       var d = A.diffDays(pp, hoy); return d >= 0 && d <= A.PREPARTO;
     }
-    // preñada con el parto probable vencido hace más de 30 días (solo modo veterinario): dato a revisar con el productor
-    var ATRASO_DIAS = 30;
+    // preñada con el parto probable vencido hace más de ATRASO_DIAS días (solo modo veterinario): dato a revisar con el productor
+    var ATRASO_DIAS = 21; // 21 desde el 23/12/2026 (antes 30)
     function partoAtrasado(a) {
       if (a.estado !== 'prenada' || (a.cat !== 'vaca' && a.cat !== 'seca')) return null;
       var hoy = today(), pp = A.derive(a, hoy).partoProb || a.partoProb; if (!pp) return null;
@@ -2330,7 +2348,7 @@
       return '<h1 class="ptitle">Tareas</h1>' + (esVet() ? '<button class="voyent" data-a="voy"><span><b>Voy mañana ' + VTAG + '</b><small>Lo que hay que ver en la visita de mañana</small></span><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' : '') + '<button class="voyent ayuent" data-a="ayu"><span><b>Yo te ayudo</b><small>Programar secados y entradas a preparto</small></span><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' + grp('Para hacer',
         (function () {
           var rowT = function (x) { return rowHTML(x.a, { right: '<span class="when late">hace ' + x.dias + ' días</span>', sub: 'Servicio ' + A.fmt(x.fecha) + (x.a.toro && !/^celo/i.test(x.a.toro) ? ' · ' + esc(limpiaToro(x.a.toro)) : '') }); };
-          var nota = 'Servidas hace ' + A.DX_MIN + ' días o más, sin tacto posterior.';
+          var nota = 'Servidas hace ' + A.DX_TAC + ' días o más, sin tacto posterior.';
           var vq = t.tactar.filter(function (x) { return x.a.cat === 'vaquillona'; }), vc = t.tactar.filter(function (x) { return x.a.cat !== 'vaquillona'; });
           return secTareas('tactar', 'Para tactar · vacas', nota, vc, rowT, 'No hay vacas pendientes de tacto.') +
             secTareas('tactarvq', 'Para tactar · vaquillonas', nota, vq, rowT, 'No hay vaquillonas pendientes de tacto.');
@@ -2479,8 +2497,8 @@
       setP('ppd0', String(r[0])); setP('ppd1', String(r[1])); render();
     }
     function ppOrd() { return state.ppOrd || getP('ppord') || 'parto'; }
-    function listaPreparto() {
-      var f = ppFecha(), r = ppRango(), out = [];
+    function listaPreparto(f) {
+      f = f || ppFecha(); var r = ppRango(), out = [];
       DB.animales.forEach(function (a) {
         if (a.estado !== 'prenada' || (a.cat !== 'vaca' && a.cat !== 'seca' && a.cat !== 'vaquillona') || a.bTipo) return;
         var d = A.derive(a, today()), P = d.partoProb || a.partoProb; if (!P) return;
@@ -2658,7 +2676,7 @@
     }
     // hasta dónde los datos son reales: preñeces confirmadas por tacto a la fecha de los datos
     function limReal() { var ref = DB.fuente === 'syscaw' ? (DB.fecha || today()) : (DB.cargada || today()); return A.addDays(ref, A.GEST - A.DX_MIN); }
-    function mesReal(m) { return !m.key || m.key < limReal().slice(0, 7); }
+    function mesReal(m) { return !m.key || m.key <= A.mesPartosCompleto(DB.animales, today(), DB.fuente === 'syscaw' ? (DB.fecha || today()) : (DB.cargada || today())); }
     /* ----- simulación de descartes -----
        Aprende del tambo con qué litros salieron las vacas vendidas en los últimos 24 meses (último control dentro de los 60 días
        antes de la salida; mediana). Cada vaca en ordeñe con descarte programado o vacía sigue su curva (pendiente de sus últimos
@@ -3083,7 +3101,7 @@
     }
     function panelDatos() {
       var ini = inicio21(), pev = pevActual(), ref = DB.fecha || today();
-      var k = (DB.guardada || 0) + '|' + A.dxRes() + '|' + (DB.sel ? DB.sel.join(',') : '') + '|' + DB.animales.length + '|' + ini + '|' + pev + '|' + ref + '|' + today();
+      var k = (DB.guardada || 0) + '|' + A.dxRes() + '|' + (DB.sel ? DB.sel.join(',') : '') + '|' + DB.animales.length + '|' + ini + '|' + pev + '|' + ref + '|' + today() + '|' + A.DX_TAC;
       if (PANC.k === k) return PANC.r;
       var R = { ref: ref, ini: ini, fin: finTemporada(ini) };
       // 1) reproducción cada 21 días: último ciclo terminado (servicio) y último ciclo con resultados (concepción)
@@ -3134,6 +3152,70 @@
       return R;
     }
     var SEM = { v: 'ok', a: 'at', r: 'mal', g: 'nd' };
+    /* ----- Hoy (23/12/2026, opción A): botón arriba del Panel que junta las listas del día. No calcula nada propio: usa las
+       mismas listas de Tareas (Para tactar, Para secar, Para preparto, Partos atrasados). Lo único nuevo es «Sin servicio»:
+       paridas hace más de SIN_SERV_ROJO días sin servicio, la misma regla de la franja roja de la ficha, más las que dieron vacías al tacto y no se sirvieron después
+       (con cualquier día de parida, pedido del Dr. Torterolo), sin descartes. */
+    function vaciaSinServ(a) {
+      return /^vac/i.test(a.result || '') && a.tFecha && a.pFecha && a.tFecha >= a.pFecha && !(a.sFecha && a.sFecha > a.tFecha && !/^celo/i.test(a.toro || ''));
+    }
+    function sinServicio(a) {
+      if (a.bTipo || a.rech || a.estado === 'prenada' || (a.cat && a.cat !== 'vaca' && a.cat !== 'seca') || !a.pFecha) return null;
+      if (vaciaSinServ(a)) return A.diffDays(today(), a.pFecha);
+      if (a.estado === 'servida') return null;
+      if (a.sFecha && a.sFecha > a.pFecha && !/^celo/i.test(a.toro || '')) return null;
+      var d = A.diffDays(today(), a.pFecha); return d > Math.max(SIN_SERV_ROJO, pevActual() + 20) ? d : null;
+    }
+    function hoyDatos() {
+      var por = function (f) { return DB.animales.map(function (a) { var x = f(a); return x == null ? null : { a: a, d: x }; }).filter(Boolean).sort(function (x, y) { return y.d - x.d || numRp(x.a, y.a); }); };
+      // Hoy es siempre hoy (23/12/2026, Dr. Torterolo): la fecha programada en Para secar o Para preparto no lo cambia (ni se borra)
+      var r = ppRango(), lt = secLts(), H = today();
+      // orden pedido por el Dr. Torterolo (23/12/2026)
+      var L = [
+        { k: 'secar', t: 'Para secar', s: 'A ' + A.SECADO + ' días o menos del parto, o menos de ' + lt + ' litros', l: listaSecar(H, lt) },
+        { k: 'prep', t: 'Para preparto', s: 'De ' + r[0] + ' a ' + r[1] + ' días al parto', l: listaPreparto(H) },
+        { k: 'tactar', t: 'Para tactar', s: 'Vacas servidas hace ' + A.DX_TAC + ' días o más', l: A.tareas(DB.animales.filter(function (a) { return a.cat !== 'ternera' && a.cat !== 'vaquillona'; }), H, 30).tactar },
+        { k: 'sinserv', t: 'Sin servicio', s: 'Más de ' + Math.max(SIN_SERV_ROJO, pevActual() + 20) + ' días de paridas, o vacías al tacto', rojo: true, l: por(sinServicio) },
+        { k: 'atrasados', t: 'Partos atrasados', s: 'Más de ' + ATRASO_DIAS + ' días pasada la fecha', rojo: true, l: por(function (a) { var p = partoAtrasado(a); return p ? p.d : null; }) }];
+      var u = {}; L.forEach(function (x) { x.l.forEach(function (y) { u[y.a.rp] = 1; }); });
+      return { L: L, n: Object.keys(u).length };
+    }
+    function hoyBtnHTML() {
+      var n = 0; try { n = hoyDatos().n; } catch (e) { return ''; }
+      return '<button class="voyent hoyent" data-hoy="menu"><span><b>Hoy</b><small>' + (n ? nf(n) + (n === 1 ? ' animal' : ' animales') + ' para atender' : 'Nada pendiente') + '</small></span><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+    }
+    function hoyHTML() {
+      var R = hoyDatos(), H = today(), dt = new Date(H + 'T12:00:00');
+      var DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'], MESL = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'setiembre', 'octubre', 'noviembre', 'diciembre'];
+      var volver = '<button class="backbtn" data-a="hoycerrar"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver</button>';
+      var pie = '<p class="cap">Según ' + SRC() + ' del ' + A.fmt(DB.fecha || DB.cargada || H) + '. Lo que se hizo después no aparece hasta cargar un respaldo nuevo.</p>';
+      var x = R.L.filter(function (q) { return q.k === state.hoy; })[0];
+      if (x) {
+        var secMn = secMin(), fila = function (y) {
+          var a = y.a, o;
+          if (x.k === 'secar') {
+            var l = y.lt != null ? nf(y.lt, 1) + ' lts' : '', pt = postTacto(a), al = pt ? '<span class="alr"><b>' + (pt[1] === 'S' ? 'Preñada + servicio' : 'Preñada + celo') + (pt[0] ? ' ' + A.fmt(pt[0]).slice(0, 5) : '') + '</b>' + ALR_SVG + '</span><br>' : '';
+            o = y.venc ? { right: '<span class="secrt"><span class="secpill pv">Parto vencido</span><span class="when late">hace ' + y.venc + (y.venc === 1 ? ' día' : ' días') + '</span></span>', sub: al + 'Debía parir ' + A.fmt(y.P).slice(0, 5) + (l ? '<br>' + l : '') } :
+              { right: '<span class="secrt"><span class="secpill ' + (y.porF ? 'pp">Por preñez' : 'pl">Por leche') + '</span><span class="when' + (y.porF && y.dp != null ? (y.dp < secMn ? ' late' : ' ok') : '') + '">' + (y.porF ? y.dp + ' días al parto' : l) + '</span></span>', sub: al + (y.P ? 'Parto ' + A.fmt(y.P).slice(0, 5) : 'Preñada') + (y.porF ? (l ? '<br>' + l : '') : y.dp != null && y.dp >= 0 ? '<br>' + y.dp + ' días al parto' : '') };
+          } else if (x.k === 'prep') {
+            var c = ppCat(a), lc = ppLact(a);
+            o = { right: '<span class="secrt"><span class="secpill ' + c[0] + '">' + c[1] + '</span><span class="when">' + y.dp + (y.dp === 1 ? ' día' : ' días') + '</span></span>', sub: 'Parto ' + A.fmt(y.P).slice(0, 5) + (lc ? '<br>' + lc : ''), sinCat: true };
+          } else if (x.k === 'atrasados') o = { right: '<span class="when late">' + y.d + ' días</span>', sub: 'Parto probable ' + A.fmt(partoAtrasado(a).pp) };
+          else o = { right: '<span class="when late">' + y.d + ' días parida</span>', sub: 'Parto ' + A.fmt(a.pFecha) + (a.tFecha && a.tFecha >= a.pFecha ? ' · ' + (a.result ? esc(a.result) : 'tacto') + ' ' + A.fmt(a.tFecha).slice(0, 5) : '') };
+          return rowHTML(a, o);
+        };
+        var fp = x.k === 'secar' ? fechaSecado() : x.k === 'prep' ? ppFecha() : null, nl = x.l.length;
+        var otra = fp ? '<p class="secnote"><button class="lnk" data-hoy="t:' + x.k + '">' + (fp > H ? 'Ver lo programado para el ' + A.fmt(fp).slice(0, 5) : 'Programar otra fecha o enviar la lista') + '</button></p>' : '';
+        return volver + '<h1 class="ptitle">' + x.t + '</h1><p class="hoysub">' + nl + (x.k === 'prep' ? (nl === 1 ? ' animal' : ' animales') : (nl === 1 ? ' vaca' : ' vacas')) + (fp ? ' hoy' : '') + ' · ' + x.s.charAt(0).toLowerCase() + x.s.slice(1) + '</p>' + otra +
+          (x.k === 'atrasados' ? '<p class="secnote">Puede faltar cargar un parto, un aborto o la baja. Revisalas.</p>' : '') +
+          (nl ? '<div class="list">' + x.l.map(fila).join('') + '</div>' : '<p class="hint">No hay vacas en esta lista.</p>') + pie;
+      }
+      return volver + '<h1 class="ptitle hoyt">Hoy</h1><p class="hoysub">' + DIAS[dt.getDay()] + ' ' + dt.getDate() + ' de ' + MESL[dt.getMonth()] + ' · ' + nf(R.n) + (R.n === 1 ? ' animal' : ' animales') + '</p>' +
+        '<div class="hoyl">' + R.L.map(function (q) {
+          var n = q.l.length;
+          return '<button class="hoyr' + (q.rojo && n ? ' mal' : '') + (n ? '' : ' cero') + '" data-hoy="' + q.k + '"><b class="hoyn">' + nf(n) + '</b><span><b>' + q.t + '</b><small>' + q.s + '</small>' + (n ? '<em>' + q.l.slice(0, 4).map(function (y) { return esc(y.a.rp); }).join(' · ') + (n > 4 ? ' …' : '') + '</em>' : '') + '</span><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+        }).join('') + '</div>' + pie;
+    }
     // Panel en tablero 2×2: un número grande por indicador, semáforo y una línea de comparación; arriba, el resumen de lo que hay que revisar
     function panelHTML() {
       var R = panelDatos(), n0 = function (x) { return x == null ? '–' : nf(Math.round(x)); }, p0 = function (x) { return x == null ? '–' : Math.round(x) + '%'; };
@@ -3189,16 +3271,20 @@
           R.nTactar != null ? n0(R.nTactar) + ' para tactar' : '');
       }
       var hayMal = avisos.some(function (x) { return x[0] === 'mal'; });
-      var res = avisos.length
-        ? '<div class="pres ' + (hayMal ? 'mal' : 'at') + '" role="alert"><span class="pri" aria-hidden="true">⚠</span><div><b>' + (avisos.length === 1 ? '1 indicador para revisar' : avisos.length + ' indicadores para revisar') + '</b>' + avisos.map(function (x) { return '<span>' + x[1] + '</span>'; }).join('') + '</div></div>'
-        : '<div class="pres ok"><span class="pri" aria-hidden="true">✓</span><div><b>Todo en orden</b><span>Los indicadores están bien.</span></div></div>';
+      // aviso plegado (23/12/2026, opción 1): símbolo con la cantidad al lado del título; al tocarlo se despliega. Si está todo bien, no sale nada
+      var nAv = avisos.length, tAv = nAv === 1 ? '1 indicador para revisar' : nAv + ' indicadores para revisar', cAv = hayMal ? 'mal' : 'at';
+      var avb = nAv ? '<button class="avb ' + cAv + '" data-a="panav" aria-expanded="' + !!state.panAv + '" aria-label="' + tAv + '"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 4L2.8 20h18.4L12 4z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M12 10v4.5M12 17v.3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>' + nAv + '</button>' : '';
+      var txAv = '<div><b>' + tAv + '</b>' + avisos.map(function (x) { return '<span>' + x[1] + '</span>'; }).join('') + '</div></div>';
+      var res = nAv && state.panAv ? '<div class="pres ' + cAv + '" role="status">' + txAv : '';
+      // la imagen para compartir lleva siempre el aviso completo, esté o no desplegado en la pantalla
+      state.panPres = nAv ? '<div class="pres ' + cAv + '"><span class="pri" aria-hidden="true">⚠</span>' + txAv : '<div class="pres ok"><span class="pri" aria-hidden="true">✓</span><div><b>Todo en orden</b><span>Los indicadores están bien.</span></div></div>';
       var sanBtn = sanPanelHTML();
       var pinf = state.pinfo === 'ptvac' ? '<section class="card pinfocard"><h3>Vacas preñadas: cómo se calcula</h3>' +
         '<p>Es una foto del rodeo el día del respaldo: vacas en ordeñe y secas preñadas, sobre preñadas más por preñar. Por preñar son las vacas no preñadas, sin descarte programado y con la espera voluntaria cumplida.</p>' +
         '<p><b>La comparación con hace un año</b> es hasta la misma fecha en los dos años, para mirar el mismo período de servicios y confirmaciones. Esa fecha es el servicio más reciente que el último tacto confirmó preñado' + (R.prC ? ' (este año, el ' + A.fmt(R.prC) + ')' : '') + '. En los dos años cuenta como preñada a la vaca que ya se había preñado ese día, aunque el tacto se haya hecho después, si la preñez no se perdió antes.</p>' +
         '<p><b>Por qué no da igual que la preñez de Rodeo › Evolución:</b> miran vacas distintas. El Panel mira solo las vacas que están hoy en el tambo, y cuenta como por preñar a todas las que cumplieron la espera, aunque hayan parido hace poco. Evolución mira las vacas de la zafra, también las que se vendieron o murieron vacías.</p>' +
         '<button class="fchip plain" data-pinfo="ptvac">Cerrar</button></section>' : '';
-      return '<h1 class="ptitle">Panel</h1>' + res + '<div class="panel">' + t1 + t2 + t3 + t4 + '</div>' + pinf + sanBtn +
+      return '<div class="ptop"><h1 class="ptitle">Panel</h1>' + avb + '</div>' + res + hoyBtnHTML() + '<div class="panel">' + t1 + t2 + t3 + t4 + '</div>' + pinf + sanBtn +
         '<p class="cap">Según ' + SRC() + ' del ' + A.fmt(R.ref) + '. Tocá un cuadro para ver el detalle. Reproducción: tasa de servicio del último ciclo terminado y concepción del último ciclo con resultados (la máxima si todavía no está tactado); en rojo con servicio menor a 50% o concepción menor a 40%, en amarillo con menos de 60% o 45%. Leche: litros por vaca en ordeñe del último mes con control, contra el mismo mes del año anterior (amarillo 5% menos, rojo 10% menos). Vacas preñadas: vacas en ordeñe y secas preñadas sobre las preñadas más las por preñar (sin descarte y con la espera voluntaria cumplida' + (P.E || P.DS ? '; aparte quedan ' + [P.E ? P.E + ' en espera' : '', P.DS ? P.DS + ' vacías con descarte' : ''].filter(Boolean).join(' y ') : '') + '), contra el promedio del mismo día de los 2 años anteriores' + (R.prAv && R.prAv.length === 2 ? ' (' + R.prAv.map(function (v) { return p0(v); }).join(' y ') + ')' : R.prAv ? ' (con historial de un solo año: ' + p0(R.prAv[0]) + ')' : '') + ' (amarillo 5 puntos menos, rojo 10). Último tacto: último día en que se tactaron 5 vacas en ordeñe o más (no cuentan vaquillonas, secas ni registros sueltos, como un aborto cargado como tacto); amarillo desde 21 días, rojo con más de 30.</p>';
     }
     // Celos perdidos: días entre un celo o servicio y el siguiente de cada animal en la temporada (mismo inicio que los ciclos de 21 días).
@@ -5901,13 +5987,14 @@
     // ----- rinde de cada lactancia (nov 2026): cada lactancia cerrada contra las lactancias cerradas del tambo con su mismo número
     // (5ª o más juntas; si son pocas, con la 4ª), en kg de sólidos si el respaldo trae grasa y proteína (tambos con varias razas)
     // y si no en litros a 305 días. La lactancia en curso, contra lo que llevan por día las vacas en ordeñe de su número con días en leche parecidos.
-    // Rojo: menos del corte (por defecto 75% del promedio); ámbar: hasta 90%; verde: 90% o más.
-    var RIND = null, RIND_DEF = 75, RIND_VERDE = 90, RIND_VOTO = 100;
-    function rindCorte() { var v = parseInt(getP('rindcorte'), 10); return v >= 60 && v <= 80 ? v : RIND_DEF; }
+    // Rojo: menos de RIND_ROJO; ámbar: hasta 90%; verde: 90% o más.
+    var RIND = null, RIND_ROJO = 75, RIND_VERDE = 90, RIND_VOTO = 100;
+    // Siempre abajo (23/12/2026, Dr. Torterolo): sin botones; siempre todas las vacas malas, de la más mala a la menos mala, con el promedio
+    // de sus lactancias al lado, hasta RIND_HASTA %. Los puntos tienen color fijo (rojo: menos de 75%; ámbar: hasta 90%).
+    var RIND_HASTA = 85;
     function rindOrd(n) { return n + 'ª'; }
     function rinde() {
-      var corte = rindCorte();
-      if (RIND && RIND.db === DB && RIND.corte === corte) return RIND;
+      if (RIND && RIND.db === DB) return RIND;
       var L = [], H = DB.hist || {};
       (DB.animales || []).forEach(function (a) { var h = H[a.rp]; if (h && h.la && h.la.length) L.push({ a: a, h: h }); });
       (DB.bajas || []).forEach(function (b) { var h = H[b.key]; if (h && h.la && h.la.length) L.push({ a: b, h: h, baja: true }); });
@@ -5961,7 +6048,7 @@
       var nomG = function (O, k) { return k === 5 ? '5ª o más' : k === 4 && O[4] && O[4].some(function (y) { return y.n >= 5; }) ? '4ª o más' : rindOrd(k); };
       var un = sol ? 'kg de sólidos' : 'litros', fmtV = function (v) { return nf(v) + ' ' + un; };
       var M = new Map(), put = function (h, r) { var q = M.get(h); if (!q) M.set(h, q = {}); q[r.n] = r; };
-      var col = function (pc) { return pc < corte ? 'r' : pc < RIND_VERDE ? 'a' : 'g'; };
+      var col = function (pc) { return pc < RIND_ROJO ? 'r' : pc < RIND_VERDE ? 'a' : 'g'; };
       Object.keys(C).forEach(function (k) {
         var G = C[k];
         G.forEach(function (y) {
@@ -5981,7 +6068,7 @@
           put(y.h, { n: y.n, pc: pc, c: col(pc), curso: true, d: y.d, tip: 'Lactancia ' + y.n + ', en curso (' + y.d + ' días en leche): ' + pc + '% de la vaca del medio de las vacas en ordeñe de ' + nomG(E, +k) + ' lactancia con días en leche parecidos (' + nf(y.v, sol ? 2 : 1) + ' contra ' + nf(m, sol ? 2 : 1) + ' ' + un + ' por día).' + (y.d < RIND_VOTO ? ' Todavía no cuenta para el listado: cuenta desde los ' + RIND_VOTO + ' días en leche.' : '') });
         });
       });
-      RIND = { db: DB, corte: corte, sol: sol, hayAn: !!(IR && IR.hayAn), M: M };
+      RIND = { db: DB, sol: sol, hayAn: !!(IR && IR.hayAn), M: M };
       return RIND;
     }
     function rindDot(r, tip) {
@@ -5990,19 +6077,24 @@
     var RIND_CSS = '<style>.rdot{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-left:7px;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent}' +
       '.rdot.r{background:#D64541}.rdot.a{background:#E8A317}.rdot.g{background:#2E9E5B}.rdot.cur{background:transparent;border:2px dashed}.rdot.cur.r{border-color:#D64541}.rdot.cur.a{border-color:#E8A317}.rdot.cur.g{border-color:#2E9E5B}' +
       '.rdot.sel{box-shadow:0 0 0 4px rgba(214,69,65,.18)}.rtip{background:var(--navy);color:var(--on-navy);border-radius:10px;padding:9px 12px;font-size:13px;line-height:1.45;margin:10px 0 0}' +
-      '.rdots{display:inline-flex;gap:5px;align-items:center}.rdots .rdot{margin:0;cursor:default}.rleg{font-size:12px;color:var(--muted);margin:8px 0 0}.rleg .rdot{margin:0 4px 0 10px;cursor:default}.rleg .rdot:first-child{margin-left:0}</style>';
+      ''+
+      '.rpct{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}.rpct.r{color:var(--vacia)}.rpct.a{color:var(--apta)}.rdots{display:inline-flex;gap:5px;align-items:center}.rdots .rdot{margin:0;cursor:default}.rleg{font-size:12px;color:var(--muted);margin:8px 0 0}.rleg .rdot{margin:0 4px 0 10px;cursor:default}.rleg .rdot:first-child{margin-left:0}</style>';
     function rindLeyenda() { return '<p class="rleg"><span class="rdot g"></span>bien<span class="rdot a"></span>justa<span class="rdot r"></span>baja · punteado: en curso</p>'; }
-    // vacas del tambo con punto rojo en la mayoría de sus lactancias (contando la que está en curso)
-    function rindLista() {
+    // vacas del tambo que estuvieron abajo (menos de 90%) en más de la mitad de sus lactancias, contando la que está en curso desde los
+    // 100 días, con un promedio de hasta «corte»; de la más mala a la menos mala
+    function rindLista(corte) {
+      corte = corte || RIND_HASTA;
       var R = rinde(), out = [];
       (DB.animales || []).forEach(function (a) {
         if (a.cat && a.cat !== 'vaca' && a.cat !== 'seca') return;
         var h = DB.hist && DB.hist[a.rp], q = h && R.M.get(h); if (!q) return;
         var D = Object.keys(q).map(Number).sort(function (x, y) { return x - y; }).map(function (n) { return q[n]; });
-        var V = D.filter(function (r) { return !r.curso || r.d >= RIND_VOTO; }), rojos = V.filter(function (r) { return r.c === 'r'; }).length;
-        if (V.length >= 2 && rojos * 2 > V.length) out.push({ a: a, D: D });
+        var V = D.filter(function (r) { return !r.curso || r.d >= RIND_VOTO; }), abajo = V.filter(function (r) { return r.c !== 'g'; }).length;
+        if (V.length < 2 || abajo * 2 <= V.length) return;
+        var m = Math.round(V.reduce(function (s, r) { return s + r.pc; }, 0) / V.length);
+        if (m <= corte) out.push({ a: a, D: D, m: m, ab: abajo, nl: V.length });
       });
-      return out.sort(function (x, y) { return numRp(x.a, y.a); });
+      return out.sort(function (x, y) { return x.m - y.m || numRp(x.a, y.a); });
     }
     // ----- visor de Siempre abajo (opción A): la curva de la vaca en una lactancia contra la de sus compañeras del mismo número
     // (franja de la mitad del medio, P25 a P75, y la vaca del medio), con los controles lecheros del respaldo, en litros
@@ -6082,7 +6174,7 @@
     // ficha: franja "Siempre abajo" al pie del encabezado (opción C), con los puntos de sus lactancias; abre el visor de esa vaca
     function rindFranja(a) {
       if (!DB.hist || (a.cat !== 'vaca' && a.cat !== 'seca')) return '';
-      var x = rindLista().filter(function (y) { return y.a.rp === a.rp; })[0]; if (!x) return '';
+      var x = rindLista(RIND_ROJO).filter(function (y) { return y.a.rp === a.rp; })[0]; if (!x) return ''; // en la ficha, solo las de promedio 75% o menos, menos que en la lista para no llenar las fichas de avisos
       return RIND_CSS + '<style>.rfr{display:flex;align-items:center;gap:10px;width:100%;margin:-6px 0 14px;padding:11px 14px;border:0;border-radius:14px;background:color-mix(in srgb,#D64541 12%,var(--surface));color:var(--ink);font:inherit;text-align:left;cursor:pointer}' +
         '.rfr .rft{font-weight:800;font-size:15px;color:#B3261E;display:inline-flex;align-items:center;gap:6px}.rfr .rdots{flex:1}.rfr .rch{font-size:22px;line-height:1;color:#B3261E}</style>' +
         '<button class="rfr" data-rindficha="' + esc(a.rp) + '" aria-label="Siempre abajo: ver sus curvas"><span class="rft"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4v15M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Siempre abajo</span>' +
@@ -6090,17 +6182,18 @@
     }
     function rindListaHTML() {
       if (!DB.hist) return '';
-      var R = rinde(), L = rindLista(), c = R.corte;
-      // corte elegible por todos (veterinario, productor y operario), con botones: no se mueve sin querer al hacer scroll
-      var per = '<p class="cap noimg" style="margin:4px 0 6px">Baja: menos de este % de su grupo</p><div class="rcut noimg" role="group" aria-label="Corte para lactancia baja">' + [60, 65, 70, 75, 80].map(function (v) { return '<button class="fchip" data-rindcut="' + v + '" aria-pressed="' + (v === c) + '">' + v + '%</button>'; }).join('') + '</div>' +
-        '<style>.rcut{display:flex;gap:6px;margin:0 0 12px}.rcut .fchip{flex:1;padding:7px 0;text-align:center}</style>';
-      var fila = function (x) { return rowHTML(x.a, { sub: '<b class="rvest">' + esc(labelOf(x.a)) + '</b> · ' + subDefault(x.a).replace(/^<span class="catlbl">[^<]*<\/span>( · )?/, ''), right: '<span class="rdots">' + x.D.map(function (r) { return rindDot(r, false); }).join('') + '</span>' }).replace('data-rp=', 'data-rindver='); };
+      var R = rinde(), L = rindLista();
+      var fila = function (x) {
+        return rowHTML(x.a, { sub: '<b class="rvest">' + esc(labelOf(x.a)) + '</b>' + (x.a.rech ? ' · Descarte' : '') + '<br>Abajo en ' + x.ab + ' de ' + x.nl + ' lactancias<br><span class="rdots">' + x.D.map(function (r) { return rindDot(r, false); }).join('') + '</span>', sinCat: true,
+          right: '<b class="rpct ' + (x.m < RIND_ROJO ? 'r' : 'a') + '">' + x.m + '%</b>' }).replace('data-rp=', 'data-rindver=');
+      };
       return RIND_CSS + '<section class="card fijo consh">' + '<button class="shic" data-a="cardimg" aria-label="Compartir como imagen" title="Compartir"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 14v5h14v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' + '<h2>Siempre abajo · ' + nf(L.length) + (L.length === 1 ? ' vaca' : ' vacas') + '</h2>' +
-        '<p class="cap" style="margin:0 0 8px">Vacas con la mayoría de sus lactancias por debajo del ' + c + '% de la vaca del medio de su grupo (las lactancias cerradas del tambo con su mismo número), ' + (R.sol ? 'en kg de sólidos (como en el Índice del tambo: con menos de 4 análisis, con el % de grasa y proteína promedio del tambo)' : R.hayAn ? 'en litros (como en el Índice del tambo: en este tambo los análisis de sólidos no son regulares)' : 'en litros') + ' por día de lactancia, hasta 305 días: una lactancia más corta porque la vaca volvió a parir rápido no la perjudica. La que está en curso se compara con las vacas en ordeñe de su lactancia con días en leche parecidos y cuenta para el listado desde los ' + RIND_VOTO + ' días en leche. Un punto por lactancia, de la 1ª a la última.</p>' + per +
+        '<p class="cap" style="margin:0 0 8px">De la más mala a la menos mala. El % es el promedio de sus lactancias contra sus compañeras: 100% es la vaca del medio.</p>' +
+        '<details class="nota"><summary>Cómo se calcula</summary><p class="cap">Entran todas las vacas con un promedio de ' + RIND_HASTA + '% o menos que estuvieron por debajo del ' + RIND_VERDE + '% en más de la mitad de sus lactancias. Cada lactancia cerrada se compara con las del tambo de su mismo número, de vacas que parieron hasta 2 años antes o después, ' + (R.sol ? 'en kg de sólidos (como en el Índice del tambo: con menos de 4 análisis, con el % de grasa y proteína promedio del tambo)' : R.hayAn ? 'en litros (como en el Índice del tambo: en este tambo los análisis de sólidos no son regulares)' : 'en litros') + ' por día de lactancia, hasta 305 días: una lactancia más corta porque la vaca volvió a parir rápido no la perjudica. La que está en curso se compara con las vacas en ordeñe de su lactancia con días en leche parecidos, y cuenta desde los ' + RIND_VOTO + ' días en leche. Un punto por lactancia, de la 1ª a la última.</p></details>' +
         (L.length ? L.map(fila).join('') + rindLeyenda() +
           '<p class="cap" style="margin:10px 0 0">Tocá una vaca para ver su curva en cada lactancia contra sus compañeras.</p>' +
           ''
-          : '<p class="hint">Ninguna vaca queda baja en la mayoría de sus lactancias.</p>') + '</section>';
+          : '<p class="hint">Ninguna vaca con un promedio de ' + RIND_HASTA + '% o menos.</p>') + '</section>';
     }
 
     // ----- ficha: franja de estado -----
@@ -6513,8 +6606,8 @@
     // resumen de visita: los cuatro cuadros del Panel con su semáforo y los avisos
     function compartirPanel() {
       var main = $('#main') || document.querySelector('main'), pan = main && main.querySelector('.panel'); if (!pan) return;
-      var d = document.createElement('div'), pres = main.querySelector('.pres');
-      if (pres) d.appendChild(pres.cloneNode(true));
+      var d = document.createElement('div');
+      d.innerHTML = state.panPres || '';
       var pc = pan.cloneNode(true); pc.style.marginTop = '10px'; d.appendChild(pc);
       shMandar([shHoja('Resumen de visita', 'Visita del ' + A.fmt(today()), '', d, 500)], 'Resumen de visita');
     }
@@ -6529,7 +6622,7 @@
       'Índice del tambo': 'Las mejores y las peores vacas', 'Condición corporal': 'Al secado, al parto, a los 30 días y en la lactancia',
       'Últimos 12 meses': 'Litros y sólidos por vaca, mes a mes', 'Por lote': 'Litros y días en leche de cada lote', 'Mastitis': 'Incidencia, REMAST y repetición, mes a mes', 'Curva de lactancia': 'Primíparas y multíparas según días en leche', 'Estructura del rodeo': 'El día del control, mes a mes: etapas de lactancia y primíparas',
       'Top 5 del control': 'Las que más litros dieron', 'Cayeron más': 'Las que bajaron 20% o más', 'Por lactancia y por tercio': 'Litros según lactancia y días en leche',
-      'tactarvq': 'Servidas sin tacto posterior', 'secar': 'Preñadas cerca del parto', 'prep': 'Vacas y vaquillonas para traer al preparto', 'partos': 'Partos probables de las próximas semanas', 'atrasados': 'Preñadas con el parto vencido hace más de 30 días',
+      'tactarvq': 'Servidas sin tacto posterior', 'secar': 'Preñadas cerca del parto', 'prep': 'Vacas y vaquillonas para traer al preparto', 'partos': 'Partos probables de las próximas semanas', 'atrasados': 'Preñadas con el parto vencido hace más de ' + ATRASO_DIAS + ' días',
       'venta': 'Las que cumplen tu criterio de venta', 'insem': 'Liquidación por número de servicio'
     };
     // en la ficha de la vaca las tarjetas tienen su propia descripción
@@ -6540,7 +6633,7 @@
     };
     function descDe(k, ficha) {
       if (ficha) return DESC_FICHA[k] || '';
-      if (k === 'tactar' || k === 'tactarvq') return 'Servidas hace ' + A.DX_MIN + ' días o más, sin tacto';
+      if (k === 'tactar' || k === 'tactarvq') return 'Servidas hace ' + A.DX_TAC + ' días o más, sin tacto';
       if (/^Preñez de la zafra/.test(k)) return 'Preñez acumulada contra la zafra anterior';
       if (/^La vaca /.test(k)) return 'La línea de vida del tambo';
       return DESC[k] || '';
@@ -9835,6 +9928,8 @@
     function exportarTactar() {
       var parches = state.xmode === 'parches', todos = state.xmode === 'todos', etq = todos ? 'Animales' : parches ? 'Parches' : 'Lista';
       try { localStorage.setItem(xKey(), JSON.stringify(state.xf)); } catch (e) {}
+      // los días de servidas de la Lista para revisación mandan en Para tactar, Panel, Voy mañana y planilla: se ponen al día ya
+      if (state.xmode === 'lista') { var dxA = A.DX_TAC; A.setDxTac(state.xf.sdx); if (A.DX_TAC !== dxA) render(); }
       var L = xFiltradas().sort(function (x, y) { return numRp(x.a, y.a); }), ref = today();
       var fila = function (x) {
         var a = x.a, h = DB.hist ? DB.hist[a.rp] : null, ins = null, serv = a.sFecha && !/^celo/i.test(a.toro || '');
@@ -9944,7 +10039,7 @@
         return [pp ? pp.slice(8, 10) + '-' + pp.slice(5, 7) + '-' + pp.slice(2, 4) : 'Preñada', ''];
       }
       if (/^a/i.test(a.r1 || '') && dl !== '' && dl <= 30) return ['ABORTO', dl];
-      if (a.estado === 'servida' && a.sFecha) { var ds = A.diffDays(ref, a.sFecha); return [ds >= A.DX_MIN ? 'REVISAR' : 'PARCHE', ds]; }
+      if (a.estado === 'servida' && a.sFecha) { var ds = A.diffDays(ref, a.sFecha); return [ds >= A.DX_TAC ? 'REVISAR' : 'PARCHE', ds]; }
       if (a.result && a.tFecha && (!a.pFecha || a.tFecha >= a.pFecha)) return [a.result, dl];
       if (simple && dl !== '' && dl < PLT_PARIDA) return null;
       return ['PARIDA', dl];
@@ -10197,7 +10292,7 @@
       else window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
     }
     /* ----- Voy mañana (modo veterinario): lo que hay que ver en la visita de mañana, en cuatro cuadros + leche y próximos 30 días.
-       Todo calculado a la fecha de la visita (mañana). Sin descartes. A tocar: vacas en ordeñe servidas hace 35 días o más,
+       Todo calculado a la fecha de la visita (mañana). Sin descartes. A tocar: vacas en ordeñe servidas hace DX_TAC días o más,
        vacías o con tacto sin preñez sin servicio después, y preñadas con celo o servicio después del tacto.
        A liberar: vacas en ordeñe paridas hace 30 días o más, sin servicio ni tacto. ----- */
     function voyDatos() {
@@ -10210,11 +10305,11 @@
         if (a.cat === 'vaca') {
           var ev = prenConEvento(a);
           if (ev) R.tocar.push({ a: a, k: 'pren', t: ev[1] === 'S' ? 'Preñada + servicio' : 'Preñada + celo', d: A.diffDays(ref, ev[0]), u: 'días', al: true });
-          else if (a.estado === 'servida' && a.sFecha) { var ds = A.diffDays(ref, a.sFecha); if (ds >= A.DX_MIN) R.tocar.push({ a: a, k: 'serv', t: 'Servida · diagnóstico de preñez', d: ds, u: 'días de servida' }); }
+          else if (a.estado === 'servida' && a.sFecha) { var ds = A.diffDays(ref, a.sFecha); if (ds >= A.DX_TAC) R.tocar.push({ a: a, k: 'serv', t: 'Servida · diagnóstico de preñez', d: ds, u: 'días de servida' }); }
           else if (a.estado !== 'prenada' && a.result && a.tFecha && (!a.pFecha || a.tFecha >= a.pFecha)) R.tocar.push({ a: a, k: 'vac', t: a.result + ' · sin servicio', d: dl, u: 'días de parida' });
           else if (a.estado !== 'prenada' && dl != null && dl >= PLT_PARIDA) R.liberar.push({ a: a, t: 'Parida', d: dl, u: 'días de parida' });
         }
-        if (a.cat === 'vaquillona' && a.estado === 'servida' && a.sFecha) { var dv = A.diffDays(ref, a.sFecha); if (dv >= A.DX_MIN) R.vaq.push({ a: a, t: 'Servida', d: dv, u: 'días de servida' }); }
+        if (a.cat === 'vaquillona' && a.estado === 'servida' && a.sFecha) { var dv = A.diffDays(ref, a.sFecha); if (dv >= A.DX_TAC) R.vaq.push({ a: a, t: 'Servida', d: dv, u: 'días de servida' }); }
         if (repetidora(a) && a.cat === 'vaca') R.repe.push({ a: a, t: 'Repetidora', d: a.sN, u: 'servicios' });
         if (a.estado === 'prenada') {
           var pp = A.derive(a, ref).partoProb || a.partoProb; if (!pp) return;
@@ -10248,7 +10343,7 @@
       var P = panelOK() ? panelDatos() : null, le = P && P.le, d4 = le && le.prev ? (le.v / le.prev - 1) * 100 : null;
       return '<div class="voy">' + volver + '<h1 class="ptitle">Voy mañana</h1><p class="voysub">' + dsem.replace(/^./, function (x) { return x.toUpperCase(); }) + ' ' + A.fmt(R.ref).slice(0, 5) + (ult > '0000' ? ' · último tacto hace ' + A.diffDays(R.ref, ult) + ' días' : '') + '</p>' +
         // cuadro principal a lo ancho: el número grande es a tocar por preñez; a la derecha, sin servicio, preñadas con celo y total
-        '<button class="vhero" data-voy="tocar"><span class="vh1"><b>' + R.nServ + '</b><em>A tocar por preñez</em><small>servidas +' + A.DX_MIN + ' días</small></span><span class="vh2">' +
+        '<button class="vhero" data-voy="tocar"><span class="vh1"><b>' + R.nServ + '</b><em>A tocar por preñez</em><small>servidas +' + A.DX_TAC + ' días</small></span><span class="vh2">' +
           '<span><b>' + R.nVac + '</b> sin servicio</span>' + (R.nPren ? '<span><b>' + R.nPren + '</b> preñ. con celo</span>' : '') + '<span class="vtot"><b>' + R.tocar.length + '</b> en total</span></span>' +
           '<svg class="vch" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
         '<div class="vg">' + c('b', 'liberar', R.liberar.length, 'A liberar', 'paridas +' + PLT_PARIDA + ' días') + c('c', 'vaq', R.vaq.length, 'Vaquillonas', 'a tocar') + '</div>' +
@@ -10579,7 +10674,7 @@
       $('#sheetXTitle').textContent = (simple ? 'Planilla simple · ' : 'Planilla completa · ') + L.length + ' vacas';
       $('#xopts').innerHTML = '<p class="cap" style="margin:0 0 6px">Vacas en ordeñe por caravana, en tres columnas para imprimir (' + pags + (pags === 1 ? ' hoja' : ' hojas') + ').' + (simple ? ' Sin preñadas, descartes ni paridas de menos de ' + PLT_PARIDA + ' días.' : '') + '</p>' +
         (nAl ? '<p class="ralerta">⚠ ' + nAl + (nAl === 1 ? ' vaca preñada tiene' : ' vacas preñadas tienen') + ' celo o servicio después del tacto (en rojo en la planilla).</p>' : '') +
-        '<details class="nota"><summary>Qué dice cada vaca</summary><p class="cap">' + (simple ? '' : 'Preñada: fecha probable de parto · ') + 'REVISAR: servida hace ' + A.DX_MIN + ' días o más · PARCHE: servida hace menos de ' + A.DX_MIN + ' días (el número son los días de servida) · PARIDA: sin servicio ni tacto, con los días de parida · con tacto sin preñez: el resultado y los días de parida · ' + 'SECAR: marcada en Tareas › Para secar por preñez (días al parto) · SECAR LTS: marcada por leche (litros del último control) · ' + (simple ? '' : 'DESCARTE · ') + 'PREÑ+CELO / PREÑ+SERV: preñada con celo o servicio después del tacto (días desde ese celo o servicio) · SECAR+CELO / SECAR+SERV: lo mismo, en una vaca que hay que secar' + '. Al lado de cada vaca queda una columna en blanco para anotar.</p></details>' +
+        '<details class="nota"><summary>Qué dice cada vaca</summary><p class="cap">' + (simple ? '' : 'Preñada: fecha probable de parto · ') + 'REVISAR: servida hace ' + A.DX_TAC + ' días o más · PARCHE: servida hace menos de ' + A.DX_TAC + ' días (el número son los días de servida) · PARIDA: sin servicio ni tacto, con los días de parida · con tacto sin preñez: el resultado y los días de parida · ' + 'SECAR: marcada en Tareas › Para secar por preñez (días al parto) · SECAR LTS: marcada por leche (litros del último control) · ' + (simple ? '' : 'DESCARTE · ') + 'PREÑ+CELO / PREÑ+SERV: preñada con celo o servicio después del tacto (días desde ese celo o servicio) · SECAR+CELO / SECAR+SERV: lo mismo, en una vaca que hay que secar' + '. Al lado de cada vaca queda una columna en blanco para anotar.</p></details>' +
         '<p class="cap">' + ['Revisar', 'Parche', 'Paridas', 'Con tacto sin preñez', 'Para secar', 'Preñadas con celo o servicio', 'Preñadas', 'Descarte'].filter(function (k) { return cu[k]; }).map(function (k) { return '<b>' + cu[k] + '</b> ' + k.toLowerCase(); }).join(' · ') + '</p>' +
         '<div class="xprev">' + L.map(function (a) { var f = F[a.rp]; return '<div><b>' + esc(a.rp) + '</b><span' + (f[2] ? ' style="color:var(--vacia);font-weight:700"' : '') + '>' + esc(f[0] + (f[1] !== '' ? ' ' + String(f[1]).replace('.', ',') : '')) + '</span></div>'; }).join('') + '</div><p class="cap">Archivo: ' + esc(nombre) + '</p>';
       var puede = !!(navigator.share && file);
@@ -10619,7 +10714,7 @@
     var NPREV = {}, NSCR = null;
     function animNums() {
       var main = $('#main'); if (!main) return;
-      var scr = [state.tab, state.rp || '', String((state.msec || {})[state.tab] || ''), state.voy ? 1 : 0, state.ayu || '', state.pobl ? 1 : 0, PERFIL.nombre || '', DB.sel ? DB.sel.join(',') : ''].join('|');
+      var scr = [state.tab, state.rp || '', String((state.msec || {})[state.tab] || ''), state.voy ? 1 : 0, state.ayu || '', state.hoy || '', state.pobl ? 1 : 0, PERFIL.nombre || '', DB.sel ? DB.sel.join(',') : ''].join('|');
       var red = false; try { red = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
       var nuevo = scr !== NSCR; NSCR = scr; var P = nuevo ? {} : NPREV, N = {}, quieto = red || nuevo, DUR = 450;
       var paso = function (fn) { var t0 = performance.now(); (function st(t) { var q = Math.min(1, (t - t0) / DUR), e = 1 - Math.pow(1 - q, 3); fn(e, q >= 1); if (q < 1) requestAnimationFrame(st); })(t0); };
@@ -10649,7 +10744,8 @@
       });
       NPREV = N;
     }
-    function render() { A.setDxRes(dxrActual()); renderBase(); try { animNums(); } catch (e) {} }
+    function diasTactar() { try { return (JSON.parse(localStorage.getItem('libreta:xf')) || {}).sdx; } catch (e) { return null; } }
+    function render() { A.setDxTac(diasTactar()); A.setDxRes(dxrActual()); renderBase(); try { animNums(); } catch (e) {} }
     function renderBase() {
       gestSync();
       icarCt();
@@ -10728,6 +10824,7 @@
       // Voy mañana va después de la ficha: tocar una vaca de sus listas abre su ficha, y Volver vuelve a la lista
       if (state.voy && esVet() && DB.animales.length) { main.innerHTML = voyHTML(); return; }
       if (state.ayu && DB.animales.length && !esOperario()) { main.innerHTML = ayuHTML(); return; }
+      if (state.hoy && state.tab === 'panel' && panelOK() && !esOperario()) { main.innerHTML = hoyHTML(); return; }
       var err = iosTipHTML() + (state.error ? '<p class="error" role="alert">' + esc(state.error) + '</p>' : '');
       if (state.tab === 'tareas') main.innerHTML = err + tareasHTML();
       else if (state.tab === 'rodeo') { main.innerHTML = err + rodeoHTML(); plegarFicha(main); vetCompartir(main); }
@@ -10752,7 +10849,6 @@
       if ((cpt = e.target.closest('[data-rindficha]'))) { var rrp = cpt.dataset.rindficha; state.msec = state.msec || {}; state.msec.leche = 'Siempre abajo'; setTab('leche'); state.rindVer = rrp; state.rindLac = null; render(); return; }
       if ((cpt = e.target.closest('[data-rindver]'))) { state.rindVer = cpt.dataset.rindver || null; state.rindLac = null; render(); window.scrollTo(0, 0); return; }
       if ((cpt = e.target.closest('[data-rindnav]'))) { var rl = rindLista(), ri = -1; rl.forEach(function (x, j) { if (x.a.rp === state.rindVer) ri = j; }); if (rl.length) { state.rindVer = rl[(ri + +cpt.dataset.rindnav + rl.length) % rl.length].a.rp; state.rindLac = null; render(); } return; }
-      if ((cpt = e.target.closest('[data-rindcut]'))) { setP('rindcorte', cpt.dataset.rindcut); render(); return; }
       if ((cpt = e.target.closest('[data-rindlac]'))) { state.rindLac = +cpt.dataset.rindlac; render(); return; }
       if ((cpt = e.target.closest('[data-secck]'))) { secToggle(cpt); return; }
       if ((cpt = e.target.closest('[data-ayud]'))) { ayuToggle(cpt.dataset.ayud); return; }
@@ -10778,6 +10874,17 @@
         state.msec = {}; state.desp = {}; state.rindVer = null; state.rindLac = null; state.cat = 'todas';
         state.q = ''; state.filtro = 'todas'; state.n = 60; state.evCat = null; FICHA_AB = {};
         setTab(el.dataset.t); return;
+      }
+      if ((el = e.target.closest('[data-hoy]'))) {
+        var kh = el.dataset.hoy;
+        // Para tactar abre su lista de Tareas; las demás se ven acá, calculadas a hoy. «t:secar» y «t:prep» van a la lista de Tareas, con su fecha
+        if (kh === 'tactar' || kh === 't:secar' || kh === 't:prep') {
+          kh = kh.replace('t:', '');
+          state.desp = {}; state.desp[kh] = true; state.msec = state.msec || {}; state.msec.tareas = 'Para hacer'; setTab('tareas');
+          var sh = document.querySelector('[data-desp="' + kh + '"]'); if (sh) sh.closest('section').scrollIntoView({ block: 'start' });
+          return;
+        }
+        state.hoy = kh; render(); window.scrollTo(0, 0); return;
       }
       if ((el = e.target.closest('[data-voy]'))) { state.voyLista = el.dataset.voy; render(); window.scrollTo(0, 0); return; }
       if ((el = e.target.closest('[data-zaftodas]'))) { state.zafTodas = !state.zafTodas; render(); return; }
@@ -10956,6 +11063,8 @@
       else if (a === 'ayucerrar') { state.ayu = state.ayu && state.ayu !== 'menu' ? 'menu' : false; render(); window.scrollTo(0, 0); }
       else if (a === 'ayuenv') ayuEnviar(b.dataset.d);
       else if (a === 'ayusug') ayuUsarSug();
+      else if (a === 'panav') { state.panAv = !state.panAv; render(); }
+      else if (a === 'hoycerrar') { state.hoy = state.hoy && state.hoy !== 'menu' ? 'menu' : false; render(); window.scrollTo(0, 0); }
       else if (a === 'voy') { state.voy = true; state.voyLista = null; render(); window.scrollTo(0, 0); }
       else if (a === 'voycerrar') { if (state.voyLista) state.voyLista = null; else state.voy = false; render(); window.scrollTo(0, 0); }
       else if (a === 'voyleche') { state.voy = false; state.voyLista = null; setTab('leche'); }
@@ -11000,7 +11109,6 @@
     document.addEventListener('change', function (e) {
       if (e.target.dataset && e.target.dataset.infdd) { var iv = e.target.value, ik = e.target.dataset.infdd; if (ik === 'z') state.infZ = iv === 'evo' ? 'evo' : +iv; else if (ik === 'c') state.infC = iv; else state.infIns = iv === '' ? null : (state.infInsL || [])[+iv] || null; render(); return; }
       if (e.target.dataset && e.target.dataset.celalto) { var cx = parseInt(e.target.value, 10); if (cx >= 50) setP('celalto', String(cx)); render(); return; }
-      if (e.target.id === 'rindr') { setP('rindcorte', String(Math.round(e.target.value))); render(); return; }
       if ((e.target.id === 'vomes' || e.target.id === 'pomes') && e.target.value) { state.vomes = e.target.value; render(); return; }
       if (e.target.dataset && e.target.dataset.gp) { var gP = gParams(), gv = String(e.target.value).trim(); gP[e.target.dataset.gp] = gv === '' ? '' : gv; setP('guach', JSON.stringify(gP)); render(); return; }
       if (e.target.id === 'simDesc') { state.simDesc = e.target.checked; setP('simdesc', state.simDesc ? '1' : ''); render(); return; }
