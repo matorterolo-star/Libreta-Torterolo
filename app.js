@@ -2354,15 +2354,15 @@
             secTareas('tactarvq', 'Para tactar · vaquillonas', nota, vq, rowT, 'No hay vaquillonas pendientes de tacto.');
         })() +
         secTareas('secar', 'Para secar', '<label class="secfecha">Fecha de secado <input type="date" id="fsec" value="' + fs + '" min="' + today() + '"></label>' + secChips + ltsChips +
-          '<p class="secnote">Vacas preñadas en ordeñe que el ' + A.fmt(fs) + ' están a ' + A.SECADO + ' días o menos del parto (en rojo, las de menos de ' + secMn + ': atrasadas), o que dieron menos de ' + sLts + ' litros en el último control. «Parto vencido»: no se secaron y pasó el parto probable (hasta ' + ATRASO_DIAS + ' días; después van a Partos atrasados); puede faltar cargar el parto, un aborto o la baja. Con la alerta, las que tuvieron celo o servicio después del tacto preñada: confirmar la preñez antes de secar.</p>' +
-          ('<div class="sectool"><span class="secord"><span>Ordenar</span><button class="fchip" data-secord="rp" aria-pressed="' + (state.secOrd !== 'parto') + '">Caravana</button><button class="fchip" data-secord="parto" aria-pressed="' + (state.secOrd === 'parto') + '">Parto</button></span></div><div class="secenvb"><p class="secselnote">Tocá la casilla para sumarla o sacarla del mensaje.</p><span class="icl">' + waBtn('compsecar', nSel, 'secenv') + '<small>Texto</small></span><span class="icl">' + icoBtn('xlssecar', 'icxl', xlsIco(26), 'Bajar el listado en Excel', !sec.length) + '<small>Excel</small></span></div>'), sec, function (x) {
+          '<details class="nota secinc"><summary>Qué incluye</summary><p class="cap">Vacas preñadas en ordeñe que el ' + A.fmt(fs) + ' están a ' + A.SECADO + ' días o menos del parto (en rojo, las de menos de ' + secMn + ': atrasadas), o que dieron menos de ' + sLts + ' litros en el último control. «Parto vencido»: no se secaron y pasó el parto probable (hasta ' + ATRASO_DIAS + ' días; después van a Partos atrasados); puede faltar cargar el parto, un aborto o la baja. Con la alerta, las que tuvieron celo o servicio después del tacto preñada: confirmar la preñez antes de secar.</p></details>' +
+          ('<div class="sectool"><span class="secord"><span>Ordenar</span><button class="fchip" data-secord="rp" aria-pressed="' + (state.secOrd !== 'parto') + '">Caravana</button><button class="fchip" data-secord="parto" aria-pressed="' + (state.secOrd === 'parto') + '">Parto</button></span></div><div class="secenvb"><p class="secselnote"><b class="sectoca">Tocá la casilla para sacar una vaca de los listados.</b><br><span id="seccnt">' + secCuenta(sec) + '</span></p><span class="icl">' + waBtn('compsecar', nSel, 'secenv') + '<small>Texto</small></span><span class="icl">' + icoBtn('xlssecar', 'icxl', xlsIco(26), 'Bajar el listado en Excel', !nSel) + '<small>Excel</small></span></div>'), sec, function (x) {
           var lt = x.lt != null ? nf(x.lt, 1) + ' lts' : '', pt = postTacto(x.a);
           var al = pt ? '<span class="alr"><b>' + (pt[1] === 'S' ? 'Preñada + servicio' : 'Preñada + celo') + (pt[0] ? ' ' + A.fmt(pt[0]).slice(0, 5) : '') + '</b>' + ALR_SVG + '</span><br>' : '';
           var on = secSel(x), rp = esc(x.a.rp);
           var rowS = x.venc ? { right: '<span class="secrt"><span class="secpill pv">Parto vencido</span><span class="when late">hace ' + x.venc + (x.venc === 1 ? ' día' : ' días') + '</span></span>', sub: al + 'Debía parir ' + A.fmt(x.P).slice(0, 5) + (lt ? '<br>' + lt : '') } :
             { right: '<span class="secrt"><span class="secpill ' + (x.porF ? 'pp">Por preñez' : 'pl">Por leche') + '</span><span class="when' + (x.porF && x.dp != null ? (x.dp < secMn ? ' late' : ' ok') : '') + '">' + (x.porF ? x.dp + ' días al parto' : lt) + '</span></span>', sub: al + (x.P ? 'Parto ' + A.fmt(x.P).slice(0, 5) : 'Preñada') + (x.porF ? (lt ? '<br>' + lt : '') : x.dp != null && x.dp >= 0 ? '<br>' + x.dp + ' días al parto' : '') };
           return '<div class="selw' + (on ? '' : ' off') + '">' + rowHTML(x.a, rowS) +
-            '<span class="secck" data-secck="' + rp + '" role="checkbox" aria-checked="' + on + '" aria-label="Incluir ' + rp + ' en el mensaje"><i class="ckb"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></i></span></div>';
+            '<span class="secck" data-secck="' + rp + '" role="checkbox" aria-checked="' + on + '" aria-label="Incluir ' + rp + ' en los listados"><i class="ckb"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></i></span></div>';
         }, 'Ninguna vaca para secar el ' + A.fmt(fs) + ' ni con menos de ' + sLts + ' litros.') +
         ppHTML() +
         (function () {
@@ -2584,20 +2584,20 @@
       return out.sort(function (x, y) { return numRp(x.a, y.a); });
     }
     // Para secar por litros: vacas preñadas en ordeñe con menos de N litros en el último control
-    /* Para secar en Excel (17/12/2026, opción A, en lugar de la imagen: para tambos grandes): toda la lista, con la marca de las
-       elegidas para el mensaje */
+    /* Para secar en Excel (17/12/2026, opción A, en lugar de la imagen: para tambos grandes): solo las
+       marcadas (25/12/2026), sin la columna «Para secar» */
     function secarExcel() {
-      var L = state.secarLista || []; if (!L.length) return;
-      var fs = fechaSecado(), head = ['Caravana', 'Nombre', 'Motivo', 'Parto probable', 'Días al parto', 'Litros último control', 'Lactancia', 'Para secar', 'Alerta'];
-      var fila = function (x) { var pt = postTacto(x.a); return [/^\d+$/.test(x.a.rp) ? +x.a.rp : x.a.rp, nombreVis(x.a) || '', x.venc ? 'Parto vencido' : x.porF ? 'Por preñez' : 'Por leche', x.P ? A.fmt(x.P) : '', x.venc ? '' : x.dp != null ? x.dp : '', x.lt != null ? Math.round(x.lt * 10) / 10 : '', x.a.pN || '', secSel(x) ? 'Sí' : 'No', [x.venc ? 'Parto vencido hace ' + x.venc + (x.venc === 1 ? ' día' : ' días') : '', pt ? (pt[1] === 'S' ? 'Preñada + servicio' : 'Preñada + celo') + (pt[0] ? ' ' + A.fmt(pt[0]) : '') : ''].filter(Boolean).join(' · ')]; };
-      var tit = 'Para secar el ' + A.fmt(fs), anchos = [10, 16, 11, 12, 9, 10, 9, 9, 22];
+      var L = (state.secarLista || []).filter(secSel); if (!L.length) return;
+      var fs = fechaSecado(), head = ['Caravana', 'Nombre', 'Motivo', 'Parto probable', 'Días al parto', 'Litros último control', 'Lactancia', 'Alerta'];
+      var fila = function (x) { var pt = postTacto(x.a); return [/^\d+$/.test(x.a.rp) ? +x.a.rp : x.a.rp, nombreVis(x.a) || '', x.venc ? 'Parto vencido' : x.porF ? 'Por preñez' : 'Por leche', x.P ? A.fmt(x.P) : '', x.venc ? '' : x.dp != null ? x.dp : '', x.lt != null ? Math.round(x.lt * 10) / 10 : '', x.a.pN || '', [x.venc ? 'Parto vencido hace ' + x.venc + (x.venc === 1 ? ' día' : ' días') : '', pt ? (pt[1] === 'S' ? 'Preñada + servicio' : 'Preñada + celo') + (pt[0] ? ' ' + A.fmt(pt[0]) : '') : ''].filter(Boolean).join(' · ')]; };
+      var tit = 'Para secar el ' + A.fmt(fs), anchos = [10, 16, 11, 12, 9, 10, 9, 22];
       var enc = { hoja: 'Para secar', titulo: tit, crit: 'Seca de ' + A.SECADO + ' días o menos al parto, o menos de ' + secLts() + ' litros en el último control', anchos: anchos, tambo: PERFIL.nombre || 'Tambo', fecha: A.fmt(today()), n: L.length, head: head, filas: L.map(fila) };
       var nombre = ('Para secar ' + (PERFIL.nombre || '') + ' ' + fs).replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim() + '.xlsx', buf = xlsxConEncabezado(enc);
       var file = null; try { file = new File([buf], nombre, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }); } catch (e) {}
       state.xout = { wb: null, blob: new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), file: file, csv: null, nombre: nombre };
       var puedeComp = !!(navigator.share && file);
       $('#sheetXTitle').textContent = 'Para secar · ' + L.length + (L.length === 1 ? ' vaca' : ' vacas');
-      $('#xopts').innerHTML = '<p class="cap">' + esc(tit) + ' · ' + L.filter(secSel).length + ' marcadas para secar</p><p class="cap">Archivo: ' + esc(nombre) + '</p>';
+      $('#xopts').innerHTML = '<p class="cap">' + esc(tit) + '</p><p class="cap">Archivo: ' + esc(nombre) + '</p>';
       $('#xbtns').innerHTML = (puedeComp ? '<button class="btn primary big" data-a="xshare">Compartir Excel (WhatsApp, mail…)</button>' : '') +
         '<button class="btn' + (puedeComp ? '' : ' primary big') + '" data-a="xsave">Guardar Excel en el teléfono</button><button class="btn" data-a="xcancel">Cerrar</button>';
       $('#sheetX').hidden = false;
@@ -2628,8 +2628,11 @@
       });
       return Object.keys(M).map(function (k) { return M[k]; }).sort(function (x, y) { return numRp(x.a, y.a); });
     }
-    // selección para el mensaje: por defecto van marcadas las de por preñez y sin marcar las de por leche; el veterinario elige
-    function secSel(x) { var m = state.secSel || {}; return m[x.a.rp] != null ? m[x.a.rp] : !!x.porF; }
+    // selección (25/12/2026): vienen todas marcadas, por preñez y por leche; la que se destilda sale del Excel, del WhatsApp y de las
+    // planillas de tacto. Las sacadas quedan guardadas por tambo y para esa fecha de secado (al cambiar la fecha, vuelven todas)
+    function secSacadas() { var o = null; try { o = JSON.parse(getP('secno')); } catch (e) {} return o && o.f === fechaSecado() && Array.isArray(o.v) ? o.v : []; }
+    function secSel(x) { return secSacadas().indexOf(String(x.a.rp)) < 0; }
+    function secCuenta(L) { var q = L.length - L.filter(secSel).length; return L.length + (L.length === 1 ? ' vaca' : ' vacas') + (q ? ' · ' + q + (q === 1 ? ' sacada' : ' sacadas') : ''); }
     /* símbolo de WhatsApp para enviar (dic 2026): en lugar de un botón grande, un símbolo chico que hace la función;
        el número de vacas marcadas va en una burbujita. */
     var SEC_DIS = 'b';
@@ -2644,10 +2647,12 @@
     function envTxt(n) { return n ? 'Enviar ' + n + (n === 1 ? ' vaca' : ' vacas') + ' por WhatsApp' : 'Marcá las vacas para enviar'; }
     function secToggle(el) {
       var rp = el.dataset.secck, x = (state.secarLista || []).filter(function (y) { return String(y.a.rp) === rp; })[0]; if (!x) return;
-      state.secSel = state.secSel || {}; var on = !secSel(x); state.secSel[x.a.rp] = on;
+      var on = !secSel(x), v = secSacadas().filter(function (q) { return q !== rp; }); if (!on) v.push(rp);
+      setP('secno', JSON.stringify({ f: fechaSecado(), v: v }));
       el.setAttribute('aria-checked', on); el.parentNode.classList.toggle('off', !on);
       var n = state.secarLista.filter(secSel).length, b = document.getElementById('secenv');
       var bi = document.getElementById('secimg'); if (bi) bi.disabled = !n;
+      var bx = document.querySelector('[data-a="xlssecar"]'), sc = document.getElementById('seccnt'); if (bx) bx.disabled = !n; if (sc) sc.textContent = secCuenta(state.secarLista);
       if (b) { b.disabled = !n; var q = b.querySelector('.wan') || b.querySelector('span'); if (q) q.textContent = q.className === 'wan' ? n : envTxt(n); }
     }
     // Para secar como imagen (dic 2026): tabla Caravana · Parto · Días · Litros, números grandes (opción B), de a 20 vacas por imagen
