@@ -913,7 +913,8 @@
       state.q = ''; state.rp = null; state.error = ''; state.filtro = 'todas'; state.n = 60; state.hoy = false; state.panAv = false; state.tab = 'panel';
       state.ini21 = null; state.fsec = null; state.ppF = null; state.pxH = null; state.pev = null; state.insD0 = state.insD1 = state.insR = null; state.insSel = ''; state.abiertas = {};
       state.cat = 'todas';
-      try { if (location.hash) location.hash = ''; } catch (e) {}
+      // al arrancar con un tambo ya guardado, no borrar el link que se acaba de abrir (27/12/2026: el link nuevo se perdía sin aviso)
+      try { if (location.hash && !/^#(?:(?:libreta|act|cargar)=|vet$)/.test(location.hash)) location.hash = ''; } catch (e) {}
       return leerDB(id).then(function (o) { if (o && TAMBOS.activo === id) { DB = o; aplicarUnidad(); if (o.origen === 'dhm' && o.lector !== 'dhm' + DHM_V) setTimeout(function () { releerDhm(id); }, 400); } return true; });
     }
     function loadAll() {
@@ -974,7 +975,7 @@
     }
     function quitarTambo(id) {
       var t = null; TAMBOS.lista.forEach(function (x) { if (x.id === id) t = x; });
-      if (!t || !confirm('¿Quitar ' + (t.nombre || 'este tambo') + ' de este teléfono? Se borran sus datos; los podés volver a cargar con el respaldo.')) return;
+      if (!t || !confirm('¿Quitar ' + (t.nombre || 'este tambo') + ' de este teléfono? Se borran sus datos; los podés volver a cargar con el ' + (sinCarga(t.idp) ? 'link que te mandaron' : 'respaldo') + '.')) return;
       TAMBOS.lista = TAMBOS.lista.filter(function (x) { return x.id !== id; });
       idbDel(dbKey(id)); idbDel('raw:' + id); try { localStorage.removeItem(KEY + ':' + id); } catch (e) {}
       ['cat', 'ini21', 'fsec'].forEach(function (k) { try { localStorage.removeItem('libreta:' + k + ':' + id); } catch (e) {} });
@@ -989,11 +990,12 @@
       var L = TAMBOS.lista.slice().sort(function (a, b) { return (a.nombre || '').trim().localeCompare((b.nombre || '').trim(), 'es', { sensitivity: 'base', numeric: true }); });
       $('#tlist').innerHTML = L.length ? L.map(function (t) {
         var act = t.id === TAMBOS.activo;
-        return '<div class="topt' + (act ? ' act' : '') + '"><button class="tsel" data-tambo="' + t.id + '"' + (act ? ' aria-current="true"' : '') + '><b>' + esc(t.nombre || 'Sin nombre') + '</b><span>' +
+        return '<div class="topt' + (act ? ' act' : '') + '"><button class="tsel" data-tambo="' + t.id + '"' + (act ? ' aria-current="true"' : '') + '><b>' + esc(t.nombre || 'Sin nombre') + (esVet() && cargoYo(t) ? ' <i class="cytag">CARGO YO</i>' : '') + '</b><span>' +
           (t.n ? nf(t.n) + (t.n === 1 ? ' animal' : ' animales') : 'Sin respaldo') + (t.fecha ? ' · ' + 'respaldo del ' + A.fmt(t.fecha) : '') + (act ? ' · abierto' : '') + '</span></button>' +
           '<button class="tdel" data-tdel="' + t.id + '" aria-label="Quitar ' + esc(t.nombre || 'tambo') + '"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>';
       }).join('') : '<p class="hint">Todavía no hay tambos cargados.</p>';
       closeSheet();
+      $('#sheetT [data-a="tnuevo"]').hidden = nadaCarga();
       $('#sheetT').hidden = false;
     }
     function closeSheetT() { $('#sheetT').hidden = true; }
@@ -1019,7 +1021,7 @@
         var ini = (t.nombre || '?').trim().charAt(0).toUpperCase() || '?';
         return '<button class="itambo" data-tambo="' + t.id + '" data-nom="' + esc(normNom(t.nombre)) + '">' +
           '<span class="ilogo' + (t.logo ? ' has' : '') + '">' + (t.logo ? '<img alt="" src="' + t.logo + '">' : esc(ini)) + '</span>' +
-          '<span class="itx"><b>' + esc(t.nombre || 'Sin nombre') + '</b>' +
+          '<span class="itx"><span class="inom"><b>' + esc(t.nombre || 'Sin nombre') + '</b>' + (cargoYo(t) ? '<i class="cytag">CARGO YO</i>' : '') + '</span>' +
           '<span>' + (t.n ? nf(t.n) + (t.n === 1 ? ' animal' : ' animales') : 'Sin respaldo') + (t.fecha ? ' · ' + A.fmt(t.fecha) : '') + '</span></span>' +
           '<span class="irt"><span class="iwhen' + cls + '">' + hace + '</span>' + (t.id === ult ? '<small>último</small>' : '') + '</span></button>';
       }).join('');
@@ -1172,6 +1174,8 @@
         }) : sigea ? cargarSigea().then(function (S) { return S.fromFile(buf, f.name); }) : fosapp ? Promise.all([cargarSqlJs(), cargarXlsx()]).then(function (r) { return root.Fosapp.fromFile(buf, f.name, { initSqlJs: r[0], wasmUrl: 'sql-wasm.wasm?v=1', XLSX: r[1], diasHist: esVet() ? 1461 : 730 }); })
           : root.SysCaw.fromRar(buf, f.name, { unrar: root.Unrar, wasmBinary: b64(root.UNRAR_WASM_B64), Paradox: root.Paradox, elegir: elegirLote, todas: true })).then(function (d) {
           if (!habilitado(d.idProd)) { busy(false); state.destino = null; bloqueado(d.tambo || nombreDesdeArchivo(f.name)); return; }
+          // tambo «Cargo yo»: el productor no carga respaldos, solo entran los datos del veterinario ('pre': link o archivo firmado)
+          if (tipo !== 'pre' && sinCarga(d.idProd)) { busy(false); state.destino = null; state.error = 'El respaldo de este tambo lo carga el Dr. Mauro Torterolo. Los datos nuevos llegan solos al abrir la app con internet.'; render(); toast('Este tambo lo carga el Dr. Mauro Torterolo.'); return; }
           var sel = d.unidadesSel || [], parcial = !!d.sel;
           var nom = d.tambo || nombreDesdeArchivo(f.name) || '';
           // tambos guardados antes de esta versión: se averigua su número de productor
@@ -1191,7 +1195,7 @@
           if (dhm && !RL) idbSet('raw:' + TAMBOS.activo, { buf: buf, name: f.name, tipo: tipo }).catch(function () {});
           aplicarUnidad();
           busy(false);
-          if (state.lnkPend) { var tl = tamboAct(); if (tl) { tl.lnkIn = state.lnkPend; saveTambos(); } state.lnkPend = null; }
+          if (state.lnkPend) { var tl = tamboAct(); if (tl) { var cyL = state.lnkPend.cy; delete state.lnkPend.cy; tl.lnkIn = state.lnkPend; if (esVet() && cyL != null) tl.sc = !!cyL; saveTambos(); } state.lnkPend = null; }
           if (state.archPend) { var ta = tamboAct(); if (ta) { ta.arch = state.archPend; saveTambos(); } state.archPend = null; }
           saveDB(); state.q = ''; state.rp = null; state.error = ''; state.filtro = 'todas'; state.hoy = false; state.panAv = false; state.tab = 'panel'; state.cat = 'todas';
           try { location.hash = ''; } catch (e) {}
@@ -1414,24 +1418,24 @@
       var fijo = DB.fuente === 'syscaw' && !externo(DB.origen); // con FOSAPP el nombre lo pone el veterinario
       $('label[for="inNombre"]').hidden = fijo;
       paintLogoPreview();
-      $('#btnAct').hidden = !(esVet() && DB.idProd && DB.idProd.length && !externo(DB.origen));
+      $('#btnAct').hidden = !(esVet() && !(tamboAct() && tamboAct().sc) && DB.idProd && DB.idProd.length && !externo(DB.origen));
       $('#btnLnk').hidden = !(esVet() && (soloLink(DB.origen) || (DB.idProd && DB.idProd.length && !externo(DB.origen))));
       $('#btnIds').hidden = !(!esOperario() && DB.animales.length); // veterinario y productor (el operario no) $('#btnIds').textContent = DB.idsMano ? 'IDs electrónicos: ' + Object.keys(DB.idsMano).length + ' cargados con Excel (sumar o cambiar)' : 'Cargar IDs electrónicos (Excel: caravana + ID)';
       $('#btnIdsB').hidden = !(!esOperario() && DB.idsMano);
-      $('#btnArch').hidden = $('#btnLnk').hidden; // el mismo tambo que va por link puede ir por archivo // FOSAPP, DHM y DelPro: solo por link
+      $('#btnArch').hidden = $('#btnLnk').hidden || !!(tamboAct() && tamboAct().sc); // el mismo tambo que va por link puede ir por archivo // FOSAPP, DHM y DelPro: solo por link
       $('#btnGh').hidden = !esVet(); $('#btnGh').textContent = ghToken() ? 'Permiso de GitHub para links: cargado (cambiar)' : 'Cargar permiso de GitHub para links';
       // productor con un tambo de FOSAPP que le llegó por link: no carga archivos ni códigos; los datos le llegan por el link
       var porLink = !esVet() && tamboAct() && tamboAct().lnkIn;
       $('#btnLnkBuscar').hidden = !porLink;
-      $('#btnCambiar').hidden = !esVet() && (DB.origen === 'dhm' || DB.origen === 'delpro') && !(tamboAct() && tamboAct().arch); // DHM y DelPro: solo los carga el veterinario, salvo que le llegue por archivo // DHM y DelPro: solo los carga el veterinario
+      $('#btnCambiar').hidden = !esVet() && (DB.origen === 'dhm' || DB.origen === 'delpro' ? !(tamboAct() && tamboAct().arch) : sinCarga(DB.idProd)); // DHM y DelPro: solo los carga el veterinario, salvo que le llegue por archivo // DHM y DelPro: solo los carga el veterinario
       $('#btnCambiar').textContent = DB.origen === 'fosapp' && !esVet() ? 'Actualizar este tambo (cargar el respaldo de FOSAPP)' : 'Actualizar este tambo (cargar respaldo)';
       ['#btnPob', '#btnBase', '#btnNFos', '#btnBaseIn', '#btnVetClave'].forEach(function (s) { $(s).hidden = !esVet(); });
       $('#sheet .sheet-card').classList.toggle('vet', esVet());
       $('#sheet .sheet-card').classList.toggle('fos', esVet() && externo(DB.origen)); // FOSAPP: el veterinario le pone el nombre al tambo
       Array.prototype.forEach.call(document.querySelectorAll('#sheet .sg'), function (g, i) { g.classList.remove('abierto'); });
-      $('#btnCod').hidden = esVet() || (!!porLink && soloLink(DB.origen));
+      $('#btnCod').hidden = esVet() || (!!porLink && soloLink(DB.origen)) || nadaCarga();
       $('#btnCerrar').textContent = esVet() ? 'Cerrar' : 'Cancelar';
-      $('#nTambos').hidden = esOperario();
+      $('#nTambos').hidden = esOperario() || (nadaCarga() && TAMBOS.lista.length < 2);
       $('#btnVet').textContent = esVet() ? 'Modo veterinario activo · salir' : 'Modo veterinario';
       $('#btnVet').hidden = !esVet(); // productores y operarios no ven el botón; el veterinario lo prende con el link …/#vet
       $('#actInfo').textContent = esVet() ? '' : ACT.length ? 'Activada para: ' + ACT.map(function (x) { return (x.n || ('productor ' + x.p.join(', '))) + (x.r === 'op' ? ' (operario)' : ''); }).join(' · ') : 'Sin activar';
@@ -7551,6 +7555,21 @@
           render();
         }).catch(function () {});
     }
+    /* quién carga el respaldo (27/12/2026): marca por tambo que pone el veterinario al mandar el link. «Carga él» (como siempre) o
+       «Cargo yo»: el productor ve todo pero no puede cargar respaldos. Viaja con los datos del link (cy) y, en el link firmado, como c:1;
+       el teléfono del productor guarda los números de tambo marcados en libreta:sc. DHM y DelPro son siempre «Cargo yo» (el productor
+       nunca pudo cargarlos). Un link o archivo de antes de esta versión no trae cy y no cambia nada. */
+    var SCG = []; try { SCG = (JSON.parse(localStorage.getItem('libreta:sc')) || []).map(String); } catch (e) { SCG = []; }
+    function siempreYo(t) { return !!t && (t.idp || []).some(function (q) { return /^D/.test(String(q)); }); }
+    function cargoYo(t) { return !!t && (!!t.sc || siempreYo(t)); }
+    function sinCarga(ids) { return !esVet() && (ids || []).some(function (q) { return SCG.indexOf(String(q)) >= 0; }); }
+    // todo lo activado en este teléfono es «Cargo yo»: no hay ningún respaldo para cargar
+    function nadaCarga() { return !esVet() && ACT.length > 0 && ACT.every(function (x) { return sinCarga(x.p); }); }
+    function marcarCarga(ids, si) {
+      if (esVet()) return;
+      ids = (ids || []).map(String); SCG = SCG.filter(function (q) { return ids.indexOf(q) < 0; }); if (si) SCG = SCG.concat(ids);
+      try { localStorage.setItem('libreta:sc', JSON.stringify(SCG)); } catch (e) {}
+    }
     function habilitado(ids) {
       if (esVet()) return true;
       ids = ids || [];
@@ -7660,12 +7679,12 @@
         return { animales: o.todos || o.animales || [], bajas: o.bajasT || o.bajas || [], vovsH: o.vovsH || null, ctrls: o.ctrls || [], curvas: o.curvas || null, config: o.config || {}, unidades: o.unidades || [], sel: null, unidadesSel: [], hist: o.hist, codes: o.codes, fecha: o.fecha, desdeHist: o.desdeHist, idProd: o.idProd && o.idProd.length ? o.idProd : ['L' + meta.id], tambo: (t && t.nombre) || PERFIL.nombre || '', origen: o.origen || 'syscaw', idsMano: o.idsMano || null, fotosZaf: o.fotosZaf || null };
       });
     }
-    function subirDatos() {
+    function subirDatos(cy) {
       var tok = ghToken(), meta = lnkMeta(TAMBOS.activo), nuevo = !meta;
       if (nuevo) { var r = crypto.getRandomValues(new Uint8Array(8)), k = crypto.getRandomValues(new Uint8Array(32)); meta = { id: Array.prototype.map.call(r, function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''), k: b64u(k) }; }
       var url = 'https://api.github.com/repos/' + GH_REPO + '/contents/' + dirDatos() + meta.id + '.bin', H = { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json' };
       return paqueteTambo(meta).then(function (d) {
-        var json = JSON.stringify({ v: 1, subido: new Date().toISOString(), d: d });
+        var json = JSON.stringify({ v: 1, subido: new Date().toISOString(), cy: cy ? 1 : 0, d: d });
         return new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
       }).then(function (gz) {
         var iv = crypto.getRandomValues(new Uint8Array(12));
@@ -7707,8 +7726,12 @@
       if (!ghToken()) { if (confirm('Para mandar links con los datos, primero hay que cargar el permiso de GitHub (se hace una sola vez). ¿Cargarlo ahora?')) { closeSheet(); pedirToken(); } return; }
       closeSheet();
       var m = lnkMeta(TAMBOS.activo);
+      var ta = tamboAct(), fijo = siempreYo(ta) || DB.origen === 'dhm' || DB.origen === 'delpro', yo = fijo || (state.cyP != null ? state.cyP : !!(ta && ta.sc));
       $('#sheetXTitle').textContent = 'Link con los datos';
-      $('#xopts').innerHTML = '<p class="cap" style="margin:0 0 10px">' + esc(PERFIL.nombre || 'Este tambo') + ': se suben los datos de hoy (cifrados) y se arma el link. ' + (m ? 'Este tambo ya tiene link: quien lo tenga recibe los datos nuevos al abrir la app con internet.' + (soloLink(DB.origen) ? ' Número para bloquearlo: <b>' + esc(idsLink(m).join(', ')) + '</b>.' : '') : 'El link no cambia: cuando cargues un respaldo nuevo, tocá "Solo actualizar los datos".') + '</p>';
+      $('#xopts').innerHTML = '<p class="cap" style="margin:0 0 10px">' + esc(PERFIL.nombre || 'Este tambo') + ': se suben los datos de hoy (cifrados) y se arma el link. ' + (m ? 'Este tambo ya tiene link: quien lo tenga recibe los datos nuevos al abrir la app con internet.' + (soloLink(DB.origen) ? ' Número para bloquearlo: <b>' + esc(idsLink(m).join(', ')) + '</b>.' : '') : 'El link no cambia: cuando cargues un respaldo nuevo, tocá "Solo actualizar los datos".') + '</p>' +
+        '<p class="xlbl" id="cyLbl">¿Quién carga el respaldo?</p>' + (fijo ? '<p class="cap" style="margin:0 0 14px">Cargás vos: con ' + SRC() + ' el productor no puede cargar el respaldo.</p>' :
+        '<div class="cyg" role="group" aria-labelledby="cyLbl"><button data-a="cyel" aria-pressed="' + !yo + '">Carga él</button><button data-a="cyyo" aria-pressed="' + yo + '">Cargo yo</button></div>' +
+        '<p class="cap" style="margin:8px 0 14px">' + (yo ? 'El productor ve la app completa, pero no puede cargar respaldos.' : 'El productor puede cargar el respaldo él mismo.') + ((state.cyP != null && state.cyP !== !!(ta && ta.sc)) ? ' <b>El cambio queda al ' + (m ? 'actualizar los datos o mandar el link' : 'mandar el link') + '.</b>' : '') + '</p>');
       $('#xbtns').innerHTML = '<button class="btn primary big" data-a="lnkprod">Mandar a productor · app completa</button><button class="btn big" data-a="lnkop">Mandar a operario · solo buscar y ficha</button>' + (m ? '<button class="btn big" data-a="lnkact">Solo actualizar los datos</button>' : '<button class="btn big" data-a="lnkrecup">Ya tiene link · pegarlo para actualizar</button>') + '<button class="btn" data-a="lnklista">Links mandados · bloquear uno</button><button class="btn" data-a="xcancel">Cancelar</button>';
       $('#sheetX').hidden = false;
     }
@@ -7769,9 +7792,11 @@
       var para = rol === 'act' ? '' : (prompt('¿Para quién es este link? (opcional: sirve para reconocerlo si un día hay que bloquearlo)', '') || '').trim().slice(0, 60);
       busy(true, 'Subiendo los datos…<small>Quedan cifrados; la clave va solo en el link</small>');
       var nombre = PERFIL.nombre || 'tu tambo';
-      subirDatos().then(function (meta) {
+      var ta = tamboAct(), cy = siempreYo(ta) || DB.origen === 'dhm' || DB.origen === 'delpro' || (state.cyP != null ? state.cyP : !!(ta && ta.sc)); state.cyP = null;
+      subirDatos(cy).then(function (meta) {
+        if (ta) { ta.sc = !!cy; saveTambos(); if (state.inicio) render(); }
         if (rol === 'act') { busy(false); toast('Datos actualizados: en 1 o 2 minutos les llegan a quienes tienen el link.'); return; }
-        var pl = { p: idsLink(meta), n: nombre, f: today() }; if (rol === 'op') pl.r = 'op';
+        var pl = { p: idsLink(meta), n: nombre, f: today() }; if (rol === 'op') pl.r = 'op'; if (cy) pl.c = 1;
         return firmar(pl).then(function (tok) {
           busy(false);
           var link = baseApp() + '#libreta=' + meta.id + '.' + meta.k + '.' + tok;
@@ -7878,7 +7903,7 @@
       return fetch(urlDatos(id), { cache: 'no-cache' }).then(function (r) { if (!r.ok) { var e = new Error(r.status === 404 ? 'Los datos todavía no están publicados. Probá de nuevo en un par de minutos.' : 'No pude bajar los datos (' + r.status + ').'); e.noPublicado = r.status === 404; throw e; } return r.arrayBuffer(); })
         .then(function (buf) { return crypto.subtle.importKey('raw', unb64u(k), 'AES-GCM', false, ['decrypt']).then(function (key) { return crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(buf, 0, 12) }, key, new Uint8Array(buf, 12)); }); })
         .then(function (plano) { return new Response(new Blob([plano]).stream().pipeThrough(new DecompressionStream('gzip'))).text(); })
-        .then(function (t) { var o = JSON.parse(t), d = o.d; d.unidades = d.unidades || []; d.sel = null; d.unidadesSel = []; return { subido: o.subido || '', d: d }; });
+        .then(function (t) { var o = JSON.parse(t), d = o.d; d.unidades = d.unidades || []; d.sel = null; d.unidadesSel = []; return { subido: o.subido || '', cy: o.cy, d: d }; });
     }
     function leerLibreta(texto) {
       var re = /#libreta=([a-f0-9]+)\.([A-Za-z0-9_\-]+)\.([A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+)/;
@@ -7888,9 +7913,11 @@
       if (!root.crypto || !crypto.subtle || !root.DecompressionStream) { toast('Este teléfono no puede abrir el link. Probá con Chrome o actualizá el teléfono.'); return true; }
       state.inicio = false;
       busy(true, 'Abriendo la libreta…');
+      var plp = [];
       verificar(m[3]).then(function (pl) {
         if (!pl || !pl.p) throw new Error('El link no es válido.');
-        if (!esVet()) { pl.lid = linkId(m[3]); if (BLOQL.indexOf(pl.lid) >= 0) throw new Error('Este link fue dado de baja. Pedile uno nuevo al Dr. Mauro Torterolo.'); ACT = ACT.filter(function (x) { return JSON.stringify(x.p) !== JSON.stringify(pl.p); }).concat([pl]); try { localStorage.setItem('libreta:act', JSON.stringify(ACT)); } catch (e) {} }
+        plp = pl.p; if (!esVet()) { pl.lid = linkId(m[3]); if (BLOQL.indexOf(pl.lid) >= 0) throw new Error('Este link fue dado de baja. Pedile uno nuevo al Dr. Mauro Torterolo.'); ACT = ACT.filter(function (x) { return JSON.stringify(x.p) !== JSON.stringify(pl.p); }).concat([pl]); try { localStorage.setItem('libreta:act', JSON.stringify(ACT)); } catch (e) {} }
+        if (pl.c) marcarCarga(pl.p, true);
         // recién generado, el link puede tardar 1 o 2 minutos en publicarse: se reintenta solo hasta 4 minutos
         var intento = 0;
         var probar = function () {
@@ -7905,7 +7932,8 @@
         return listo.then(function () {
           var ya = null; TAMBOS.lista.forEach(function (t) { if (t.lnkIn && t.lnkIn.id === m[1]) ya = t; });
           if (ya) { TAMBOS.activo = ya.id; state.destino = null; } else state.destino = 'nuevo';
-          state.lnkPend = { id: m[1], k: m[2], subido: pk.subido };
+          if (pk.cy != null) marcarCarga(plp.concat(pk.d.idProd || []), !!pk.cy);
+          state.lnkPend = { id: m[1], k: m[2], subido: pk.subido, cy: pk.cy };
           cargarRespaldo(Promise.resolve(pk.d), { name: 'link' }, 'pre');
         });
       }).catch(function (e) { busy(false); state.error = 'No pude abrir el link: ' + (e && e.message || e); render(); });
@@ -7927,7 +7955,8 @@
           var viejos = DB.idProd || [], ya = ACT.filter(function (x) { return actOK(x) && ((x.p || []).indexOf('L' + t.lnkIn.id) >= 0 || viejos.some(function (q) { return (x.p || []).indexOf(q) >= 0; })); })[0];
           if (ya) { ids.forEach(function (q) { if (ya.p.indexOf(q) < 0) ya.p.push(q); }); try { localStorage.setItem('libreta:act', JSON.stringify(ACT)); } catch (e) {} }
         }
-        state.destino = null; state.lnkPend = { id: t.lnkIn.id, k: t.lnkIn.k, subido: pk.subido };
+        if (pk.cy != null) marcarCarga(ids.concat(DB.idProd || []), !!pk.cy);
+        state.destino = null; state.lnkPend = { id: t.lnkIn.id, k: t.lnkIn.k, subido: pk.subido, cy: pk.cy };
         cargarRespaldo(Promise.resolve(pk.d), { name: 'link' }, 'pre');
       }).catch(function () { if (aviso) { busy(false); toast('No pude buscar datos nuevos. Probá de nuevo más tarde.'); } });
     }
@@ -10990,7 +11019,8 @@
       else if (a === 'pzfec') { state.pzFec = !state.pzFec; render(); }
       else if (a === 'finzafdef') { try { localStorage.removeItem('libreta:finzaf:' + TAMBOS.activo); if (TAMBOS.lista.length < 2) localStorage.removeItem('libreta:finzaf'); } catch (e) {} render(); }
       else if (a === 'enviaract') enviarActivacion();
-      else if (a === 'lnkdatos') linkDatos();
+      else if (a === 'lnkdatos') { state.cyP = null; linkDatos(); }
+      else if (a === 'cyel' || a === 'cyyo') { state.cyP = a === 'cyyo'; linkDatos(); }
       else if (a === 'archdatos') archDatos();
       else if (a === 'idsxls') { closeSheet(); $('#sheetX').hidden = true; elegirIdsExcel(); }
       else if (a === 'idsborrar') { closeSheet(); borrarIdsMano(); }

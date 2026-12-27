@@ -211,6 +211,10 @@ main{padding-top:16px;padding-bottom:4px}
 .ilogo.has{background:#fff;border:1px solid var(--line)}
 .ilogo img{max-width:100%;max-height:100%;object-fit:contain}
 .itx{min-width:0;display:flex;flex-direction:column;gap:2px}
+.itx .inom{display:flex;align-items:center;gap:8px;min-width:0;font-size:inherit;color:inherit}.itx .inom b{min-width:0}
+.cytag{flex:none;display:inline-block;font-style:normal;font-size:10.5px;line-height:1;font-weight:800;letter-spacing:.05em;color:var(--link);border:1.5px solid var(--gold);border-radius:6px;padding:3px 5px;white-space:nowrap;vertical-align:middle}
+.cyg{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cyg button{min-height:54px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;font-size:16px;font-weight:700;cursor:pointer}.cyg button[aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:#fff}
+@media (prefers-color-scheme:dark){.cyg button[aria-pressed="true"]{background:var(--gold);border-color:var(--gold);color:#111}}
 .itx b{font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.005em}
 .itx span{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .irt{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
@@ -960,7 +964,7 @@ details.lac summary .l{flex:1}
 <script src="fosapp.js?v=p508"></script>
 <script src="unrar.js"></script>
 <script src="unrar-wasm.js"></script>
-<script src="app.js?v=p565"></script>
+<script src="app.js?v=p566"></script>
 <script>
 /* Franja «Instalar» (21/12/2026, opción A): fija sobre el menú de abajo, solo en Android y solo si la Libreta no está en el
    escritorio. En Chrome (o Samsung Internet) el botón abre el cartel de instalación del teléfono. Dentro del navegador de
