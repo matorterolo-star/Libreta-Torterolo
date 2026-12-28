@@ -2592,10 +2592,12 @@
        marcadas (25/12/2026), sin la columna «Para secar» */
     function secarExcel() {
       var L = (state.secarLista || []).filter(secSel); if (!L.length) return;
-      var fs = fechaSecado(), head = ['Caravana', 'Nombre', 'Motivo', 'Parto probable', 'Días al parto', 'Litros último control', 'Lactancia', 'Alerta'];
-      var fila = function (x) { var pt = postTacto(x.a); return [/^\d+$/.test(x.a.rp) ? +x.a.rp : x.a.rp, nombreVis(x.a) || '', x.venc ? 'Parto vencido' : x.porF ? 'Por preñez' : 'Por leche', x.P ? A.fmt(x.P) : '', x.venc ? '' : x.dp != null ? x.dp : '', x.lt != null ? Math.round(x.lt * 10) / 10 : '', x.a.pN || '', [x.venc ? 'Parto vencido hace ' + x.venc + (x.venc === 1 ? ' día' : ' días') : '', pt ? (pt[1] === 'S' ? 'Preñada + servicio' : 'Preñada + celo') + (pt[0] ? ' ' + A.fmt(pt[0]) : '') : ''].filter(Boolean).join(' · ')]; };
-      var tit = 'Para secar el ' + A.fmt(fs), anchos = [10, 16, 11, 12, 9, 10, 9, 22];
-      var enc = { hoja: 'Para secar', titulo: tit, crit: 'Seca de ' + A.SECADO + ' días o menos al parto, o menos de ' + secLts() + ' litros en el último control', anchos: anchos, tambo: PERFIL.nombre || 'Tambo', fecha: A.fmt(today()), n: L.length, head: head, filas: L.map(fila) };
+      var fs = fechaSecado(), head = ['Caravana', 'Trazabilidad', 'Motivo', 'Parto probable', 'Días al parto', 'Litros último control', 'Lactancia', 'Alerta'];
+      var fila = function (x) { var pt = postTacto(x.a); return [/^\d+$/.test(x.a.rp) ? +x.a.rp : x.a.rp, idTraz(x.a) ? x.a.idElec : '', x.venc ? 'Parto vencido' : x.porF ? 'Por preñez' : 'Por leche', x.P ? A.fmt(x.P) : '', x.venc ? '' : x.dp != null ? x.dp : '', x.lt != null ? Math.round(x.lt * 10) / 10 : '', x.a.pN || '', [x.venc ? 'Parto vencido hace ' + x.venc + (x.venc === 1 ? ' día' : ' días') : '', pt ? (pt[1] === 'S' ? 'Preñada + servicio' : 'Preñada + celo') + (pt[0] ? ' ' + A.fmt(pt[0]) : '') : ''].filter(Boolean).join(' · ')]; };
+      var tit = 'Para secar el ' + A.fmt(fs), anchos = [10, 17, 11, 12, 9, 10, 9, 22], filas = L.map(fila);
+      // Trazabilidad en lugar de Nombre (28/12/2026): el ID electrónico (los incompletos, con menos de 8 números, van en blanco); si ninguna vaca de la lista lo tiene, la columna no sale
+      if (!filas.some(function (f) { return f[1]; })) { head.splice(1, 1); anchos.splice(1, 1); filas.forEach(function (f) { f.splice(1, 1); }); }
+      var enc = { hoja: 'Para secar', titulo: tit, crit: 'Seca de ' + A.SECADO + ' días o menos al parto, o menos de ' + secLts() + ' litros en el último control', anchos: anchos, tambo: PERFIL.nombre || 'Tambo', fecha: A.fmt(today()), n: L.length, head: head, filas: filas };
       var nombre = ('Para secar ' + (PERFIL.nombre || '') + ' ' + fs).replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim() + '.xlsx', buf = xlsxConEncabezado(enc);
       var file = null; try { file = new File([buf], nombre, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }); } catch (e) {}
       state.xout = { wb: null, blob: new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), file: file, csv: null, nombre: nombre };
