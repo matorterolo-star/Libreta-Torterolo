@@ -10661,11 +10661,18 @@
     function idTraz(a) { var d = String(a.idElec || '').replace(/\D/g, ''); return d.length >= 8 ? '8580000' + d.slice(-8) : ''; }
     // vacas marcadas hoy en Tareas › Para secar (la misma fecha, rango y litros que se ven ahí)
     function secarMarcadas() { var M = {}; listaSecar(fechaSecado(), secLts()).filter(secSel).forEach(function (x) { M[x.a.rp] = x; }); return M; }
+    /* caravana en las planillas de tacto (29/12/2026, Dr. Torterolo): solo el número, sin la unidad ni el año ("6852 · MARGAT" → 6852).
+       El agregado queda únicamente si en la misma planilla hay dos vacas con el mismo número. */
+    function rpPlanilla(L) {
+      var n = {}, num = function (a) { return String(a.rp).split(' · ')[0]; };
+      L.forEach(function (a) { var k = num(a); n[k] = (n[k] || 0) + 1; });
+      return function (a) { var k = num(a); return n[k] > 1 ? String(a.rp) : k; };
+    }
     function planillaBaston(refV) {
       var ref = refV || today(), L = DB.animales.filter(function (a) { return a.cat === 'vaca'; }).sort(numRp);
       if (!L.length) { toast('No hay vacas en ordeñe en este tambo.'); return; }
-      var SM = secarMarcadas(), desc = function (a) { var f = planillaFila(a, ref, false, SM); return (/^\d\d-\d\d-\d\d$/.test(f[0]) ? 'PARTO ' : '') + f[0] + (f[1] !== '' ? ' ' + String(f[1]).replace('.', ',') : ''); };
-      var filas = L.map(function (a) { return [idTraz(a), /^\d+$/.test(a.rp) ? +a.rp : a.rp, desc(a)]; }), sinId = filas.filter(function (f) { return !f[0]; }).length;
+      var RPN = rpPlanilla(L), SM = secarMarcadas(), desc = function (a) { var f = planillaFila(a, ref, false, SM); return (/^\d\d-\d\d-\d\d$/.test(f[0]) ? 'PARTO ' : '') + f[0] + (f[1] !== '' ? ' ' + String(f[1]).replace('.', ',') : ''); };
+      var filas = L.map(function (a) { var n = RPN(a); return [idTraz(a), /^\d+$/.test(n) ? +n : n, desc(a)]; }), sinId = filas.filter(function (f) { return !f[0]; }).length;
       var blob = xlsxSimple('Baston', ['ID', 'Caravana', 'Tacto'], filas, [20, 11, 18]);
       var nombre = ('Baston ' + (PERFIL.nombre || '') + ' ' + ref).replace(/[\\/:*?"<>|]+/g, '').trim() + '.xlsx', file = null;
       try { file = new File([blob], nombre, { type: blob.type }); } catch (e) {}
@@ -10686,6 +10693,7 @@
       if (!L.length) { toast('No hay vacas para la planilla.'); return; }
       var X = function (v) { return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
       var col = function (i) { return String.fromCharCode(65 + i); };
+      var RPN = rpPlanilla(L);
       // 45 vacas por columna, 135 por hoja; la hoja se escala al papel (alto y ancho)
       var FP = PLT_FILAS;
       var pags = Math.ceil(L.length / (FP * 3)), filas = [];
@@ -10694,15 +10702,17 @@
         for (var c = 0; c < 3; c++) {
           var a = L[pg * FP * 3 + c * FP + r]; if (!a) continue; hay = true;
           var f = F[a.rp], fila = pg * FP + r + 1, b = c * 4;
-          celdas.push(/^\d+$/.test(a.rp) ? '<c r="' + col(b) + fila + '" s="1"><v>' + (+a.rp) + '</v></c>' : '<c r="' + col(b) + fila + '" s="1" t="inlineStr"><is><t>' + X(a.rp) + '</t></is></c>');
+          var rn = String(a.rp).split(' · ')[0], dup = RPN(a) !== rn ? String(a.rp).slice(rn.length + 3) : '';
+          celdas.push(/^\d+$/.test(rn) ? '<c r="' + col(b) + fila + '" s="1"><v>' + (+rn) + '</v></c>' : '<c r="' + col(b) + fila + '" s="1" t="inlineStr"><is><t>' + X(rn) + '</t></is></c>');
           celdas.push('<c r="' + col(b + 1) + fila + '" s="' + (f[2] ? 5 : 2) + '" t="inlineStr"><is><t>' + X(f[0]) + '</t></is></c>');
           if (f[1] !== '') celdas.push('<c r="' + col(b + 2) + fila + '" s="' + (f[2] ? 6 : 3) + '"><v>' + f[1] + '</v></c>');
-          celdas.push('<c r="' + col(b + 3) + fila + '" s="4"/>');
+          celdas.push('<c r="' + col(b + 3) + fila + '" s="4"' + (dup ? ' t="inlineStr"><is><t>' + X(dup) + '</t></is></c>' : '/>'));
         }
         if (hay) filas.push('<row r="' + (pg * FP + r + 1) + '" ht="@HT@" customHeight="1">' + celdas.join('') + '</row>');
       }
       // ancho de la caravana según el largo (4 cifras como SysCaw; 5 o más en DelPro)
-      var lmax = 0; L.forEach(function (a) { if (a.rp.length > lmax) lmax = a.rp.length; });
+      // (si hay dos vacas con el mismo número en la hoja, la unidad va en la columna en blanco: en la caravana ensanchaba la columna y achicaba toda la hoja)
+      var lmax = 0; L.forEach(function (a) { var n = String(a.rp).split(' · ')[0].length; if (n > lmax) lmax = n; });
       var ws = [Math.max(6.33, lmax * 1.45 + 0.6), 12, 4.5, 12], cols = '';
       for (var k = 0; k < 12; k++) cols += '<col min="' + (k + 1) + '" max="' + (k + 1) + '" width="' + ws[k % 4] + '" customWidth="1"/>';
       /* Escala fija (no "ajustar a página"): con ajustar a página Excel ignora los saltos manuales y rellena cada hoja con
@@ -10748,7 +10758,7 @@
         (nAl ? '<p class="ralerta">⚠ ' + nAl + (nAl === 1 ? ' vaca preñada tiene' : ' vacas preñadas tienen') + ' celo o servicio después del tacto (en rojo en la planilla).</p>' : '') +
         '<details class="nota"><summary>Qué dice cada vaca</summary><p class="cap">' + (simple ? '' : 'Preñada: fecha probable de parto · ') + 'REVISAR: servida hace ' + A.DX_TAC + ' días o más · PARCHE: servida hace menos de ' + A.DX_TAC + ' días (el número son los días de servida) · PARIDA: sin servicio ni tacto, con los días de parida · con tacto sin preñez: el resultado y los días de parida · ' + 'SECAR: marcada en Tareas › Para secar por preñez (días al parto) · SECAR LTS: marcada por leche (litros del último control) · ' + (simple ? '' : 'DESCARTE · ') + 'PREÑ+CELO / PREÑ+SERV: preñada con celo o servicio después del tacto (días desde ese celo o servicio) · SECAR+CELO / SECAR+SERV: lo mismo, en una vaca que hay que secar' + '. Al lado de cada vaca queda una columna en blanco para anotar.</p></details>' +
         '<p class="cap">' + ['Revisar', 'Parche', 'Paridas', 'Con tacto sin preñez', 'Para secar', 'Preñadas con celo o servicio', 'Preñadas', 'Descarte'].filter(function (k) { return cu[k]; }).map(function (k) { return '<b>' + cu[k] + '</b> ' + k.toLowerCase(); }).join(' · ') + '</p>' +
-        '<div class="xprev">' + L.map(function (a) { var f = F[a.rp]; return '<div><b>' + esc(a.rp) + '</b><span' + (f[2] ? ' style="color:var(--vacia);font-weight:700"' : '') + '>' + esc(f[0] + (f[1] !== '' ? ' ' + String(f[1]).replace('.', ',') : '')) + '</span></div>'; }).join('') + '</div><p class="cap">Archivo: ' + esc(nombre) + '</p>';
+        '<div class="xprev">' + L.map(function (a) { var f = F[a.rp]; return '<div><b>' + esc(RPN(a)) + '</b><span' + (f[2] ? ' style="color:var(--vacia);font-weight:700"' : '') + '>' + esc(f[0] + (f[1] !== '' ? ' ' + String(f[1]).replace('.', ',') : '')) + '</span></div>'; }).join('') + '</div><p class="cap">Archivo: ' + esc(nombre) + '</p>';
       var puede = !!(navigator.share && file);
       $('#xbtns').innerHTML = (puede ? '<button class="btn primary big" data-a="xshare">Compartir Excel (WhatsApp, mail…)</button>' : '') + '<button class="btn' + (puede ? '' : ' primary big') + '" data-a="xsave">Guardar Excel en el teléfono</button><button class="btn" data-a="xcancel">Cerrar</button>';
       $('#sheetX').hidden = false;
