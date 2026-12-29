@@ -5641,13 +5641,16 @@
       $('#sheetX').hidden = false;
     }
     function mastMancaFin() { var M = state.mf; if (M.de === 'lista') mastCerrar(); else mastForm(); }
+    // la manca se guarda sola (29/12/2026): sin nada empezado de un tratamiento, termina ahí, como al guardar una mastitis; si ya había algo, vuelve a la carga
+    function mastVacio() { var M = state.mf; return !M.id && !M.q.length && !String(M.dr).trim() && !String(M.ai).trim() && !String(M.d).trim(); }
+    function mastSalir() { var M = state.mf; if (M.de === 'leche') mastAbrir(null, 'leche'); else mastCerrar(); }
     function mastMancar() {
       var M = state.mf, h = hist(M.rp), q = M.mq, vj = M.mn ? MAST.L.filter(function (m) { return m.id === M.mn; })[0] : null, err = '';
       if (!/^\d{4}-\d{2}-\d{2}$/.test(M.mf)) err = 'Poné la fecha.'; else if (M.mf > today()) err = 'La fecha es posterior a hoy.'; else if (h && h.fn && M.mf < h.fn) err = 'Ese día la vaca todavía no había nacido: revisá la fecha.';
       if (err) { $('#mce').textContent = err; return; }
       var ya = !vj && mastManca(M.rp, q); if (ya) vj = ya; // ya estaba manco con otra fecha: se corrige esa, no se duplica
       var n = { id: vj ? vj.id : 'm' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), k: 'N', rp: vj ? vj.rp : M.rp, fn: vj ? vj.fn : (h && h.fn) || null, f: M.mf, q: [q], ts: Date.now() };
-      mastCambiar(MAST.L.filter(function (x) { return x.id !== n.id; }).concat([n]), function () { M.hecho = 1; toast('La ' + mastNro(M.rp) + ' quedó manca del ' + mastQN(q)); mastMancaFin(); });
+      mastCambiar(MAST.L.filter(function (x) { return x.id !== n.id; }).concat([n]), function () { M.hecho = 1; toast('Guardado: la ' + mastNro(M.rp) + ' quedó manca del ' + mastQN(q)); M.q = M.q.filter(function (x) { return x !== q || mastNegro(x) == null; }); if (M.de !== 'lista' && mastVacio()) mastSalir(); else mastMancaFin(); });
     }
     function mastForm() {
       var M = state.mf; $('#sheetXTitle').textContent = M.id ? 'Corregir mastitis' : 'Cargar mastitis';
@@ -5680,6 +5683,7 @@
     }
     function mastOk() {
       var M = state.mf, err = '', h = hist(M.rp), d = String(M.d).trim();
+      if (M.hecho && mastVacio()) { mastSalir(); return; } // solo cambió una manca, que ya está guardada
       M.dr = M.dr.trim().replace(/\s+/g, ' '); M.ai = M.ai.trim().replace(/\s+/g, ' ');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(M.f)) err = 'Poné la fecha.';
       else if (M.f > today()) err = 'La fecha es posterior a hoy.';
