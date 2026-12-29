@@ -9886,8 +9886,8 @@
       var serv = a.sFecha && !/^celo/i.test(a.toro || '');
       if (f.sdx > 0 && a.estado !== 'prenada' && serv && (!a.tFecha || a.tFecha < a.sFecha)) { var d = A.diffDays(hoy, a.sFecha); if (d >= f.sdx) m.push('Servida hace ' + d + ' días sin diagnóstico'); }
       if (f.psv > 0 && a.pFecha && a.estado !== 'prenada' && (!a.sFecha || a.sFecha <= a.pFecha) && !dxNoPren(a)) { var p = A.diffDays(hoy, a.pFecha); if (p >= f.psv) m.push('Parida hace ' + p + ' días, sin servicio ni diagnóstico'); } // sin diagnóstico: las tactadas van por Diagnóstico no preñada sin servicio (14/12/2026)
-      // para confirmar preñez (29/12/2026)
-      if (f.pcf > 0) { var dg9 = sinConfirmar(a, f.pcf, hoy); if (dg9 != null) m.push('Preñada de ' + dg9 + ' días, para confirmar'); }
+      // para reconfirmar preñez (29/12/2026)
+      if (f.pcf > 0) { var dg9 = sinConfirmar(a, f.pcf, hoy); if (dg9 != null) m.push('Preñada de ' + dg9 + ' días, para reconfirmar'); }
       // diagnóstico no preñada (14/12/2026): último diagnóstico de la lactancia que no fue preñez (vacía, sucia, ciclando, apta, aborto por tacto
       // o aborto anotado como evento), sin días de parida; no entra si se sirvió después del diagnóstico
       if (f.vac) { var dx9 = dxNoPren(a); if (dx9) m.push(dx9); }
@@ -9895,7 +9895,7 @@
       if (f.secar && secar[a.rp]) { var xs9 = secar[a.rp]; m.push(xs9.porF || xs9.lt == null ? 'Para secar: ' + xs9.dp + ' días al parto' : 'Para secar por leche: ' + nf(xs9.lt, 1) + ' litros'); }
       return m;
     }
-    /* para confirmar preñez (29/12/2026, Dr. Torterolo): preñada con n días de gestación o más que no tiene un tacto preñada hecho con esos días
+    /* para reconfirmar preñez (29/12/2026, Dr. Torterolo): preñada con n días de gestación o más que no tiene un tacto preñada hecho con esos días
        o más. Devuelve los días de gestación o null. La reconfirmada no vuelve a salir; la preñada con celo o servicio va por su renglón. */
     function sinConfirmar(a, n, hoy) {
       if (a.estado !== 'prenada' || postTacto(a)) return null;
@@ -9950,11 +9950,11 @@
       var bc = function (k, t) { return '<button class="xr" data-xk="' + k + '" role="checkbox" aria-checked="' + !!f[k] + '"><span class="xt">' + t + '</span>' + CK + '</button>'; };
       var fn = function (k, t) { return '<label class="xfr"><span>' + t + '</span><span class="xfrr"><input type="number" inputmode="numeric" min="1" max="999" data-xn="' + k + '" value="' + (f[k] || '') + '" placeholder="–"><small data-xc="' + k + '">' + (f[k] > 0 ? cuenta(k) : '') + '</small></span></label>'; };
       $('#xopts').innerHTML = '<p class="xh">Categoría</p>' + bc('ord', 'Vacas en ordeñe') + bc('sec', 'Secas') + bc('vaq', 'Vaquillonas') + bc('sinDesc', 'Excluir descartes') +
-        '<p class="xh">Para tactar</p>' + fn('psv', 'Paridas con más de … días sin servicio ni diagnóstico') + fn('sdx', 'Servidas con más de … días sin diagnóstico') + fn('pcf', 'Preñadas con más de … días para confirmar') +
+        '<p class="xh">Para tactar</p>' + fn('psv', 'Paridas con más de … días sin servicio ni diagnóstico') + fn('sdx', 'Servidas con más de … días sin diagnóstico') + fn('pcf', 'Preñadas con más de … días para reconfirmar') +
         bx('vac', 'Diagnóstico <b class="xno">NO</b> preñada sin servicio') + bx('celo', 'Preñada con celo o servicio') +
         '<p class="xh">Otras tareas</p>' + bx('secar', 'Para secar') + bx('venta', 'Para venta') +
         (f.vac ? '<p class="cap">Diagnóstico <b>NO</b> preñada sin servicio: el último diagnóstico de la lactancia fue vacía, sucia, ciclando, apta o aborto (por tacto o anotado), y no se sirvió después.</p>' : '') +
-        (f.pcf > 0 ? '<p class="cap">Preñadas para confirmar: tienen ' + f.pcf + ' días de gestación o más y ningún tacto de preñez hecho a los ' + f.pcf + ' días o después.</p>' : '') +
+        (f.pcf > 0 ? '<p class="cap">Preñadas para reconfirmar: ya tienen un tacto de preñada, pero hecho antes de los ' + f.pcf + ' días de gestación.</p>' : '') +
         (f.venta ? '<p class="cap">Para venta: ' + esc(vtaTxt()) + ' (se cambia en Tareas → Para venta).</p>' : '') +
         (f.secar ? '<p class="cap">Para secar: las vacas marcadas en Tareas → Para secar, por preñez y por leche (al ' + A.fmt(fechaSecado()) + ').</p>' : '') +
         '<p class="xcount"><b>' + n + '</b> ' + (n === 1 ? 'animal' : 'animales') + '</p>';
@@ -10436,7 +10436,7 @@
         var q;
         if ((q = /^Servida hace (\d+) días sin diagnóstico/.exec(t))) return 'Servida ' + q[1] + ' d';
         if (/^Parida hace \d+ días sin servicio/.test(t)) return 'Sin servicio';
-        if ((q = /^Preñada de (\d+) días, para confirmar/.exec(t))) return 'Confirmar (' + q[1] + ' d)';
+        if ((q = /^Preñada de (\d+) días, para reconfirmar/.exec(t))) return 'Reconfirmar (' + q[1] + ' d)';
         if (/^Preñada con celo/.test(t)) return 'Preñada + celo';
         if ((q = /^Para secar: (\d+) días al parto/.exec(t))) return 'Secar (' + q[1] + ' d al parto)';
         if (/^Para venta/.test(t)) return 'Venta';
@@ -10447,7 +10447,7 @@
       var c = [];
       if (f.sdx > 0) c.push('Servidas +' + f.sdx + ' días sin diagnóstico');
       if (f.psv > 0) c.push('Paridas +' + f.psv + ' días sin servicio');
-      if (f.pcf > 0) c.push('Preñadas +' + f.pcf + ' días para confirmar');
+      if (f.pcf > 0) c.push('Preñadas +' + f.pcf + ' días para reconfirmar');
       if (f.celo) c.push('Preñadas con celo');
       if (f.secar) c.push('Para secar al ' + A.fmt(fechaSecado()));
       if (f.venta) c.push('Para venta');
