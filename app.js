@@ -946,6 +946,7 @@
       saveTambos();
       var g = DB, k = dbKey(t.id);
       if (DB.todos) { g = {}; Object.keys(DB).forEach(function (k) { if (k !== 'animales' && k !== 'bajas') g[k] = DB[k]; }); }
+      if (g.hist && g.hist !== sinMast(g.hist)) g = Object.assign({}, g, { hist: sinMast(g.hist) }); // lo cargado a mano va aparte
       return idbSet(k, g).then(function () {
         state.persisted = true; try { localStorage.removeItem(KEY + ':' + t.id); } catch (e) {}
       }, function () {
@@ -975,9 +976,9 @@
     }
     function quitarTambo(id) {
       var t = null; TAMBOS.lista.forEach(function (x) { if (x.id === id) t = x; });
-      if (!t || !confirm('¿Quitar ' + (t.nombre || 'este tambo') + ' de este teléfono? Se borran sus datos; los podés volver a cargar con el ' + (sinCarga(t.idp) ? 'link que te mandaron' : 'respaldo') + '.')) return;
+      if (!t || !confirm('¿Quitar ' + (t.nombre || 'este tambo') + ' de este teléfono? Se borran sus datos; los podés volver a cargar con el ' + (sinCarga(t.idp) ? 'link que te mandaron' : 'respaldo') + '.' + (MAST.id === id && mastVivos().length ? ' OJO: también se borran las ' + mastVivos().length + ' registros de mastitis y mancas que cargaste; mandate antes la copia desde Leche › Mastitis.' : ''))) return;
       TAMBOS.lista = TAMBOS.lista.filter(function (x) { return x.id !== id; });
-      idbDel(dbKey(id)); idbDel('raw:' + id); try { localStorage.removeItem(KEY + ':' + id); } catch (e) {}
+      idbDel(dbKey(id)); idbDel('raw:' + id); idbDel('mast:' + id); if (MAST.id === id) { mastSacar(); MAST = { id: null, L: [], copia: 0 }; } try { localStorage.removeItem(KEY + ':' + id); } catch (e) {}
       ['cat', 'ini21', 'fsec'].forEach(function (k) { try { localStorage.removeItem('libreta:' + k + ':' + id); } catch (e) {} });
       if (TAMBOS.activo === id) {
         if (TAMBOS.lista.length) abrirTambo(TAMBOS.lista[0].id).then(function () { render(); tambosSheet(); });
@@ -1301,11 +1302,12 @@
     function aplicarUnidad() {
       gestSync();
       aplicarIdsMano(DB);
-      if (!DB.todos) return;
+      if (!DB.todos) { mastAplicar(); return; }
       var s = DB.sel && DB.sel.length ? DB.sel : null;
       DB.animales = s ? DB.todos.filter(function (a) { return s.indexOf(a.u) >= 0; }) : DB.todos;
       DB.bajas = s ? (DB.bajasT || []).filter(function (a) { return s.indexOf(a.u) >= 0; }) : (DB.bajasT || []);
       DB.unidad = DB.unidades && s ? nombreSel(s) : '';
+      mastAplicar();
     }
     function cambiarUnidad() {
       if (!DB.unidades) return;
@@ -2072,7 +2074,7 @@
           });
         } else if (tipo === 'trat') {
           (h.sa || []).forEach(function (e) {
-            if (e[1] === 'S' || !dentro(e[0]) || !ok(e[0])) return;
+            if (e[1] === 'S' || e[1] === 'N' || !dentro(e[0]) || !ok(e[0])) return; // N: cuarto manco, no es un tratamiento
             var o = base(e[0]); o.tp = e[1] === 'M' ? 'Mastitis' : e[1] === 'P' ? 'Patas' : (String(e[2] || '').trim() || 'Otros');
             o.det = e[1] === 'M' ? String(e[2] || '').trim() : ''; o.dr = String(e[3] || '').trim(); R.push(o);
           });
@@ -5520,8 +5522,9 @@
     /* ----- Sanidad (nov 2026): eventos sanitarios de la vaca (mastitis, secado con tratamiento, patas, otros) e informe de mastitis ----- */
     function sanPartoAntes(h, f) { var r = null; (h.pa || []).forEach(function (p) { if (p[0] <= f) r = p; }); return r; }
     function sanNombre(e) { return e[1] === 'S' ? 'Secado' : e[2] || (e[1] === 'M' ? 'Mastitis' : e[1] === 'P' ? 'Patas' : 'Evento sanitario'); }
-    function sanidadHTML(h) {
-      var S = (h && h.sa) || []; if (!S.length) return '';
+    function sanidadHTML(h, carga) {
+      var S = (h && h.sa) || [], bt = carga && mastOK() ? '<button class="btn mcfi" data-mc="ficha">Cargar mastitis</button>' : '';
+      if (!S.length) return bt ? '<section class="card"><h2>Sanidad</h2><p class="cap" style="margin:0 0 10px">Sin mastitis cargadas.</p>' + bt + '</section>' : '';
       var lp = sanPartoAntes(h, '9999'), nL = 0, nT = 0;
       S.forEach(function (e) { if (e[1] === 'M') { nT++; if (lp && e[0] >= lp[0]) nL++; } });
       // dic 2026 (opción C): el parto como separador entre los eventos, para ver de un vistazo qué es de esta lactancia
@@ -5531,11 +5534,296 @@
         var pre = '';
         while (ip < PA.length && PA[ip][0] > e[0]) { if (PA[ip][0] > viejo) pre += sep(PA[ip]); ip++; }
         var p = sanPartoAntes(h, e[0]), la = p && p[1] ? 'Lact. ' + p[1] : '', der = e[1] === 'S' ? la : (p ? (la ? la + ' · ' : '') + A.diffDays(e[0], p[0]) + ' dpp' : '');
-        return pre + '<li><span class="f">' + A.fmt(e[0]) + '</span><span><span class="' + (e[1] === 'M' ? 'ma' : e[1] === 'S' ? 'se' : 'ot') + '">' + esc(sanNombre(e)) + '</span>' + (e[3] ? '<small>' + esc(String(e[3]).replace(/\s*\+\s*/g, ' + ')) + '</small>' : '') + '</span><span class="d">' + der + '</span></li>';
+        return pre + '<li><span class="f">' + A.fmt(e[0]) + '</span><span><span class="' + (e[1] === 'M' ? 'ma' : e[1] === 'S' ? 'se' : e[1] === 'N' ? 'mn' : 'ot') + '">' + esc(sanNombre(e)) + '</span>' + (e[3] ? '<small>' + esc(String(e[3]).replace(/\s*\+\s*/g, ' + ')) + (e[4] === 'L' && e[6] ? ' · ' + e[6] + (e[6] === 1 ? ' día' : ' días') : '') + '</small>' : '') + '</span><span class="d">' + der + '</span></li>';
       }).join('');
       return '<section class="card"><h2>Sanidad</h2><ul class="sanl">' + filas + '</ul>' +
-        (nT ? '<p class="cap" style="margin-top:8px">' + (lp ? nL + (nL === 1 ? ' mastitis' : ' mastitis') + ' en esta lactancia · ' : '') + nT + ' en toda la vida</p>' : '') + '</section>';
+        (nT ? '<p class="cap" style="margin-top:8px">' + (lp ? nL + (nL === 1 ? ' mastitis' : ' mastitis') + ' en esta lactancia · ' : '') + nT + ' en toda la vida</p>' : '') + bt + '</section>';
     }
+    /* ----- carga de mastitis (29/12/2026, opción A1): los tambos de SysCaw no tienen dónde anotar los tratamientos. El productor los carga acá,
+       vaca por vaca: fecha, cuartos, tratamiento, antiinflamatorio y días. Solo historial: sin desvío ni alarmas. Quedan solo en ese teléfono
+       (IndexedDB, clave mast:<tambo>), aparte del respaldo: un respaldo nuevo no los borra. En memoria se suman a hist[..].sa, así la ficha,
+       Leche › Mastitis, el Excel y el Listado de eventos los toman como si vinieran del programa; nunca se guardan ni se mandan con el tambo
+       (ver sinMast). En la versión de prueba se ven también en modo veterinario, para poder probarlos. ----- */
+    var MAST = { id: null, L: [], copia: 0 }, MASTT = { h: null, o: {} }, MAST_PRB = /\/prueba\//.test(location.pathname), MAST_MAGIA = 'LIBRETA-MASTITIS-1';
+    var MAST_Q = [['AI', 'Anterior izquierdo'], ['AD', 'Anterior derecho'], ['PI', 'Posterior izquierdo'], ['PD', 'Posterior derecho']];
+    function mastOK() { return !!DB.hist && !POBCALC && DB.fuente === 'syscaw' && (DB.origen || 'syscaw') === 'syscaw' && !esOperario() && (!esVet() || MAST_PRB); }
+    function mastVivos() { return MAST.id && MAST.id === TAMBOS.activo ? MAST.L.filter(function (m) { return !m.x; }) : []; }
+    // cuarto manco (29/12/2026): se carga apretando el cuarto 2 segundos. Va en la misma lista con k = 'N' y un solo cuarto; no es una mastitis:
+    // sale en Sanidad de la ficha pero no suma en indicadores, tratamientos ni Excel
+    function mastSolo() { return mastVivos().filter(function (m) { return m.k !== 'N'; }); }
+    function mastManca(rp, q) { return mastVivos().filter(function (m) { return m.k === 'N' && m.q[0] === q && mastClave(m) === rp; })[0] || null; }
+    function mastQN(q) { return MAST_Q.filter(function (x) { return x[0] === q; })[0][1].toLowerCase(); }
+    function mastDroga(m) { return m.dr + (m.ai ? ' + ' + m.ai : ''); }
+    function mastCuartos(m) { return m.q.map(function (q) { return q[0] + '.' + q[1] + '.'; }).join(', '); }
+    // cuarto para el Excel: con lo cargado en la libreta pueden ser varios
+    function cuartoTxt(t) {
+      var v = /^Mastitis ((?:[AP]\.[ID]\.(?:, )?)+)$/.exec(t || ''); if (v) return v[1];
+      var q = /\b([ap])\.?\s?([id])\b\.?/i.exec(t || ''); return q ? (q[1] + '.' + q[2] + '.').toUpperCase() : t || '';
+    }
+    // caravana sola, sin la unidad ni el año que la app le suma cuando está repetida («2525 · 2019» → 2525)
+    function mastNro(rp) { return String(rp).split(' · ')[0]; }
+    function mastVaca(a) { return !a.cat || a.cat === 'vaca' || a.cat === 'seca'; }
+    // la ficha a la que va: el mismo número y el mismo nacimiento (el agregado de una caravana repetida puede cambiar con otro respaldo);
+    // si ya salió, la baja que estaba en el tambo ese día; si corrigieron el nacimiento, la misma caravana
+    function mastClave(m) {
+      var H = DB.hist, n = mastNro(m.rp), V = (DB.todos || DB.animales).filter(function (a) { return H[a.rp] && mastNro(a.rp) === n; });
+      var ig = m.fn ? V.filter(function (a) { return H[a.rp].fn === m.fn; }) : [];
+      if (ig.length) return (ig.filter(function (a) { return a.rp === m.rp; })[0] || ig[0]).rp;
+      var viva = V.filter(function (a) { return a.rp === m.rp; })[0];
+      if (viva && (!m.fn || !H[viva.rp].fn)) return viva.rp;
+      var b = (DB.bajasT || DB.bajas || []).filter(function (b) { return H[b.key] && mastNro(b.rp || b.key) === n && (!b.bFecha || b.bFecha >= m.f) && (!m.fn || !H[b.key].fn || H[b.key].fn === m.fn); })[0];
+      return b ? b.key : viva && H[viva.rp].fn <= m.f ? viva.rp : null;
+    }
+    function mastSacar() { if (MASTT.h) Object.keys(MASTT.o).forEach(function (k) { if (MASTT.h[k]) MASTT.h[k].sa = MASTT.o[k]; }); MASTT = { h: null, o: {} }; }
+    function mastPoner() {
+      mastSacar(); if (!mastOK() || MAST.id !== TAMBOS.activo) return;
+      MASTT.h = DB.hist;
+      mastVivos().forEach(function (m) {
+        var k = mastClave(m); if (k == null) return; var h = DB.hist[k];
+        if (!(k in MASTT.o)) { MASTT.o[k] = h.sa; h.sa = (h.sa || []).slice(); }
+        if (m.k === 'N') { h.sa.push([m.f, 'N', 'Manca ' + mastCuartos(m), null, 'L', m.id]); return; }
+        h.sa.push([m.f, 'M', 'Mastitis ' + mastCuartos(m), mastDroga(m), 'L', m.id, m.d || null]);
+      });
+      Object.keys(MASTT.o).forEach(function (k) { DB.hist[k].sa.sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; }); });
+    }
+    // el historial como vino del respaldo, sin lo cargado a mano: es lo que se guarda y lo que viaja en links y archivos
+    function sinMast(H) {
+      if (!H || H !== MASTT.h) return H;
+      var r = Object.assign({}, H); Object.keys(MASTT.o).forEach(function (k) { r[k] = Object.assign({}, H[k], { sa: MASTT.o[k] }); }); return r;
+    }
+    function mastAplicar() {
+      var id = TAMBOS.activo; if (POBCALC) return;
+      if (!mastOK()) { mastSacar(); return; }
+      if (MAST.id === id) { mastPoner(); return; }
+      mastSacar();
+      idbGet('mast:' + id).then(function (o) {
+        if (TAMBOS.activo !== id || MAST.id === id) return;
+        MAST = { id: id, L: (o && o.L) || [], copia: (o && o.copia) || 0 };
+        if (mastVivos().length) { mastPoner(); render(); }
+      }, function () {});
+    }
+    function mastGuardar() { return idbSet('mast:' + MAST.id, { v: 1, L: MAST.L, copia: MAST.copia }); }
+    // hasta cuándo se cuenta: la fecha del respaldo o, si es posterior, la última mastitis cargada en la libreta
+    function mastHasta() { var r = DB.fecha || today(); if (MASTT.h === DB.hist && MASTT.h) mastSolo().forEach(function (m) { if (m.f > r) r = m.f; }); return r; }
+    // productos ya escritos, el más usado último primero, para completar solos
+    function mastNombres(k) { var V = {}, R = []; mastSolo().sort(function (a, b) { return b.ts - a.ts; }).forEach(function (m) { var n = normNom(m[k]); if (n && !V[n]) { V[n] = 1; R.push(m[k]); } }); return R; }
+    function mastSug(k) {
+      var c = document.querySelector('[data-mcs="' + k + '"]'), M = state.mf; if (!c || !M) return;
+      var t = normNom(M[k]), L = mastNombres(k).filter(function (n) { var x = normNom(n); return x !== t && (!t || x.indexOf(t) === 0 || x.indexOf(' ' + t) > 0); }).slice(0, 4);
+      c.innerHTML = L.map(function (n) { return '<button type="button" class="fchip" data-mc="sug" data-mk="' + k + '" data-mv="' + esc(n) + '">' + esc(n) + '</button>'; }).join('');
+    }
+    function mastAbrir(rp, de, id) {
+      if (!mastOK() || MAST.id !== TAMBOS.activo) { toast('Esperá un segundo y probá de nuevo.'); return; }
+      var m = id ? MAST.L.filter(function (x) { return x.id === id; })[0] : null;
+      if (m && m.k === 'N') { state.mf = { rp: mastClave(m) || m.rp, f: m.f, q: [], dr: '', ai: '', d: '', de: 'lista' }; mastMancaForm(m.q[0], m); return; }
+      state.mf = m ? { id: m.id, rp: m.rp, f: m.f, q: m.q.slice(), dr: m.dr, ai: m.ai || '', d: m.d || '', de: de } : { rp: rp || null, f: state.mfF || today(), q: [], dr: '', ai: '', d: '', de: de };
+      mastForm();
+    }
+    // debajo de la fecha elegida: en qué lactancia cae (por los partos de la vaca) y a cuántos días en leche
+    function mastSub() {
+      var M = state.mf, a = byRp(M.rp), h = hist(M.rp); if (!h || !/^\d{4}-\d{2}-\d{2}$/.test(M.f)) return '';
+      var p = sanPartoAntes(h, M.f), u = h.pa && h.pa.length ? h.pa[h.pa.length - 1] : null, act = p && p === u;
+      if (!p) return u ? 'Antes del primer parto registrado' : '';
+      return (act ? (a && a.cat === 'seca' ? 'Seca · ' : 'Ordeñe · ') : 'Lactancia pasada · ') + (p[1] ? 'Lact. ' + p[1] + ' · ' : '') + A.diffDays(M.f, p[0]) + ' días en leche';
+    }
+    // un cuarto manco va en negro desde ese día y no se puede marcar para tratar
+    function mastNegro(q) { var M = state.mf, n = mastManca(M.rp, q); return n && M.f >= n.f && !(M.id && M.q.indexOf(q) >= 0) ? n : null; }
+    function mastQHTML() {
+      var M = state.mf; M.q = M.q.filter(function (q) { return !mastNegro(q); });
+      return MAST_Q.map(function (q) { var n = mastNegro(q[0]); return '<button type="button" data-mc="q" data-mv="' + q[0] + '" aria-label="' + q[1] + (n ? ', manco' : '') + '"' + (n ? ' class="mcn"' : '') + ' aria-pressed="' + (M.q.indexOf(q[0]) >= 0) + '">' + q[0] + (n ? '<small>Manca</small>' : '') + '</button>'; }).join('');
+    }
+    function mastMancaForm(q, n) {
+      var M = state.mf; M.mq = q; M.mn = n ? n.id : null; M.mf = n ? n.f : /^\d{4}-\d{2}-\d{2}$/.test(M.f) && M.f <= today() ? M.f : today();
+      $('#sheetXTitle').textContent = n ? 'Cuarto manco' : 'Mancar cuarto';
+      $('#xopts').innerHTML = '<p class="mcpr">' + (n ? 'La <b>' + esc(mastNro(M.rp)) + '</b> tiene manco el <b>' + mastQN(q) + '</b> (' + q + ').' : '¿Desea mancar el cuarto <b>' + mastQN(q) + '</b> (' + q + ') de la <b>' + esc(mastNro(M.rp)) + '</b>?') + '</p>' +
+        '<label class="mcl" for="mcmf">Fecha</label><input class="mci" id="mcmf" data-mci="mf" type="date" max="' + today() + '" value="' + M.mf + '"><p class="mce" id="mce" role="alert"></p>';
+      $('#xbtns').innerHTML = '<button class="btn primary big" data-mc="mancar">' + (n ? 'Guardar la fecha' : 'Sí, mancar') + '</button>' + (n ? '<button class="btn sanborrar" data-mc="nomanca">Quitar: no está manca</button>' : '') + '<button class="btn" data-mc="volverq">' + (n ? 'Volver' : 'No') + '</button>';
+      $('#sheetX').hidden = false;
+    }
+    function mastMancaFin() { var M = state.mf; if (M.de === 'lista') mastCerrar(); else mastForm(); }
+    // la manca se guarda sola (29/12/2026): sin nada empezado de un tratamiento, termina ahí, como al guardar una mastitis; si ya había algo, vuelve a la carga
+    function mastVacio() { var M = state.mf; return !M.id && !M.q.length && !String(M.dr).trim() && !String(M.ai).trim() && !String(M.d).trim(); }
+    function mastSalir() { var M = state.mf; if (M.de === 'leche') mastAbrir(null, 'leche'); else mastCerrar(); }
+    function mastMancar() {
+      var M = state.mf, h = hist(M.rp), q = M.mq, vj = M.mn ? MAST.L.filter(function (m) { return m.id === M.mn; })[0] : null, err = '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(M.mf)) err = 'Poné la fecha.'; else if (M.mf > today()) err = 'La fecha es posterior a hoy.'; else if (h && h.fn && M.mf < h.fn) err = 'Ese día la vaca todavía no había nacido: revisá la fecha.';
+      if (err) { $('#mce').textContent = err; return; }
+      var ya = !vj && mastManca(M.rp, q); if (ya) vj = ya; // ya estaba manco con otra fecha: se corrige esa, no se duplica
+      var n = { id: vj ? vj.id : 'm' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), k: 'N', rp: vj ? vj.rp : M.rp, fn: vj ? vj.fn : (h && h.fn) || null, f: M.mf, q: [q], ts: Date.now() };
+      mastCambiar(MAST.L.filter(function (x) { return x.id !== n.id; }).concat([n]), function () { M.hecho = 1; toast('Guardado: la ' + mastNro(M.rp) + ' quedó manca del ' + mastQN(q)); M.q = M.q.filter(function (x) { return x !== q || mastNegro(x) == null; }); if (M.de !== 'lista' && mastVacio()) mastSalir(); else mastMancaFin(); });
+    }
+    function mastForm() {
+      var M = state.mf; $('#sheetXTitle').textContent = M.id ? 'Corregir mastitis' : 'Cargar mastitis';
+      if (!M.rp) {
+        $('#xopts').innerHTML = '<label class="mcl" for="mcb">Caravana</label><input class="mci mcb" id="mcb" type="search" autocomplete="off" ' + tecladoAttr() + ' placeholder="Escribí la caravana"><div id="mcr" class="mcr0" aria-live="polite"></div>';
+        $('#xbtns').innerHTML = '<button class="btn" data-mc="cerrar">Terminar</button>';
+        $('#sheetX').hidden = false; var b = $('#mcb'); if (b) b.focus(); return;
+      }
+      $('#xopts').innerHTML = '<div class="mch"><b>' + esc(mastNro(M.rp)) + '</b><span id="mcsub">' + mastSub() + '</span></div>' +
+        '<div class="mc2c"><div><label class="mcl" for="mcf">Fecha</label><input class="mci" id="mcf" data-mci="f" type="date" max="' + today() + '" value="' + M.f + '"><label class="mcl" for="mcd">Días de tratamiento</label><input class="mci" id="mcd" data-mci="d" type="number" inputmode="numeric" min="1" max="30" value="' + esc(M.d) + '"></div>' +
+        '<div><span class="mcl">Cuartos</span><div class="mcq" id="mcq">' + mastQHTML() + '</div></div></div><p class="cap mcay">Para mancar un cuarto, dejalo apretado 2 segundos.</p>' +
+        '<label class="mcl" for="mcdr">Tratamiento</label><input class="mci" id="mcdr" data-mci="dr" type="text" maxlength="60" autocomplete="off" autocapitalize="words" value="' + esc(M.dr) + '"><div class="mcs" data-mcs="dr"></div>' +
+        '<label class="mcl" for="mcai">Antiinflamatorio (opcional)</label><input class="mci" id="mcai" data-mci="ai" type="text" maxlength="60" autocomplete="off" autocapitalize="words" value="' + esc(M.ai) + '"><div class="mcs" data-mcs="ai"></div>' +
+        '<p class="mce" id="mce" role="alert"></p>';
+      $('#xbtns').innerHTML = '<button class="btn primary big" data-mc="ok">Guardar</button>' + (M.id ? '<button class="btn sanborrar" data-mc="borrar">Borrar esta mastitis</button>' : '') + '<button class="btn" data-mc="' + (M.id || M.de === 'ficha' ? 'cerrar' : 'otra') + '">' + (M.id || M.de === 'ficha' ? (M.hecho ? 'Terminar' : 'Cancelar') : 'Cambiar de vaca') + '</button>';
+      $('#sheetX').hidden = false; mastSug('dr'); mastSug('ai');
+    }
+    function mastBuscar(q) {
+      var c = $('#mcr'); if (!c) return; q = q.trim(); if (!q) { c.innerHTML = ''; return; }
+// con números: solo por caravana (o ID electrónico), no por el nombre u origen (la 6626 «Descon 2525» salía al buscar 252).
+      // Solo vacas (en ordeñe y secas): una vaquillona, lactancia cero, no puede tener mastitis cargada
+      var nro = /^\d+$/.test(q), ex = function (a) { return mastNro(a.rp).toLowerCase() === q.toLowerCase() ? 0 : 1; }, o = function (a) { return a.cat === 'seca' ? 1 : 0; };
+      var L = A.search(DB.animales, q).filter(function (a) { return mastVaca(a) && hist(a.rp) && (!nro || a.rp.indexOf(q) === 0 || (q.length >= 5 && String(a.idElec || '').slice(-8).indexOf(q) === 0)); })
+        .map(function (a, i) { return [a, i]; }).sort(function (x, y) { return ex(x[0]) - ex(y[0]) || o(x[0]) - o(y[0]) || x[1] - y[1]; }).map(function (x) { return x[0]; }).slice(0, 6);
+      var C = {}; L.forEach(function (a) { var n = mastNro(a.rp); C[n] = (C[n] || 0) + 1; });
+      c.innerHTML = L.length ? L.map(function (a) {
+        var n = mastNro(a.rp), p = a.pFecha && C[n] > 1 ? ' · parió ' + A.fmt(a.pFecha) : ''; // dos vacas con el mismo número: las distingue el último parto
+        return '<button type="button" class="mcv" data-mc="vaca" data-mv="' + esc(a.rp) + '"><b>' + esc(n) + '</b><span>' + (a.cat === 'seca' ? 'Seca' : 'Ordeñe') + (a.pN > 0 ? ' · ' + a.pN + 'ª lactancia' : '') + p + '</span></button>';
+      }).join('') : '<p class="hint">No hay ninguna vaca con esa caravana.</p>';
+    }
+    function mastOk() {
+      var M = state.mf, err = '', h = hist(M.rp), d = String(M.d).trim();
+      if (M.hecho && mastVacio()) { mastSalir(); return; } // solo cambió una manca, que ya está guardada
+      M.dr = M.dr.trim().replace(/\s+/g, ' '); M.ai = M.ai.trim().replace(/\s+/g, ' ');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(M.f)) err = 'Poné la fecha.';
+      else if (M.f > today()) err = 'La fecha es posterior a hoy.';
+      else if (h && h.fn && M.f < h.fn) err = 'Ese día la vaca todavía no había nacido: revisá la fecha.';
+      else if (h && h.pa && h.pa.length && h.pa[0][1] === 1 && M.f < h.pa[0][0]) err = 'Ese día todavía no había parido (primer parto: ' + A.fmt(h.pa[0][0]) + '). Revisá la fecha.';
+      else if (!M.q.length) err = 'Marcá al menos un cuarto.';
+      else if (!M.dr) err = 'Escribí el tratamiento.';
+      else if (d && !(+d >= 1 && +d <= 30 && +d === Math.round(+d))) err = 'Los días de tratamiento van de 1 a 30.';
+      if (err) { $('#mce').textContent = err; return; }
+      if (mastSolo().some(function (m) { return m.id !== M.id && m.rp === M.rp && m.f === M.f; })) { $('#mce').textContent = 'La ' + mastNro(M.rp) + ' ya tiene una mastitis cargada ese día. Corregila desde Leche › Mastitis.'; return; }
+      // mismo producto con otras mayúsculas: queda como se escribió la primera vez
+      ['dr', 'ai'].forEach(function (k) { var y = mastNombres(k).filter(function (n) { return normNom(n) === normNom(M[k]); })[0]; if (y && M[k]) M[k] = y; });
+      var antes = MAST.L, vj = M.id ? antes.filter(function (m) { return m.id === M.id; })[0] : null;
+      var m = { id: M.id || 'm' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), rp: M.rp, fn: vj ? vj.fn : (h && h.fn) || null, f: M.f, q: MAST_Q.map(function (q) { return q[0]; }).filter(function (q) { return M.q.indexOf(q) >= 0; }), dr: M.dr, ai: M.ai, d: d ? +d : null, ts: Date.now() };
+      mastCambiar(antes.filter(function (x) { return x.id !== m.id; }).concat([m]), function () {
+        toast('Mastitis de la ' + mastNro(m.rp) + (vj ? ' corregida' : ' guardada')); if (!vj) state.mfF = m.f;
+        if (vj || M.de === 'ficha') mastCerrar(); else mastAbrir(null, 'leche');
+      });
+    }
+    function mastCambiar(L, ok) {
+      var antes = MAST.L, id = MAST.id; MAST.L = L;
+      try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) {}
+      mastGuardar().then(function () { mastPoner(); render(); ok(); }, function () { if (MAST.id === id) MAST.L = antes; toast('No se pudo guardar en este teléfono. Probá de nuevo.'); });
+    }
+    function mastCerrar() { state.mf = null; $('#sheetX').hidden = true; }
+    function mastTachar(id) { return MAST.L.map(function (m) { return m.id === id ? { id: m.id, x: 1, ts: Date.now(), c: mastCopiada(m) ? 1 : 0 } : m; }); }
+    function mastBorrar() {
+      var M = state.mf; if (!M || !M.id || !confirm('¿Borrar esta mastitis de la ' + mastNro(M.rp) + '?')) return;
+      mastCambiar(mastTachar(M.id), function () { mastCerrar(); toast('Mastitis borrada'); });
+    }
+    // sin copia: solo las que siguen cargadas (29/12/2026: una borrada seguía contando). Las borradas importan solo si ya habían ido en una copia
+    function mastCopiada(m) { return parseInt(m.id.slice(1, 9), 36) <= MAST.copia; } // el id empieza con la hora en que se cargó
+    function mastPend() { return mastVivos().filter(function (m) { return m.ts > MAST.copia; }).length; }
+    function mastCopiaVieja() { return MAST.L.some(function (m) { return m.x && m.c && m.ts > MAST.copia; }); }
+    var MAST_SH = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 14v5h14v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    // tarjeta de carga (opción A, 29/12/2026): solo el resumen, siempre del mismo tamaño; al tocarlo abre la lista completa, por mes y con buscador
+    function mastOrden(L) { return L.sort(function (a, b) { return a.f < b.f ? 1 : a.f > b.f ? -1 : b.ts - a.ts; }); }
+    var MAST_MES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    var MAST_REC = '<button class="mcrec" data-mc="recuperar">Recuperar una copia</button>';
+    function mastCargaHTML() {
+      if (!mastOK()) return '';
+      var T = mastVivos(), L = mastOrden(mastSolo()), N = T.length - L.length, pe = mastPend(), vj = mastCopiaVieja(), hoy = today(), u = L[0], res = '';
+      if (T.length) {
+        var nm = L.filter(function (m) { return m.f.slice(0, 7) === hoy.slice(0, 7); }).length, xs = [];
+        if (L.length) xs.push(nm + ' en ' + MAST_MES[+hoy.slice(5, 7) - 1].toLowerCase(), 'última: ' + mastNro(u.rp) + ', ' + (u.f === hoy ? 'hoy' : A.fmt(u.f)));
+        res = '<button class="mcres" data-mc="lista"><span><b>' + [L.length ? nf(L.length) + (L.length === 1 ? ' cargada' : ' cargadas') : '', N ? N + (N === 1 ? ' cuarto manco' : ' cuartos mancos') : ''].filter(Boolean).join(' · ') + '</b>' + (xs.length ? '<small>' + esc(xs.join(' · ')) + '</small>' : '') + '</span><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+      } else res = '<p class="cap">Todavía no cargaste ninguna. Se guardan en este teléfono y salen en la ficha de la vaca y en el Excel.</p>';
+      return '<section class="card fijo mcard"><h2>Mastitis cargadas</h2><button class="btn primary big" data-mc="nueva">Cargar mastitis</button>' + res +
+        (T.length || vj ? '<div class="mccop"><span><b' + (pe || vj ? ' class="mcpe"' : '') + '>' + (pe ? nf(pe) + ' sin copia' : vj ? 'La copia quedó vieja' : 'Copia al día') + '</b><small>' + (!pe && vj ? 'Borraste alguna: mandate otra' : 'Copia por si perdés el teléfono') + '</small></span><button class="icb" data-mc="copia" aria-label="Mandar una copia de las mastitis" title="Mandar una copia">' + MAST_SH + '</button></div>' : '') +
+        (T.length ? '' : MAST_REC) + '</section>';
+    }
+    function mastListaHTML() {
+      return '<section class="card fijo mcard"><h2>Mastitis cargadas · ' + nf(mastSolo().length) + '</h2><label class="sr" for="mclq">Buscar caravana</label><input class="mci" id="mclq" type="search" autocomplete="off" ' + tecladoAttr() + ' placeholder="Buscar caravana" value="' + esc(state.mcq || '') + '"><div id="mcl">' + mastMesesHTML() + '</div>' + MAST_REC + '</section>';
+    }
+    function mastMesesHTML() {
+      var q = String(state.mcq || '').trim().toLowerCase(), G = [], ix = {}, ab = state.mcm = state.mcm || {};
+      mastOrden(mastVivos()).forEach(function (m) { if (q && mastNro(m.rp).toLowerCase().indexOf(q) !== 0) return; var k = m.f.slice(0, 7); if (!ix[k]) G.push(ix[k] = { k: k, L: [] }); ix[k].L.push(m); });
+      if (!G.length) return '<p class="hint">' + (q ? 'Ninguna con esa caravana.' : 'No hay ninguna cargada.') + '</p>';
+      return G.map(function (g, i) {
+        var on = !!q || (ab[g.k] == null ? i === 0 : ab[g.k]);
+        return '<button class="mcmes" data-mc="mes" data-mv="' + g.k + '|' + (on ? 0 : 1) + '" aria-expanded="' + on + '"><span>' + MAST_MES[+g.k.slice(5, 7) - 1] + ' ' + g.k.slice(0, 4) + '</span><span class="n">' + g.L.length + '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>' +
+          (on ? '<ul class="sanl mcli">' + g.L.map(function (m) { return '<li><button type="button" data-mc="editar" data-mv="' + esc(m.id) + '"><span class="f">' + A.fmt(m.f).slice(0, 5) + '</span><span><b>' + esc(mastNro(m.rp)) + '</b> ' + (m.k === 'N' ? '<span class="mn">Manca ' + mastCuartos(m) + '</span>' : '<span class="ma">' + mastCuartos(m) + '</span><small>' + esc(mastDroga(m)) + (m.d ? ' · ' + m.d + (m.d === 1 ? ' día' : ' días') : '') + '</small>') + '</span></button></li>'; }).join('') + '</ul>' : '');
+      }).join('');
+    }
+    var MAST_VOL = '<button class="rvolver" data-mc="volver"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver a Mastitis</button>';
+    // apretar 2 segundos un cuarto: mancarlo (o corregir la manca, si ya está en negro)
+    var MASTP = { t: null, fue: false, b: null };
+    function mastSoltar() { clearTimeout(MASTP.t); MASTP.t = null; if (MASTP.b) MASTP.b.classList.remove('ap'); MASTP.b = null; }
+    document.addEventListener('pointerdown', function (e) {
+      MASTP.fue = false; mastSoltar(); var b = e.target.closest && e.target.closest('.mcq button'); if (!b || !state.mf || e.button > 0) return;
+      MASTP.b = b; b.classList.add('ap');
+      MASTP.t = setTimeout(function () { var q = b.dataset.mv; mastSoltar(); if (!state.mf || !b.isConnected) return; MASTP.fue = true; try { if (navigator.vibrate) navigator.vibrate(40); } catch (x) {} mastMancaForm(q, mastNegro(q)); }, 2000);
+    });
+    ['pointerup', 'pointercancel'].forEach(function (n) { document.addEventListener(n, mastSoltar); });
+    document.addEventListener('pointermove', function (e) { if (MASTP.b) { var c = MASTP.b.getBoundingClientRect(); if (e.clientX < c.left - 8 || e.clientX > c.right + 8 || e.clientY < c.top - 8 || e.clientY > c.bottom + 8) mastSoltar(); } });
+    document.addEventListener('contextmenu', function (e) { if (e.target.closest && e.target.closest('.mcq')) e.preventDefault(); });
+    function mastCopia() {
+      var f = today(), nom = 'Mastitis ' + limpiarArchivo(PERFIL.nombre || 'tambo') + ' ' + f.slice(8, 10) + '-' + f.slice(5, 7) + '-' + f.slice(0, 4) + '.txt', t0 = Date.now(), id = MAST.id;
+      var file = new File([MAST_MAGIA + '\n' + JSON.stringify({ v: 1, n: PERFIL.nombre || '', p: DB.idProd || [], L: MAST.L })], nom, { type: 'text/plain' });
+      var ok = function () { if (MAST.id !== id) return; MAST.copia = t0; mastGuardar().then(render, function () {}); };
+      var bajar = function () { bajarBlob(file, nom); ok(); toast('Copia guardada en Descargas: ' + nom); }, puede = false;
+      try { puede = !!(navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) {}
+      if (!puede) { bajar(); return; }
+      navigator.share({ files: [file], title: nom }).then(ok, function (e) { if (!e || e.name !== 'AbortError') bajar(); });
+    }
+    function mastRecuperar() {
+      if (MAST.id !== TAMBOS.activo) return;
+      var inp = document.createElement('input'), id = MAST.id; inp.type = 'file'; inp.accept = '.txt,text/plain';
+      inp.onchange = function () { var f = inp.files && inp.files[0]; if (f) f.text().then(function (t) { if (MAST.id === id) mastLeer(t); }).catch(function () { toast('No pude leer ese archivo.'); }); };
+      inp.click();
+    }
+    function mastLeer(t) {
+      var o = null, i = t.indexOf('\n'); try { if (t.slice(0, i).trim() === MAST_MAGIA) o = JSON.parse(t.slice(i + 1)); } catch (e) {}
+      if (!o || !Array.isArray(o.L)) { toast('Ese archivo no es una copia de mastitis de la libreta.'); return; }
+      var mios = (DB.idProd || []).map(String), suyos = (o.p || []).map(String);
+      if (mios.length && suyos.length && !suyos.some(function (x) { return mios.indexOf(x) >= 0; })) { toast('Esa copia es de otro tambo' + (o.n ? ' (' + o.n + ')' : '') + '.'); return; }
+      var P = {}, n = 0, fe = /^\d{4}-\d{2}-\d{2}$/; MAST.L.forEach(function (m) { P[m.id] = m; });
+      o.L.forEach(function (m) {
+        if (!m || !/^m[a-z0-9]+$/.test(m.id) || !(+m.ts > 0)) return; var y = P[m.id]; if (y && y.ts >= m.ts) return;
+        if (m.x) { P[m.id] = { id: m.id, x: 1, ts: +m.ts }; return; }
+        var q = MAST_Q.map(function (q) { return q[0]; }).filter(function (q) { return Array.isArray(m.q) && m.q.indexOf(q) >= 0; }); if (!q.length || !fe.test(m.f) || (!m.dr && m.k !== 'N') || m.rp == null) return;
+        if (m.k === 'N') { P[m.id] = { id: m.id, k: 'N', rp: String(m.rp), fn: fe.test(m.fn) ? m.fn : null, f: m.f, q: [q[0]], ts: +m.ts }; n++; return; }
+        P[m.id] = { id: m.id, rp: String(m.rp), fn: fe.test(m.fn) ? m.fn : null, f: m.f, q: q, dr: String(m.dr).slice(0, 60), ai: String(m.ai || '').slice(0, 60), d: +m.d >= 1 && +m.d <= 30 ? Math.round(+m.d) : null, ts: +m.ts }; n++;
+      });
+      mastCambiar(Object.keys(P).map(function (k) { return P[k]; }), function () { toast(n ? n + (n === 1 ? ' registro recuperado' : ' registros recuperados') : 'Ya estaban todas: no había nada nuevo en la copia.'); });
+    }
+    document.addEventListener('click', function (e) {
+      if (e.target.closest && e.target.closest('[data-msec],[data-t]')) { state.mcv = false; state.mcq = ''; }
+      var b = e.target.closest && e.target.closest('[data-mc]'); if (!b) return; if (MASTP.fue && b.dataset.mc !== 'q') { MASTP.fue = false; return; } // el dedo que venía apretando el cuarto
+      var k = b.dataset.mc, v = b.dataset.mv, M = state.mf;
+      if (k === 'nueva') mastAbrir(null, 'leche');
+      else if (k === 'ficha') mastAbrir(state.rp, 'ficha');
+      else if (k === 'editar') mastAbrir(null, 'leche', v);
+      else if (k === 'lista') { state.mcv = true; state.mcq = ''; state.mcm = {}; render(); window.scrollTo(0, 0); }
+      else if (k === 'volver') { state.mcv = false; state.mcq = ''; render(); }
+      else if (k === 'mes') { var pm = v.split('|'); state.mcm[pm[0]] = pm[1] === '1'; $('#mcl').innerHTML = mastMesesHTML(); }
+      else if (k === 'copia') mastCopia();
+      else if (k === 'recuperar') mastRecuperar();
+      else if (k === 'cerrar') mastCerrar();
+      else if (!M) return;
+      else if (k === 'vaca') { M.rp = v; mastForm(); }
+      else if (k === 'otra') { M.rp = null; mastForm(); }
+      else if (k === 'mancar') mastMancar();
+      else if (k === 'volverq') mastMancaFin();
+      else if (k === 'nomanca') { if (confirm('¿Quitar la manca de la ' + mastNro(M.rp) + '?')) mastCambiar(mastTachar(M.mn), function () { M.hecho = 1; toast('Manca quitada'); mastMancaFin(); }); }
+      else if (k === 'q') {
+        if (MASTP.fue) { MASTP.fue = false; return; } // terminó de apretar largo: no es un toque
+        var nq = mastNegro(v); if (nq) { $('#mce').textContent = 'El ' + mastQN(v) + ' está manco desde el ' + A.fmt(nq.f) + '. Si es un error, dejalo apretado.'; return; }
+        var i = M.q.indexOf(v); if (i >= 0) M.q.splice(i, 1); else M.q.push(v); b.setAttribute('aria-pressed', i < 0); $('#mce').textContent = '';
+      }
+      else if (k === 'sug') { M[b.dataset.mk] = v; var x = document.querySelector('[data-mci="' + b.dataset.mk + '"]'); if (x) x.value = v; mastSug(b.dataset.mk); }
+      else if (k === 'ok') mastOk();
+      else if (k === 'borrar') mastBorrar();
+    });
+    document.addEventListener('input', function (e) {
+      if (e.target.id === 'mclq') { state.mcq = e.target.value; $('#mcl').innerHTML = mastMesesHTML(); return; }
+      if (e.target.id === 'mcb') { mastBuscar(e.target.value); return; }
+      var k = e.target.dataset && e.target.dataset.mci; if (!k || !state.mf) return;
+      state.mf[k] = e.target.value; $('#mce').textContent = ''; if (k === 'f') { $('#mcsub').textContent = mastSub(); $('#mcq').innerHTML = mastQHTML(); } if (k === 'dr' || k === 'ai') mastSug(k);
+    });
     // mastitis clínica (20/12/2026: indicadores de Ruegg, Michigan State University, más los que pidió la Dra. Mette Bouman).
     // Un caso es mastitis en uno o más cuartos de la vaca. Otro registro de la misma vaca dentro de 14 días del anterior (misma
     // lactancia) es cambio de tratamiento (REMAST); después de 14 días, caso nuevo. Caso 1 = primer caso de la lactancia; caso >1 = los
@@ -5548,7 +5836,7 @@
         (h.sa || []).forEach(function (e) {
           if (e[1] !== 'M' || !e[0] || dias[e[0]]) return; dias[e[0]] = 1;
           var p = sanPartoAntes(h, e[0]), lk = p ? p[0] : 'vq';
-          var o = { x: x, ix: ix, f: e[0], lk: lk, lac: p ? p[1] || ((h.pa || []).indexOf(p) + 1) : null, q: e[2] || '', dr: e[3] || '', dpp: p ? A.diffDays(e[0], p[0]) : null, u: enSel(unidadEn(x, e[0])) };
+          var o = { x: x, ix: ix, f: e[0], lk: lk, lac: p ? p[1] || ((h.pa || []).indexOf(p) + 1) : null, q: e[2] || '', dr: e[3] || '', dt: e[4] === 'L' ? e[6] : null, dpp: p ? A.diffDays(e[0], p[0]) : null, u: enSel(unidadEn(x, e[0])) };
           if (ult && ultLk === lk && A.diffDays(e[0], ult) <= 14) o.t = 'r';
           else { nlac[lk] = (nlac[lk] || 0) + 1; o.t = nlac[lk] === 1 ? '1' : '2'; }
           o.nc = nlac[lk] || 0;
@@ -5655,7 +5943,7 @@
     }
     function mastitisHTML() {
       if (!DB.hist) return '';
-      var ref = DB.fecha || today(), X = infLista(), E = mastEp(X);
+      var ref = mastHasta(), X = infLista(), E = mastEp(X);
       if (POBX) { var S12 = mastStats(X, E, A.addDays(ref, -364), ref); POBX.mast = { inc: S12.inc, prev: S12.prev, rep: S12.rep, n: S12.n }; return ''; }
       var y = +ref.slice(0, 4), A0 = (y - 1) + '-01-01', desde = DB.desdeHist && DB.desdeHist.slice(0, 7) + '-01' > A0 ? DB.desdeHist.slice(0, 7) + '-01' : A0;
       var anios = [y - 1, y].filter(function (a) { return a + '-12-31' >= desde; });
@@ -6364,7 +6652,7 @@
         '<div class="fhchips">' + chip(a) + (repetidora(a) ? SELLO_REP : '') + (a.rech && (a.cat === 'ternera' || atrasoFicha(a)) ? '<span class="chip descarte">Descarte</span>' : '') + (!esOperario() && paraVenta(a) ? '<span class="chip venta2">Para venta</span>' : '') + (atrasoFicha(a) ? '<span class="chip venta2">Parto atrasado</span>' : '') + '</div></div>' + idxBadge(a) + '</header>' + idxInfoHTML(a) +
         rindFranja(a) + fest + (datos ? '<section class="card datos">' + datos + '</section>' : '') +
         (h && h.ct.length ? '<section class="card"><h2>Control lechero</h2>' + prodHistHTML(a, h) + '</section>' : (bars(a.pr || []) ? '<section class="card"><h2>Control lechero</h2>' + bars(a.pr) + '</section>' : '')) +
-        (h ? lactHTML(h) + (h.pa.length || h.ev.length || h.ta.length ? histHTML(a, h) : '') + sanidadHTML(h) + ccHTML(h) : '') +
+        (h ? lactHTML(h) + (h.pa.length || h.ev.length || h.ta.length ? histHTML(a, h) : '') + sanidadHTML(h, mastVaca(a)) + ccHTML(h) : '') +
         idxFichaHTML(a) +
         '<section class="card"><h2>Identificación</h2>' + kv([['RP', esc(a.rp)], ['Origen', esc(a.nombre)], ['Id electrónica', esc(a.idElec)], ['Nacimiento', h && h.fn ? A.fmt(h.fn) : null], ['Edad al primer parto', h && h.fn && h.pa.length && h.pa[0][1] === 1 ? nf(A.diffDays(h.pa[0][0], h.fn) / 30.44, 1) + ' meses' : null], ['Madre (RP)', madre], ['Padre', h && h.pd ? esc(h.pd) : null], ['Rodeo', esc(a.rod)]], 'kvs') + '</section>' +
         (h ? '<p class="src">Historial ' + 'del ' + SRCbase() + (DB.fecha ? ' del ' + A.fmt(DB.fecha) : '') + '</p>' : '');
@@ -6381,7 +6669,7 @@
       if (!document.getElementById('shCss')) { var st = document.createElement('style'); st.id = 'shCss'; st.textContent = '.shbtn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;margin-top:12px;border:1.5px dashed var(--line);border-radius:12px;background:transparent;color:var(--link);font:inherit;font-size:15px;font-weight:700;cursor:pointer}.shopt{display:flex;align-items:center;gap:10px;font-weight:600;margin:4px 0 12px}.shopt input{width:22px;height:22px}'; document.head.appendChild(st); }
       var ico = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 14v5h14v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
       Array.prototype.forEach.call(main.querySelectorAll('section.card'), function (sec) {
-        if (!sec.querySelector('h2') || sec.querySelector('.shic')) return;
+        if (!sec.querySelector('h2') || sec.querySelector('.shic') || sec.classList.contains('mcard')) return;
         sec.classList.add('consh');
         sec.insertAdjacentHTML('afterbegin', '<button class="shic" data-a="cardimg" aria-label="Compartir como imagen" title="Compartir">' + ico + '</button>');
       });
@@ -7095,7 +7383,8 @@
         var nR = C.rondas.length, iC = C.idx, flc = function (dir, to, ok) { return ok ? '<button class="ctlar" data-ctlf="' + to + '" aria-label="' + (dir < 0 ? 'Control anterior' : 'Control siguiente') + '">' + (dir < 0 ? '‹' : '›') + '</button>' : '<span class="ctlar off" aria-hidden="true">' + (dir < 0 ? '‹' : '›') + '</span>'; };
         ctlFs = '<div class="ctlnav">' + flc(-1, iC + 1, iC + 1 < nR) + '<div class="ctlmid"><b>' + A.fmt(C.rondas[iC]) + '</b><span>' + (iC === 0 ? 'último control' : iC === 1 ? 'el control anterior' : iC + ' controles atrás') + '</span></div>' + flc(1, iC - 1, iC > 0) + '</div>';
       }
-      if (!V.length) { var ev0 = evolHTML() + curvasHTML(); return '<h1 class="ptitle">Leche</h1>' + (evolHTML() ? '<p class="grp">Evolución</p><div class="glist">' + ev0 + '</div>' : curvasHTML() + '<section class="card"><p class="hint" style="margin:0">Este respaldo no trae controles lecheros.</p></section>'); }
+      if (!V.length && state.mcv && mastOK()) return '<h1 class="ptitle">Leche</h1>' + MAST_VOL + mastListaHTML();
+      if (!V.length) { var ev0 = evolHTML() + curvasHTML(); return '<h1 class="ptitle">Leche</h1>' + (evolHTML() ? '<p class="grp">Evolución</p><div class="glist">' + ev0 + '</div>' : curvasHTML() + '<section class="card"><p class="hint" style="margin:0">Este respaldo no trae controles lecheros.</p></section>') + (mastOK() ? '<p class="grp">Mastitis</p><div class="glist">' + mastCargaHTML() + mastitisHTML() + '</div>' : ''); }
       var lt = prom(V, function (v) { return v.lt; }), sol = prom(V, function (v) { return v.sol; });
       var conPrev = V.filter(function (v) { return v.prev && v.prev[1] > 0; });
       var dif = conPrev.length ? prom(conPrev, function (v) { return v.lt - v.prev[1]; }) : null;
@@ -7134,7 +7423,7 @@
             sub: (i + 1) + 'º · ' + (pv != null ? 'antes ' + nf(pv, 1) + ' L (' + (d >= 0 ? '+' : '−') + nf(Math.abs(d), 1) + ')' : 'sin control anterior') + ' · ' + v.del + ' días en leche · ' + (v.n === 1 ? '1ª lactancia' : v.n + 'ª lactancia') });
         }).join('') + '</section>';
       var grp = function (t, html) { return html ? '<p class="grp">' + t + '</p><div class="glist">' + html + '</div>' : ''; };
-      return '<h1 class="ptitle">Leche</h1>' + mosaicoHTML('leche', [['Control', ctlFs + res + lacMixHTML(V) + ctlGrafHTML(V)], ['Evolución', evolHTML() + curvasHTML() + estructuraHTML()], ['Las vacas', ctlFs + porLote + top5 + caida + tabla], ['Mastitis', mastitisHTML()], ['RCS', celulasHTML()], (function () { var vh = state.rindVer ? rindVisorHTML() : null; return vh ? ['Siempre abajo', vh, true, '<button class="rvolver" data-rindver=""><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver al listado</button>'] : ['Siempre abajo', rindListaHTML()]; })()]);
+      return '<h1 class="ptitle">Leche</h1>' + mosaicoHTML('leche', [['Control', ctlFs + res + lacMixHTML(V) + ctlGrafHTML(V)], ['Evolución', evolHTML() + curvasHTML() + estructuraHTML()], ['Las vacas', ctlFs + porLote + top5 + caida + tabla], state.mcv && mastOK() ? ['Mastitis', mastListaHTML(), true, MAST_VOL] : ['Mastitis', mastCargaHTML() + mastitisHTML()], ['RCS', celulasHTML()], (function () { var vh = state.rindVer ? rindVisorHTML() : null; return vh ? ['Siempre abajo', vh, true, '<button class="rvolver" data-rindver=""><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver al listado</button>'] : ['Siempre abajo', rindListaHTML()]; })()]);
     }
 
     /* ----- activación por tambo: links firmados por el Dr. Mauro Torterolo ----- */
@@ -10588,25 +10877,25 @@
         if (!M.length) return;
         var n = 0, ult = null; M.forEach(function (e) { if (!ult || A.diffDays(e[0], ult) > 14) n++; ult = e[0]; });
         var u = M[M.length - 1];
-        F.push({ a: a, parto: lp[0], del: A.diffDays(ref, lp[0]), casos: n, f: u[0], cuarto: (function (t) { var q = /\b([ap])\.?\s?([id])\b\.?/i.exec(t || ''); return q ? (q[1] + '.' + q[2] + '.').toUpperCase() : t || ''; })(u[2]), droga: u[3] || '', delT: A.diffDays(u[0], lp[0]) });
+        F.push({ a: a, parto: lp[0], del: A.diffDays(ref, lp[0]), casos: n, f: u[0], cuarto: cuartoTxt(u[2]), dt: u[4] === 'L' ? u[6] : null, droga: u[3] || '', delT: A.diffDays(u[0], lp[0]) });
       });
       return F.sort(function (x, y) { return numRp(x.a, y.a); });
     }
     function listadoMastitis() {
       var ref = today(), F = filasMastitis(ref);
       // hoja 2 (20/12/2026): todos los tratamientos de mastitis de los últimos 12 meses, uno por fila, con la misma cuenta que la tarjeta
-      var r0 = DB.fecha || ref, d0 = A.addDays(r0, -364), cuartoTxt = function (t) { var q = /\b([ap])\.?\s?([id])\b\.?/i.exec(t || ''); return q ? (q[1] + '.' + q[2] + '.').toUpperCase() : t || ''; };
+      var r0 = mastHasta(), d0 = A.addDays(r0, -364);
       var TR = mastEp(infLista()).filter(function (e) { return e.u && e.f >= d0 && e.f <= r0; }).sort(function (x, y) { return numRp(x.x.a, y.x.a) || (x.f < y.f ? -1 : x.f > y.f ? 1 : 0); });
       if (!F.length && !TR.length) { toast('No hay mastitis anotadas.'); return; }
-      var fx = function (d) { return d ? A.fmt(d) : ''; };
-      var filas = F.map(function (r) { return [/^\d+$/.test(r.a.rp) ? +r.a.rp : r.a.rp, r.a.cat === 'seca' ? 'Seca' : 'Ordeñe', fx(r.parto), r.del, r.casos, fx(r.f), r.cuarto, r.droga, r.delT]; });
+      var fx = function (d) { return d ? A.fmt(d) : ''; }, cd = mastSolo().length > 0 && mastOK(); // días de tratamiento: solo si hay cargadas en la libreta
+      var filas = F.map(function (r) { return [/^\d+$/.test(r.a.rp) ? +r.a.rp : r.a.rp, r.a.cat === 'seca' ? 'Seca' : 'Ordeñe', fx(r.parto), r.del, r.casos, fx(r.f), r.cuarto, r.droga].concat(cd ? [r.dt || ''] : [], [r.delT]); });
       var blob = new Blob([xlsxConEncabezado({ hoja: 'Mastitis', titulo: 'Mastitis en la lactancia', tambo: PERFIL.nombre || 'Tambo', fecha: A.fmt(ref), n: filas.length, crit: 'Vacas activas con mastitis en la lactancia actual, con el último tratamiento', horizontal: true,
-        head: ['Caravana', 'Estado', 'Último parto', 'Días de lactancia', 'Casos en la lactancia', 'Último tratamiento', 'Cuarto', 'Droga', 'Días de lactancia al tratarse'], filas: filas, anchos: [11, 9, 13, 11, 11, 13, 10, 30, 13],
+        head: ['Caravana', 'Estado', 'Último parto', 'Días de lactancia', 'Casos en la lactancia', 'Último tratamiento', 'Cuarto', 'Droga'].concat(cd ? ['Días de tratamiento'] : [], ['Días de lactancia al tratarse']), filas: filas, anchos: [11, 9, 13, 11, 11, 13, 10, 30].concat(cd ? [12] : [], [13]),
         extra: TR.length ? [{ hoja: 'Tratamientos', titulo: 'Tratamientos de mastitis · últimos 12 meses', tambo: PERFIL.nombre || 'Tambo', fecha: A.fmt(ref), n: null, horizontal: true,
           crit: TR.length + ' tratamientos del ' + A.fmt(d0) + ' al ' + A.fmt(r0) + '. Caso 1: el primero de la lactancia; caso >1: otro caso después de 14 días; REMAST: otro registro dentro de 14 días (cambio de tratamiento).',
-          head: ['Caravana', 'Fecha', 'Tipo', 'Caso en la lactancia', 'Lactancia', 'Días en leche', 'Cuarto', 'Droga', 'Salida'],
-          filas: TR.map(function (e) { var a = e.x.a; return [/^\d+$/.test(a.rp) ? +a.rp : a.rp, A.fmt(e.f), e.t === '1' ? 'Caso 1' : e.t === '2' ? 'Caso >1' : 'REMAST', e.nc || '', e.lac || '', e.dpp == null ? '' : e.dpp, cuartoTxt(e.q), e.dr, a.bTipo ? (a.bTipo === 'muerte' ? 'Muerta ' : a.bTipo === 'venta' ? 'Vendida ' : 'Salió ') + (a.bFecha ? A.fmt(a.bFecha) : '') : '']; }),
-          anchos: [11, 11, 10, 11, 10, 10, 9, 30, 16] }] : null })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+          head: ['Caravana', 'Fecha', 'Tipo', 'Caso en la lactancia', 'Lactancia', 'Días en leche', 'Cuarto', 'Droga'].concat(cd ? ['Días de tratamiento'] : [], ['Salida']),
+          filas: TR.map(function (e) { var a = e.x.a; return [/^\d+$/.test(a.rp) ? +a.rp : a.rp, A.fmt(e.f), e.t === '1' ? 'Caso 1' : e.t === '2' ? 'Caso >1' : 'REMAST', e.nc || '', e.lac || '', e.dpp == null ? '' : e.dpp, cuartoTxt(e.q), e.dr].concat(cd ? [e.dt || ''] : [], [a.bTipo ? (a.bTipo === 'muerte' ? 'Muerta ' : a.bTipo === 'venta' ? 'Vendida ' : 'Salió ') + (a.bFecha ? A.fmt(a.bFecha) : '') : '']); }),
+          anchos: [11, 11, 10, 11, 10, 10, 9, 30].concat(cd ? [12] : [], [16]) }] : null })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
       var nombre = ('Mastitis ' + (PERFIL.nombre || '') + ' ' + ref).replace(/[\\/:*?"<>|]+/g, '').trim() + '.xlsx', file = null;
       try { file = new File([blob], nombre, { type: blob.type }); } catch (e) {}
       state.xout = { blob: blob, file: file, csv: null, nombre: nombre };
