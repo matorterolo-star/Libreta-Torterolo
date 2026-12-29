@@ -5656,9 +5656,12 @@
     function mastCerrar() { state.mf = null; $('#sheetX').hidden = true; }
     function mastBorrar() {
       var M = state.mf; if (!M || !M.id || !confirm('¿Borrar esta mastitis de la ' + M.rp + '?')) return;
-      mastCambiar(MAST.L.map(function (m) { return m.id === M.id ? { id: m.id, x: 1, ts: Date.now() } : m; }), function () { mastCerrar(); toast('Mastitis borrada'); });
+      mastCambiar(MAST.L.map(function (m) { return m.id === M.id ? { id: m.id, x: 1, ts: Date.now(), c: mastCopiada(m) ? 1 : 0 } : m; }), function () { mastCerrar(); toast('Mastitis borrada'); });
     }
-    function mastPend() { return MAST.L.filter(function (m) { return m.ts > MAST.copia; }).length; }
+    // sin copia: solo las que siguen cargadas (29/12/2026: una borrada seguía contando). Las borradas importan solo si ya habían ido en una copia
+    function mastCopiada(m) { return parseInt(m.id.slice(1, 9), 36) <= MAST.copia; } // el id empieza con la hora en que se cargó
+    function mastPend() { return mastVivos().filter(function (m) { return m.ts > MAST.copia; }).length; }
+    function mastCopiaVieja() { return MAST.L.some(function (m) { return m.x && m.c && m.ts > MAST.copia; }); }
     var MAST_SH = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 14v5h14v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     // tarjeta de carga arriba en Leche › Mastitis: cargar, lo cargado (se toca para corregir) y la copia por si cambia de teléfono
     function mastCargaHTML() {
@@ -5667,7 +5670,7 @@
       return '<section class="card fijo mcard"><h2>Mastitis cargadas</h2><button class="btn primary big" data-mc="nueva">Cargar mastitis</button>' +
         (L.length ? '<ul class="sanl mcli">' + L.slice(0, n).map(function (m) { return '<li><button type="button" data-mc="editar" data-mv="' + esc(m.id) + '"><span class="f">' + A.fmt(m.f) + '</span><span><b>' + esc(m.rp) + '</b> <span class="ma">' + mastCuartos(m) + '</span><small>' + esc(mastDroga(m)) + (m.d ? ' · ' + m.d + (m.d === 1 ? ' día' : ' días') : '') + '</small></span></button></li>'; }).join('') + '</ul>' +
           (L.length > n ? '<button class="btn mcmas" data-mc="todas">Ver las ' + L.length + '</button>' : '') : '<p class="cap">Todavía no cargaste ninguna. Se guardan en este teléfono y salen en la ficha de la vaca y en el Excel.</p>') +
-        (MAST.L.length ? icoBar(pe ? '<b class="mcpe">' + pe + ' sin copia.</b> Mandate la copia por WhatsApp por si perdés el teléfono' : 'Copia al día', '<button class="icb" data-mc="copia" aria-label="Mandar una copia de las mastitis" title="Mandar una copia">' + MAST_SH + '</button>') : '') +
+        (L.length || mastCopiaVieja() ? icoBar(pe ? '<b class="mcpe">' + pe + ' sin copia.</b> Mandate la copia por WhatsApp por si perdés el teléfono' : mastCopiaVieja() ? 'Borraste alguna después de la última copia: mandate una nueva' : 'Copia al día', '<button class="icb" data-mc="copia" aria-label="Mandar una copia de las mastitis" title="Mandar una copia">' + MAST_SH + '</button>') : '') +
         '<button class="mcrec" data-mc="recuperar">Recuperar una copia</button></section>';
     }
     function mastCopia() {
@@ -6566,7 +6569,7 @@
       if (!document.getElementById('shCss')) { var st = document.createElement('style'); st.id = 'shCss'; st.textContent = '.shbtn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;margin-top:12px;border:1.5px dashed var(--line);border-radius:12px;background:transparent;color:var(--link);font:inherit;font-size:15px;font-weight:700;cursor:pointer}.shopt{display:flex;align-items:center;gap:10px;font-weight:600;margin:4px 0 12px}.shopt input{width:22px;height:22px}'; document.head.appendChild(st); }
       var ico = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 14v5h14v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
       Array.prototype.forEach.call(main.querySelectorAll('section.card'), function (sec) {
-        if (!sec.querySelector('h2') || sec.querySelector('.shic')) return;
+        if (!sec.querySelector('h2') || sec.querySelector('.shic') || sec.classList.contains('mcard')) return;
         sec.classList.add('consh');
         sec.insertAdjacentHTML('afterbegin', '<button class="shic" data-a="cardimg" aria-label="Compartir como imagen" title="Compartir">' + ico + '</button>');
       });
