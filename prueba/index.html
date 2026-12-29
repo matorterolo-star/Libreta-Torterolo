@@ -865,6 +865,8 @@ details.lac summary .l{flex:1}
 .mc2c{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.mc2c>div{display:flex;flex-direction:column}.mcq{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;flex:1;margin-bottom:12px}.mcq button{min-height:56px;font:inherit;font-size:18px;font-weight:700;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);cursor:pointer}.mcq button[aria-pressed="true"]{background:#B3261E;border-color:#B3261E;color:#fff}
 .mcs{display:flex;flex-wrap:wrap;gap:8px;margin:-4px 0 12px}.mcs:empty{display:none}.mce{margin:0 0 10px;color:var(--vacia);font-weight:600;font-size:14.5px}.mce:empty{display:none}.mcv{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}.mcv b{font-size:18px;min-width:64px}.mcv span{color:var(--muted);font-size:14.5px}.mcr0{margin:-4px 0 12px}
 .mcard .btn.big{width:100%}.mcli{margin-top:10px}.mcli li{display:block;padding:0}.mcli li button{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;width:100%;padding:9px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.mcli small{display:block;color:var(--muted)}.mcmas,.mcfi{width:100%;margin-top:10px}.mcpe{color:var(--vacia)}.mcrec{border:0;background:none;color:var(--link);font:inherit;font-size:14.5px;font-weight:600;padding:10px 0 0;min-height:40px;cursor:pointer}
+.mcq button{position:relative;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.mcq button::after{content:'';position:absolute;left:0;bottom:0;height:6px;width:0;background:var(--ink)}.mcq button.ap::after{width:100%;transition:width 1.7s linear .3s}.mcq button.mcn,.mcq button.mcn[aria-pressed="true"]{background:#16181A;border-color:#16181A;color:#fff}.mcq button.mcn::after{background:#fff}.mcq small{display:block;font-size:12px;font-weight:600}.mcay{margin:-4px 0 12px}.mcpr{font-size:18px;line-height:1.45;margin:0 0 16px}.sanl .mn{font-weight:700;color:var(--ink)}
+.mcres,.mcmes{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer;padding:12px 0;min-height:52px}.mcres{margin-top:6px}.mcres b,.mccop b{display:block;font-size:16px}.mcres small,.mccop small{display:block;font-size:14px;color:var(--muted)}.mcres svg,.mcmes svg{flex:none;color:var(--muted)}.mccop{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding-top:12px}.mcmes{border-top:1px solid var(--line);font-size:16px;font-weight:700}.mcmes .n{display:flex;align-items:center;gap:6px;color:var(--muted);font-weight:600}.mcmes[aria-expanded="true"] svg{transform:rotate(180deg)}#mcl .mcli{margin:0 0 6px}#mcl .mcli li button{grid-template-columns:54px minmax(0,1fr)}
 </style>
 </head>
 <body>
@@ -970,7 +972,7 @@ details.lac summary .l{flex:1}
 <script src="fosapp.js?v=p567"></script>
 <script src="unrar.js"></script>
 <script src="unrar-wasm.js"></script>
-<script src="app.js?v=p576"></script>
+<script src="app.js?v=p577"></script>
 <script>
 /* Franja «Instalar» (21/12/2026, opción A): fija sobre el menú de abajo, solo en Android y solo si la Libreta no está en el
    escritorio. En Chrome (o Samsung Internet) el botón abre el cartel de instalación del teléfono. Dentro del navegador de
