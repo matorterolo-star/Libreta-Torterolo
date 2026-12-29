@@ -90,13 +90,14 @@
     var G = {}; H.forEach(function (a) { G[a.g] = { pa: [], ev: [], ta: [], la: [], ct: [], ab: [], sec: [], baja: null, desc: null, ec: null, ctAll: [], sa: [], an: [] }; });
     var maxF = '0000';
     var partosH = [];
-    filas(db, 'select EventoGUID, AnimalGUID, EventoFch, TipoEventoId from Evento where EventoEstadoId <> 2').forEach(function (r) {
-      var g = G[r[1]], f = fch(r[2]), id = r[0], t = r[3]; if (!g || !f) return;
+    filas(db, 'select EventoGUID, AnimalGUID, EventoFch, TipoEventoId, EventoFchHrConf from Evento where EventoEstadoId <> 2').forEach(function (r) {
+      var g = G[r[1]], f = fch(r[2]), id = r[0], t = r[3], hc = String(r[4] || ''); if (!g || !f) return;
       if (f > maxF && t !== T.BAJA) maxF = f;
       var cc = parseFloat(D(id, 'CONDICIONCORPORAL', 't')); if (cc > 0 && (!g.ec || f > g.ec[0])) g.ec = [f, cc];
       if (t === T.PARTO) {
         var tp = D(id, 'TIPOPARTO', 'i').toUpperCase(), s1 = D(id, 'TERNEROSX1', 't').toUpperCase(), s2 = D(id, 'TERNEROSX2', 't').toUpperCase();
         var res = /ABORTO/.test(tp) ? 'A' : (s1 === 'H' || s1 === 'M' ? s1 : '') + (s2 === 'H' || s2 === 'M' ? '/' + s2 : '');
+        if (res !== 'A' && (!g.upa || f > g.upa[0])) g.upa = [f, hc]; // último parto y cuándo se cargó
         g.pa.push([f, D(id, 'LACTANCIA', 'n') || 0, res, toro[D(id, 'PADREANIMALGUID', 't')] || '', null, null]);
         if (/H/.test(res)) partosH.push({ mg: r[1], f: f, v: Object.keys(dato[id] || {}).map(function (k) { var o = dato[id][k]; return String(o.t || o.i || (/^TERNEROID/.test(k) && o.n ? o.n : '')).trim(); }).filter(Boolean) });
       } else if (t === T.SERVICIO) g.ev.push([f, 'S', toro[D(id, 'TOROGUID', 't')] || '', ins[D(id, 'INSEMINADORID', 'n')] || null]);
@@ -104,13 +105,16 @@
       else if (t === T.TACTO) { var e = D(id, 'ESTADOVACA', 'n'); if (e) g.ta.push([f, e]); }
       else if (t === T.CONTROL) { var l = (D(id, 'LITROSAM', 'n') || 0) + (D(id, 'LITROSPM', 'n') || 0); if (l > 0) g.ctAll.push([f, Math.round(l * 10) / 10, null, null, null]); }
       else if (t === T.CELULAS) { var gr = D(id, 'GRASA', 'n'), pt = D(id, 'PROTEINA', 'n'), rc = D(id, 'RCS', 'n'); if (gr > 0 || pt > 0 || rc > 0) g.an.push([f, gr > 0 ? gr : null, pt > 0 ? pt : null, rc > 0 ? Math.round(rc) : null]); }
-      else if (t === T.SECADO) { g.sec.push(f); var tr = D(id, 'TRATAMIENTO', 't'); if (tr) g.sa.push([f, 'S', null, tr]); }
+      else if (t === T.SECADO) { g.sec.push(f); if (!g.use || f > g.use[0]) g.use = [f, hc]; var tr = D(id, 'TRATAMIENTO', 't'); if (tr) g.sa.push([f, 'S', null, tr]); }
       else if (t === T.MASTITIS) g.sa.push([f, 'M', D(id, 'DIAGNOSTICO', 't') || null, D(id, 'TRATAMIENTO', 't') || null]);
       else if (t === T.SANIDAD) g.sa.push([f, D(id, 'SANTIPO', 't') || 'E', D(id, 'DIAGNOSTICO', 't') || null, D(id, 'TRATAMIENTO', 't') || null]);
       else if (t === T.ABORTO) g.ab.push(f);
       else if (t === T.BAJA) { if (!g.baja || f > g.baja[0]) g.baja = [f, D(id, 'CAUSABAJAID', 'n')]; }
       else if (t === T.DESCARTE) { if (!g.desc || f > g.desc[0]) g.desc = [f, D(id, 'MOTIVODESCARTE', 'n')]; }
     });
+    // el secado de la lactancia anterior cargado después del parto deja la ubicación del respaldo en SECA aunque la vaca esté parida
+    // (Braga 4365, 28/12/2026; la ficha de FOSAPP la muestra en Ordeñe): va en ordeñe. Las que están en SECA sin ese caso no se tocan.
+    H.forEach(function (a) { var g = G[a.g]; if (a.est === 3 || a.est === 5 || (g.baja && a.est !== 1)) return; if (a.ub === 'SECA' && g.upa && g.use && g.use[0] < g.upa[0] && g.use[1] > g.upa[1]) a.ub = 'ORDENE'; });
     var info = infoFromName(opts.nombreArchivo);
     var ref = info.fecha && info.fecha >= maxF ? info.fecha : maxF;
     // historia que se guarda: 2 años; en modo veterinario 4 (para el informe anual de la población: la zafra anterior y el año previo)
