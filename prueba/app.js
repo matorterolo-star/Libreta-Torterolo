@@ -10475,13 +10475,13 @@
         if (C === AYU.secar && a.cat === 'seca') return;
         var P = A.derive(a, hoy).partoProb; if (!P || A.diffDays(P, hoy) < 0) return;
         var ideal = A.addDays(P, -L), x = { a: a, P: P, ideal: ideal };
-        // secado con la leche del último control (si es de los últimos 45 días): menos de 14 litros → se puede adelantar hasta
-        // 90 días antes del parto (su mes pasa a ser el del primer día posible); más de 22 litros → lo más tarde dentro del rango
+        // secado con la leche del último control (si es de los últimos 45 días): menos litros que el límite elegido → se adelanta,
+        // falten los días que falten para el parto (29/12/2026, sin el tope de 90 días que tenía; igual que Para secar); más de 22 litros → lo más tarde dentro del rango
         if (C.rango) {
           var c = ctLac(a), u = c.length ? c[c.length - 1] : null;
           if (u && A.diffDays(hoy, u[0]) <= AYU_CTRL) {
             x.lt = u[1];
-            if (u[1] < ayuBaja()) { x.baja = true; var e = A.addDays(P, -AYU_MAXSECA); x.ideal = e < hoy ? hoy : e; if (x.ideal > ideal) x.ideal = ideal; }
+            if (u[1] < ayuBaja()) { x.baja = true; x.ctl = u[0]; if (ideal > hoy) x.ideal = hoy; }
             else if (u[1] > AYU_ALTA) x.alta = true;
           }
         }
@@ -10490,19 +10490,21 @@
       });
       var T = {}; F.forEach(function (d) { T[d] = { d: d, v: [] }; });
       // Programar secados (dic 2026): el productor marca los días y todas las vacas que ese día están a 70 días o menos del parto
-      // (o al máximo del rango si es mayor) entran; las de leche baja entran desde 90 días. Cada vaca va al día marcado que la deja
+      // (o al máximo del rango si es mayor) entran; las de leche baja entran siempre, sin tope de días (29/12/2026). Cada vaca va al día marcado que la deja
       // más cerca de la seca óptima (en el medio del rango si se puede); las de leche baja, al primer día que les sirve. Ninguna
       // vaca que entra queda sin día. Verde en el rango, azul con más días, rojo con menos.
       var CAP = Math.max(70, mx), mid0 = (mn + mx) / 2;
+      // un día ya pasado cuenta como hecho; la de leche baja, solo si ese día es posterior al control y al respaldo (si no, sigue en ordeñe sin secar)
+      var refD = DB.fuente === 'syscaw' ? (DB.fecha || hoy) : (DB.cargada || hoy);
       if (C.rango) vacas.forEach(function (x) {
         var t = null;
-        F.forEach(function (d) { var n = A.diffDays(x.P, d); if (d < hoy && n >= mn && n <= (x.baja ? AYU_MAXSECA : CAP)) t = d; });
+        F.forEach(function (d) { var n = A.diffDays(x.P, d); if (d < hoy && n >= mn && (x.baja ? d >= x.ctl && d > refD : n <= CAP)) t = d; });
         if (!t) {
           var bs = null;
           F.forEach(function (d) {
             if (d < hoy) return;
             var n = A.diffDays(x.P, d), sc; if (n < 0) return;
-            if (x.baja) { if (n > AYU_MAXSECA) return; sc = n >= mn ? 0 : mn - n; }
+            if (x.baja) sc = n >= mn ? 0 : mn - n;
             else { if (n > CAP) return; sc = n < mn ? mn - n : n > mx ? n - mx : Math.abs(n - mid0) / 100; }
             if (bs === null || sc < bs) { bs = sc; t = d; }
           });
@@ -10539,13 +10541,14 @@
       var marcoMes = F.some(function (d) { return d.slice(0, 7) === M.m; });
       // secado con días marcados en el mes: cuentan las vacas que quedaron en los días del mes; las que todavía no llegan a 70 días
       // del parto en el último día marcado pasan a la tanda siguiente
-      var despues = 0;
+      var despues = 0, bajaSin = 0;
       if (C.rango && marcoMes) {
         var enMes = vacas.filter(function (x) { return x.d && x.d.slice(0, 7) === M.m; });
-        despues = delMes.filter(function (x) { return !x.d; }).length;
+        despues = delMes.filter(function (x) { return !x.d && !x.baja; }).length;
+        bajaSin = delMes.filter(function (x) { return !x.d && x.baja; }).length;
         delMes = enMes;
       }
-      var sinDia = C.rango && marcoMes ? 0 : delMes.filter(function (x) { return !x.d; }).length;
+      var sinDia = C.rango && marcoMes ? bajaSin : delMes.filter(function (x) { return !x.d; }).length;
       var otroMes = delMes.filter(function (x) { return x.d && x.d.slice(0, 7) !== M.m; }).length;
       // días sugeridos (solo secado): la menor cantidad de días del mes con los que todas las vacas del mes que todavía no tienen
       // un día dentro del rango queden secadas entre el mínimo y el máximo (p.ej. 50 a 60 días antes del parto)
@@ -10618,10 +10621,10 @@
       D.T.forEach(function (t) { cnt[t.d] = t.v.length; });
       var MN = C.min(), MX = C.max(), col = function (n) { return n < MN ? 'r' : n > MX ? 'z' : 'v'; };
       var h = '<div class="ayu">' + volver + '<h1 class="ptitle">' + C.t + '</h1>' + ayuMesesHTML() + (k === 'secar' ? ayuReglasHTML() : '') +
-        '<p class="secnote">' + (k === 'secar' && D.T.length ? D.vacas.length + (D.vacas.length === 1 ? ' vaca para secar' : ' vacas para secar') + ' en los días marcados de ' + mesN + ': entran las que ese día están a ' + D.cap + ' días o menos del parto y las de menos de ' + ayuBaja() + ' litros. Cada una va al día que la deja más cerca de ' + C.min() + ' a ' + C.max() + ' días.'
+        '<p class="secnote">' + (k === 'secar' && D.T.length ? D.vacas.length + (D.vacas.length === 1 ? ' vaca para secar' : ' vacas para secar') + ' en los días marcados de ' + mesN + ': entran las que ese día están a ' + D.cap + ' días o menos del parto y todas las de menos de ' + ayuBaja() + ' litros, falten los días que falten. Cada una va al día que la deja más cerca de ' + C.min() + ' a ' + C.max() + ' días; las de poca leche, al primero.'
           : D.vacas.length + (D.vacas.length === 1 ? ' preñada llega ' : ' preñadas llegan ') + C.vb + ' en ' + mesN + ' (de ' + C.min() + ' a ' + C.max() + ' días del parto).') + ' Tocá en el almanaque los días; tocá de nuevo para sacarlo.</p>' +
         ayuCalHTML(M, function (f) { if (cnt[f] != null) return { c: 'on', s: cnt[f] + ' v' }; var g = D.sug.filter(function (y) { return y.d === f; })[0]; return g ? { c: 'sug', s: g.n + ' v' } : null; });
-      if (D.sug.length) h += '<p class="cap aysugl"><i></i>Sugerido: con estos días todas quedan de ' + MN + ' a ' + MX + ' días ' + C.u + (C.rango ? '; las de menos de ' + ayuBaja() + ' litros, lo antes posible (hasta ' + AYU_MAXSECA + ' días); las de más de ' + AYU_ALTA + ' litros, lo más tarde' : '') + '</p><button class="btn ayusug" data-a="ayusug">Usar los días sugeridos</button>';
+      if (D.sug.length) h += '<p class="cap aysugl"><i></i>Sugerido: con estos días todas quedan de ' + MN + ' a ' + MX + ' días ' + C.u + (C.rango ? '; las de menos de ' + ayuBaja() + ' litros, lo antes posible; las de más de ' + AYU_ALTA + ' litros, lo más tarde' : '') + '</p><button class="btn ayusug" data-a="ayusug">Usar los días sugeridos</button>';
       if (D.otroMes || D.sinDia || D.difer || D.despues) h += '<p class="cap ayinfo">' + [D.despues ? D.despues + (D.despues === 1 ? ' vaca todavía no llega' : ' vacas todavía no llegan') + ' a ' + D.cap + ' días del parto en el último día marcado: ' + (D.despues === 1 ? 'pasa' : 'pasan') + ' a la tanda siguiente' : '',D.otroMes ? D.otroMes + ' ya ' + (D.otroMes === 1 ? 'quedó' : 'quedaron') + ' en una tanda de otro mes' : '', D.difer ? D.difer + ' de leche baja ' + (D.difer === 1 ? 'pasa' : 'pasan') + ' a la primera tanda del mes que viene' : '', D.sinDia ? '<b>' + D.sinDia + ' sin día todavía</b>' : ''].filter(Boolean).join(' · ') + '</p>';
       if (!D.T.length) h += '<p class="hint">' + (D.vacas.length ? 'Marcá en el almanaque los días y la app reparte las vacas.' : 'No hay preñadas que lleguen ' + C.vb + ' en ' + mesN + '.') + '</p>';
       D.T.forEach(function (t) {
