@@ -382,7 +382,8 @@
           if (!lleg || (conc && conc <= lleg)) return;
           ent = lleg;
         }
-        pase = (x.cambios || []).filter(function (m) { return m > ent && !x.uEn(m); })[0] || null;
+        // solo los pases hasta el fin de la zafra (30/12/2026): la que terminó la zafra vacía acá y se fue después cuenta como no preñada
+        pase = (x.cambios || []).filter(function (m) { return m > ent && m <= fin && !x.uEn(m); })[0] || null;
       }
       var svz = L.sv.filter(function (e) { return e[0] <= fin; });
       var s1 = svz.length ? svz[0][0] : null, ult = svz.length ? svz[svz.length - 1][0] : null;
@@ -3718,7 +3719,7 @@
     function cicComp(C, fin) { return C.filter(function (c) { return c.ini <= fin; }).map(function (c) { return [c.n, c.aptas, c.serv, c.sOk, c.sMal, c.pren, c.cerrado ? 1 : 0]; }); }
     // versión de las reglas reproductivas de la foto (22/12/2026, Dr. Torterolo): 2 = regla única (resultado del servicio, celo y pérdida de preñez).
     // Las fotos hechas con la regla anterior se rehacen con la nueva cuando el respaldo tiene la historia de esa zafra.
-    var FOTO_RG = 3; // 3: tacto vacía desde 28 días
+    var FOTO_RG = 4; // 4: los pases a otra unidad después del fin de la zafra no excluyen; 3: tacto vacía desde 28 días
     function fotoZafra(an, i0, f0, corte, pev, ref) {
       var A2 = anAl(an, corte, ref), Z = A.zafraPren(A2, esPren, esVacia, i0, f0, pev, corte);
       var Q = A.pren150(A2, esPren, esVacia, i0, f0 < corte ? f0 : corte, pev, corte), R = zafResumen(Z, i0, Q), Q2 = [];
@@ -3913,7 +3914,7 @@
         '<b>En curso</b> hasta el último servicio que cuenta; <b>provisoria</b> hasta que se cierra; <b>cerrada</b>: ' + (esCont() ? 'el 15 de marzo del año siguiente' : 'con el último tacto antes del primer servicio de la zafra siguiente') + '. Al cerrarse sus números se guardan fijos y ya no cambian. ' +
         '<b>Vacas en la zafra:</b> vacas con al menos un parto, en el rodeo al inicio de servicios o paridas después, no preñadas al inicio y paridas al menos ' + pev + ' días (espera voluntaria) antes del último servicio que cuenta. Las vaquillonas entran cuando paren. ' +
         '<b>Servidas:</b> vacas en la zafra con al menos un servicio. ' +
-        '<b>Excluidas:</b> descarte programado antes del fin de la zafra sin haberse preñado, las que se fueron antes de cumplir la espera voluntaria y, con varias unidades, las que pasaron vacías a otra unidad. Las que se fueron vacías después de la espera cuentan como no preñadas. ' +
+        '<b>Excluidas:</b> descarte programado antes del fin de la zafra sin haberse preñado, las que se fueron antes de cumplir la espera voluntaria y, con varias unidades, las que pasaron vacías a otra unidad antes del fin de la zafra. Las que se fueron vacías después de la espera cuentan como no preñadas. ' +
         '<b>Concepción:</b> servicios a vacas en la zafra que preñaron (por tacto positivo, aunque después se haya perdido) sobre los servicios con resultado. ' +
         '<b>Preñadas a 150 y a 200 días:</b> vacas que cumplieron esos días en leche en la zafra y se preñaron antes. ' +
         '<b>Parto–1er servicio:</b> real del tambo, todas las vacas servidas; aparte, el de las paridas en la zafra. <b>Parto–concepción:</b> solo de las preñadas. ' +
@@ -3993,7 +3994,7 @@
         '<p class="cap"><b>En curso</b> hasta el último servicio que cuenta; <b>provisoria</b> mientras falten tactar servicios; <b>cerrada</b> cuando no quedan servicios sin tacto (o son menos del 5%) y pasaron 35 días del fin. Al cerrarse, sus números se guardan fijos. La pérdida de preñez sigue sumando hasta el parto. ' +
           '<b>Vacas en la zafra:</b> vacas con al menos un parto, en el rodeo al inicio de servicios o paridas después, no preñadas al inicio y paridas al menos ' + pev + ' días (espera voluntaria) antes del último servicio que cuenta. Las vaquillonas entran cuando paren. ' +
           '<b>Preñez acumulada:</b> preñadas por tacto (o por el parto siguiente), ubicadas en la fecha del servicio que las preñó, sobre las vacas de la zafra ya paridas a esa fecha. La línea punteada suma las servidas que todavía no tienen tacto ni repitieron: es lo máximo que puede dar. ' +
-          '<b>Excluidas:</b> marcadas como descarte programado antes del fin de la zafra sin haberse preñado, las que se fueron antes de cumplir la espera voluntaria y, con varias unidades, las que pasaron vacías a otra unidad (cada vaca cuenta en la unidad donde estaba en cada fecha). Las que se fueron (venta o muerte) vacías después de la espera cuentan como no preñadas. ' +
+          '<b>Excluidas:</b> marcadas como descarte programado antes del fin de la zafra sin haberse preñado, las que se fueron antes de cumplir la espera voluntaria y, con varias unidades, las que pasaron vacías a otra unidad antes del fin de la zafra (cada vaca cuenta en la unidad donde estaba en cada fecha). Las que se fueron (venta o muerte) vacías después de la espera cuentan como no preñadas. ' +
           '<b>Preñadas a 150 días en leche:</b> vacas que cumplieron 150 días en leche en la zafra y se preñaron antes. ' +
           '<b>Parto – 1er servicio:</b> el real del tambo es el promedio de todas las vacas servidas (las paridas antes del inicio esperan a que empiecen los servicios); debajo, el de las paridas en la zafra. ' +
           '<b>Parto – concepción:</b> solo de las preñadas; leelo junto con las vacías. ' +
@@ -9746,7 +9747,7 @@
        Todo se guarda en el almacenamiento grande del equipo (IndexedDB), no en el chico (localStorage). */
     var POBE = null;
     // versión de las cuentas del informe: subirla cuando cambia un cálculo, así los informes móviles guardados se rearman solos
-    var EJ_VER = 9; // 9: tacto vacía desde 28 días; 8: 8: regla única de resultado del servicio, celo y pérdida de preñez (22/12/2026); 7: vaca masa sin las vaquillonas antes de su primer parto
+    var EJ_VER = 10; // 10: los pases a otra unidad después del fin de la zafra no excluyen; 9: tacto vacía desde 28 días; 8: 8: regla única de resultado del servicio, celo y pérdida de preñez (22/12/2026); 7: vaca masa sin las vaquillonas antes de su primer parto
     // 6: // 6: servidas y preñez general de las mismas vacas que la cascada
     // 5: la cascada cuenta las servidas // 4: en parición continua, servidas, preñez general e intervalos de enero a diciembre
     var EJ_MARGEN = 90, EJ_MES0 = null, EJ_SIN21 = false, EJ_FUERA21 = ['serv', 'serv3', 'pren', 'prenA', 'prenP'];
