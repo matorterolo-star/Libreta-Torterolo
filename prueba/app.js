@@ -5652,6 +5652,16 @@
       var n = { id: vj ? vj.id : 'm' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), k: 'N', rp: vj ? vj.rp : M.rp, fn: vj ? vj.fn : (h && h.fn) || null, f: M.mf, q: [q], ts: Date.now() };
       mastCambiar(MAST.L.filter(function (x) { return x.id !== n.id; }).concat([n]), function () { M.hecho = 1; toast('Guardado: la ' + mastNro(M.rp) + ' quedó manca del ' + mastQN(q)); M.q = M.q.filter(function (x) { return x !== q || mastNegro(x) == null; }); if (M.de !== 'lista' && mastVacio()) mastSalir(); else mastMancaFin(); });
     }
+    // mastitis de la lactancia en la que cae la fecha (opción B, 29/12/2026): un renglón con la cantidad, que se abre con el +. Si no hubo, no aparece.
+    // Al corregir una, no se cuenta a sí misma. Las mancas no van: ya se ven en negro
+    function mastLacHTML() {
+      var M = state.mf, h = hist(M.rp); if (!h || !/^\d{4}-\d{2}-\d{2}$/.test(M.f)) return '';
+      var p = sanPartoAntes(h, M.f); if (!p) return '';
+      var L = (h.sa || []).filter(function (e) { return e[1] === 'M' && e[0] >= p[0] && sanPartoAntes(h, e[0]) === p && !(M.id && e[5] === M.id); }).reverse(), n = L.length; if (!n) return '';
+      var act = p === h.pa[h.pa.length - 1], on = !!M.vl;
+      return '<button type="button" class="mclb" data-mc="verlac" aria-expanded="' + on + '" aria-controls="mclacl"><span>' + (M.id ? (n === 1 ? 'Otra mastitis' : 'Otras ' + n + ' mastitis') : n + ' mastitis') + (act ? ' en esta lactancia' : p[1] ? ' en la lactancia ' + p[1] : ' en esa lactancia') + '</span><span class="sg" aria-hidden="true">' + (on ? '−' : '+') + '</span></button>' +
+        (on ? '<ul class="mcll" id="mclacl">' + L.map(function (e) { return '<li><span class="f">' + A.fmt(e[0]).slice(0, 5) + '</span><span><b>' + esc(cuartoTxt(e[2]) || 'Mastitis') + '</b>' + (e[3] ? '<small>' + esc(String(e[3]).replace(/\s*\+\s*/g, ' + ')) + (e[4] === 'L' && e[6] ? ' · ' + e[6] + (e[6] === 1 ? ' día' : ' días') : '') + '</small>' : '') + '</span><span class="d">' + A.diffDays(e[0], p[0]) + ' días en leche</span></li>'; }).join('') + '</ul>' : '');
+    }
     function mastForm() {
       var M = state.mf; $('#sheetXTitle').textContent = M.id ? 'Corregir mastitis' : 'Cargar mastitis';
       if (!M.rp) {
@@ -5659,7 +5669,7 @@
         $('#xbtns').innerHTML = '<button class="btn" data-mc="cerrar">Terminar</button>';
         $('#sheetX').hidden = false; var b = $('#mcb'); if (b) b.focus(); return;
       }
-      $('#xopts').innerHTML = '<div class="mch"><b>' + esc(mastNro(M.rp)) + '</b><span id="mcsub">' + mastSub() + '</span></div>' +
+      $('#xopts').innerHTML = '<div class="mch"><b>' + esc(mastNro(M.rp)) + '</b><span id="mcsub">' + mastSub() + '</span></div><div id="mclac">' + mastLacHTML() + '</div>' +
         '<div class="mc2c"><div><label class="mcl" for="mcf">Fecha</label><input class="mci" id="mcf" data-mci="f" type="date" max="' + today() + '" value="' + M.f + '"><label class="mcl" for="mcd">Días de tratamiento</label><input class="mci" id="mcd" data-mci="d" type="number" inputmode="numeric" min="1" max="30" value="' + esc(M.d) + '"></div>' +
         '<div><span class="mcl">Cuartos</span><div class="mcq" id="mcq">' + mastQHTML() + '</div></div></div><p class="cap mcay">Para mancar un cuarto, dejalo apretado 2 segundos.</p>' +
         '<label class="mcl" for="mcdr">Tratamiento</label><input class="mci" id="mcdr" data-mci="dr" type="text" maxlength="60" autocomplete="off" autocapitalize="words" value="' + esc(M.dr) + '"><div class="mcs" data-mcs="dr"></div>' +
@@ -5806,6 +5816,7 @@
       else if (!M) return;
       else if (k === 'vaca') { M.rp = v; mastForm(); }
       else if (k === 'otra') { M.rp = null; mastForm(); }
+      else if (k === 'verlac') { M.vl = !M.vl; $('#mclac').innerHTML = mastLacHTML(); var bl = $('#mclac button'); if (bl) bl.focus({ preventScroll: true }); }
       else if (k === 'mancar') mastMancar();
       else if (k === 'volverq') mastMancaFin();
       else if (k === 'nomanca') { if (confirm('¿Quitar la manca de la ' + mastNro(M.rp) + '?')) mastCambiar(mastTachar(M.mn), function () { M.hecho = 1; toast('Manca quitada'); mastMancaFin(); }); }
@@ -5822,7 +5833,7 @@
       if (e.target.id === 'mclq') { state.mcq = e.target.value; $('#mcl').innerHTML = mastMesesHTML(); return; }
       if (e.target.id === 'mcb') { mastBuscar(e.target.value); return; }
       var k = e.target.dataset && e.target.dataset.mci; if (!k || !state.mf) return;
-      state.mf[k] = e.target.value; $('#mce').textContent = ''; if (k === 'f') { $('#mcsub').textContent = mastSub(); $('#mcq').innerHTML = mastQHTML(); } if (k === 'dr' || k === 'ai') mastSug(k);
+      state.mf[k] = e.target.value; $('#mce').textContent = ''; if (k === 'f') { $('#mcsub').textContent = mastSub(); $('#mclac').innerHTML = mastLacHTML(); $('#mcq').innerHTML = mastQHTML(); } if (k === 'dr' || k === 'ai') mastSug(k);
     });
     // mastitis clínica (20/12/2026: indicadores de Ruegg, Michigan State University, más los que pidió la Dra. Mette Bouman).
     // Un caso es mastitis en uno o más cuartos de la vaca. Otro registro de la misma vaca dentro de 14 días del anterior (misma
