@@ -1564,7 +1564,7 @@
       if (o.sub == null && /^\d{5,8}$/.test(qd) && a.idElec && a.idElec.slice(-8).indexOf(qd) === 0) o.sub = '<b>ID …' + esc(a.idElec.slice(-8)) + '</b>';
       return '<button class="row" data-rp="' + esc(a.rp) + '">' + tagSVG(a.rp, 54, false, tagCls(a)) +
         '<span class="rt' + (repetidora(a) ? ' conrep' : '') + '">' + (repetidora(a) ? SELLO_REP : '') + (o.right != null ? o.right : chip(a)) + '</span>' +
-        '<span class="sub">' + (o.sub != null ? (a.cat && a.cat !== 'vaca' && !o.sinCat ? '<span class="catlbl">' + CATL[a.cat] + '</span> · ' : '') + o.sub : subDefault(a)) + '</span></button>';
+        '<span class="sub">' + (o.sub != null ? (a.cat && a.cat !== 'vaca' && !o.sinCat ? '<span class="catlbl">' + CATL[a.cat] + '</span> · ' : '') + o.sub : subDefault(a)) + '</span>' + (o.pie || '') + '</button>';
     }
     function emptyHTML() {
       return '<section class="empty"><div class="emptytag">' + tagSVG('0000', 64) + '</div><h2>Cargá el respaldo</h2>' +
@@ -2368,6 +2368,7 @@
           var on = secSel(x), rp = esc(x.a.rp);
           var rowS = x.venc ? { right: '<span class="secrt"><span class="secpill pv">Parto vencido</span><span class="when late">hace ' + x.venc + (x.venc === 1 ? ' día' : ' días') + '</span></span>', sub: al + 'Debía parir ' + A.fmt(x.P).slice(0, 5) + (lt ? '<br>' + lt : '') } :
             { right: '<span class="secrt"><span class="secpill ' + (x.porF ? 'pp">Por preñez' : 'pl">Por leche') + '</span><span class="when' + (x.porF && x.dp != null ? (x.dp < secMn ? ' late' : ' ok') : '') + '">' + (x.porF ? x.dp + ' días al parto' : lt) + '</span></span>', sub: al + (x.P ? 'Parto ' + A.fmt(x.P).slice(0, 5) : 'Preñada') + (x.porF ? (lt ? '<br>' + lt : '') : x.dp != null && x.dp >= 0 ? '<br>' + x.dp + ' días al parto' : '') };
+          rowS.pie = ult3HTML(x);
           return '<div class="selw' + (on ? '' : ' off') + '">' + rowHTML(x.a, rowS) +
             '<span class="secck" data-secck="' + rp + '" role="checkbox" aria-checked="' + on + '" aria-label="Incluir ' + rp + ' en los listados"><i class="ckb"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></i></span></div>';
         }, 'Ninguna vaca para secar el ' + A.fmt(fs) + ' ni con menos de ' + sLts + ' litros.') +
@@ -2589,6 +2590,13 @@
         else { var vd = vencSecar(d.partoProb); if (vd) out.push({ a: a, dp: dp, P: d.partoProb, venc: vd }); }
       });
       return out.sort(function (x, y) { return numRp(x.a, y.a); });
+    }
+    /* Para secar por leche (31/12/2026, Dr. Torterolo): un renglón con los últimos 3 controles de la lactancia, del más viejo al
+       más nuevo, para no secar por un solo control malo. Sin regla ni aviso: decide el productor. a.pr viene del más nuevo al más viejo */
+    function ult3HTML(x) {
+      if (!x.porL || x.porF || x.venc) return '';
+      var c = (x.a.pr || []).slice(0, 3).filter(function (l) { return typeof l === 'number' && l > 0; }).reverse(); if (!c.length) return '';
+      return '<span class="ult3"><span>' + (c.length === 1 ? 'Único control' : 'Controles') + '</span><span class="u3v">' + c.map(function (l, i) { return i === c.length - 1 ? '<b>' + nf(l, 1) + '</b>' : nf(l, 1); }).join(' <i>→</i> ') + '</span></span>';
     }
     // Para secar por litros: vacas preñadas en ordeñe con menos de N litros en el último control
     /* Para secar en Excel (17/12/2026, opción A, en lugar de la imagen: para tambos grandes): solo las
@@ -3211,6 +3219,7 @@
             var l = y.lt != null ? nf(y.lt, 1) + ' lts' : '', pt = postTacto(a), al = pt ? '<span class="alr"><b>' + (pt[1] === 'S' ? 'Preñada + servicio' : 'Preñada + celo') + (pt[0] ? ' ' + A.fmt(pt[0]).slice(0, 5) : '') + '</b>' + ALR_SVG + '</span><br>' : '';
             o = y.venc ? { right: '<span class="secrt"><span class="secpill pv">Parto vencido</span><span class="when late">hace ' + y.venc + (y.venc === 1 ? ' día' : ' días') + '</span></span>', sub: al + 'Debía parir ' + A.fmt(y.P).slice(0, 5) + (l ? '<br>' + l : '') } :
               { right: '<span class="secrt"><span class="secpill ' + (y.porF ? 'pp">Por preñez' : 'pl">Por leche') + '</span><span class="when' + (y.porF && y.dp != null ? (y.dp < secMn ? ' late' : ' ok') : '') + '">' + (y.porF ? y.dp + ' días al parto' : l) + '</span></span>', sub: al + (y.P ? 'Parto ' + A.fmt(y.P).slice(0, 5) : 'Preñada') + (y.porF ? (l ? '<br>' + l : '') : y.dp != null && y.dp >= 0 ? '<br>' + y.dp + ' días al parto' : '') };
+            o.pie = ult3HTML(y);
           } else if (x.k === 'prep') {
             var c = ppCat(a), lc = ppLact(a);
             o = { right: '<span class="secrt"><span class="secpill ' + c[0] + '">' + c[1] + '</span><span class="when">' + y.dp + (y.dp === 1 ? ' día' : ' días') + '</span></span>', sub: 'Parto ' + A.fmt(y.P).slice(0, 5) + (lc ? '<br>' + lc : ''), sinCat: true };
