@@ -382,7 +382,8 @@
           if (!lleg || (conc && conc <= lleg)) return;
           ent = lleg;
         }
-        pase = (x.cambios || []).filter(function (m) { return m > ent && !x.uEn(m); })[0] || null;
+        // solo los pases hasta el fin de la zafra (30/12/2026): la que terminó la zafra vacía acá y se fue después cuenta como no preñada
+        pase = (x.cambios || []).filter(function (m) { return m > ent && m <= fin && !x.uEn(m); })[0] || null;
       }
       var svz = L.sv.filter(function (e) { return e[0] <= fin; });
       var s1 = svz.length ? svz[0][0] : null, ult = svz.length ? svz[svz.length - 1][0] : null;
@@ -1563,7 +1564,7 @@
       if (o.sub == null && /^\d{5,8}$/.test(qd) && a.idElec && a.idElec.slice(-8).indexOf(qd) === 0) o.sub = '<b>ID …' + esc(a.idElec.slice(-8)) + '</b>';
       return '<button class="row" data-rp="' + esc(a.rp) + '">' + tagSVG(a.rp, 54, false, tagCls(a)) +
         '<span class="rt' + (repetidora(a) ? ' conrep' : '') + '">' + (repetidora(a) ? SELLO_REP : '') + (o.right != null ? o.right : chip(a)) + '</span>' +
-        '<span class="sub">' + (o.sub != null ? (a.cat && a.cat !== 'vaca' && !o.sinCat ? '<span class="catlbl">' + CATL[a.cat] + '</span> · ' : '') + o.sub : subDefault(a)) + '</span></button>';
+        '<span class="sub">' + (o.sub != null ? (a.cat && a.cat !== 'vaca' && !o.sinCat ? '<span class="catlbl">' + CATL[a.cat] + '</span> · ' : '') + o.sub : subDefault(a)) + '</span>' + (o.pie || '') + '</button>';
     }
     function emptyHTML() {
       return '<section class="empty"><div class="emptytag">' + tagSVG('0000', 64) + '</div><h2>Cargá el respaldo</h2>' +
@@ -2367,6 +2368,7 @@
           var on = secSel(x), rp = esc(x.a.rp);
           var rowS = x.venc ? { right: '<span class="secrt"><span class="secpill pv">Parto vencido</span><span class="when late">hace ' + x.venc + (x.venc === 1 ? ' día' : ' días') + '</span></span>', sub: al + 'Debía parir ' + A.fmt(x.P).slice(0, 5) + (lt ? '<br>' + lt : '') } :
             { right: '<span class="secrt"><span class="secpill ' + (x.porF ? 'pp">Por preñez' : 'pl">Por leche') + '</span><span class="when' + (x.porF && x.dp != null ? (x.dp < secMn ? ' late' : ' ok') : '') + '">' + (x.porF ? x.dp + ' días al parto' : lt) + '</span></span>', sub: al + (x.P ? 'Parto ' + A.fmt(x.P).slice(0, 5) : 'Preñada') + (x.porF ? (lt ? '<br>' + lt : '') : x.dp != null && x.dp >= 0 ? '<br>' + x.dp + ' días al parto' : '') };
+          rowS.pie = ult3HTML(x);
           return '<div class="selw' + (on ? '' : ' off') + '">' + rowHTML(x.a, rowS) +
             '<span class="secck" data-secck="' + rp + '" role="checkbox" aria-checked="' + on + '" aria-label="Incluir ' + rp + ' en los listados"><i class="ckb"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></i></span></div>';
         }, 'Ninguna vaca para secar el ' + A.fmt(fs) + ' ni con menos de ' + sLts + ' litros.') +
@@ -2589,14 +2591,31 @@
       });
       return out.sort(function (x, y) { return numRp(x.a, y.a); });
     }
+    /* Para secar por leche (31/12/2026, Dr. Torterolo): un renglón con los últimos 3 controles de la lactancia, del más viejo al
+       más nuevo, para no secar por un solo control malo. Sin regla ni aviso: decide el productor. a.pr viene del más nuevo al más viejo */
+    function ult3HTML(x) {
+      if (!x.porL || x.porF || x.venc) return '';
+      var c = (x.a.pr || []).slice(0, 3).filter(function (l) { return typeof l === 'number' && l > 0; }).reverse(); if (!c.length) return '';
+      return '<span class="ult3"><span>' + (c.length === 1 ? 'Único control' : 'Controles') + '</span><span class="u3v">' + c.map(function (l, i) { return i === c.length - 1 ? '<b>' + nf(l, 1) + '</b>' : nf(l, 1); }).join(' <i>→</i> ') + '</span></span>';
+    }
+    /* alerta «Revisar» del Excel de Para secar (31/12/2026): solo por leche, si el último control bajó 40 % o más contra el anterior
+       y el anterior estaba en el límite de litros o por encima (si ya venía por debajo, son dos controles bajos: sin alerta).
+       El 40 % sale de los respaldos del banco: desde ahí, la mitad vuelve a pasar el límite en el control siguiente; con menos, una de cada tres */
+    var SEC_BAJA = 0.4;
+    function secRevisar(x) {
+      if (!x.porL || x.porF || x.venc) return '';
+      var c = (x.a.pr || []).slice(0, 3), u = c[0], p = c[1];
+      if (typeof u !== 'number' || typeof p !== 'number' || u <= 0 || p < secLts() || (p - u) / p < SEC_BAJA - 1e-9) return '';
+      return 'Revisar: ' + c.filter(function (l) { return typeof l === 'number' && l > 0; }).reverse().map(function (l) { return nf(l, 1); }).join(' → ');
+    }
     // Para secar por litros: vacas preñadas en ordeñe con menos de N litros en el último control
     /* Para secar en Excel (17/12/2026, opción A, en lugar de la imagen: para tambos grandes): solo las
        marcadas (25/12/2026), sin la columna «Para secar» */
     function secarExcel() {
       var L = (state.secarLista || []).filter(secSel); if (!L.length) return;
       var fs = fechaSecado(), head = ['Caravana', 'Trazabilidad', 'Motivo', 'Parto probable', 'Días al parto', 'Litros último control', 'Lactancia', 'Alerta'];
-      var fila = function (x) { var pt = postTacto(x.a); return [/^\d+$/.test(x.a.rp) ? +x.a.rp : x.a.rp, idTraz(x.a) ? x.a.idElec : '', x.venc ? 'Parto vencido' : x.porF ? 'Por preñez' : 'Por leche', x.P ? A.fmt(x.P) : '', x.venc ? '' : x.dp != null ? x.dp : '', x.lt != null ? Math.round(x.lt * 10) / 10 : '', x.a.pN || '', [x.venc ? 'Parto vencido hace ' + x.venc + (x.venc === 1 ? ' día' : ' días') : '', pt ? (pt[1] === 'S' ? 'Preñada + servicio' : 'Preñada + celo') + (pt[0] ? ' ' + A.fmt(pt[0]) : '') : ''].filter(Boolean).join(' · ')]; };
-      var tit = 'Para secar el ' + A.fmt(fs), anchos = [10, 17, 11, 12, 9, 10, 9, 22], filas = L.map(fila);
+      var fila = function (x) { var pt = postTacto(x.a); return [/^\d+$/.test(x.a.rp) ? +x.a.rp : x.a.rp, idTraz(x.a) ? x.a.idElec : '', x.venc ? 'Parto vencido' : x.porF ? 'Por preñez' : 'Por leche', x.P ? A.fmt(x.P) : '', x.venc ? '' : x.dp != null ? x.dp : '', x.lt != null ? Math.round(x.lt * 10) / 10 : '', x.a.pN || '', [x.venc ? 'Parto vencido hace ' + x.venc + (x.venc === 1 ? ' día' : ' días') : '', secRevisar(x), pt ? (pt[1] === 'S' ? 'Preñada + servicio' : 'Preñada + celo') + (pt[0] ? ' ' + A.fmt(pt[0]) : '') : ''].filter(Boolean).join(' · ')]; };
+      var tit = 'Para secar el ' + A.fmt(fs), anchos = [10, 17, 11, 12, 9, 10, 9, 27], filas = L.map(fila);
       // Trazabilidad en lugar de Nombre (28/12/2026): el ID electrónico (los incompletos, con menos de 8 números, van en blanco); si ninguna vaca de la lista lo tiene, la columna no sale
       if (!filas.some(function (f) { return f[1]; })) { head.splice(1, 1); anchos.splice(1, 1); filas.forEach(function (f) { f.splice(1, 1); }); }
       var enc = { hoja: 'Para secar', titulo: tit, crit: 'Seca de ' + A.SECADO + ' días o menos al parto, o menos de ' + secLts() + ' litros en el último control', anchos: anchos, tambo: PERFIL.nombre || 'Tambo', fecha: A.fmt(today()), n: L.length, head: head, filas: filas };
@@ -3210,6 +3229,7 @@
             var l = y.lt != null ? nf(y.lt, 1) + ' lts' : '', pt = postTacto(a), al = pt ? '<span class="alr"><b>' + (pt[1] === 'S' ? 'Preñada + servicio' : 'Preñada + celo') + (pt[0] ? ' ' + A.fmt(pt[0]).slice(0, 5) : '') + '</b>' + ALR_SVG + '</span><br>' : '';
             o = y.venc ? { right: '<span class="secrt"><span class="secpill pv">Parto vencido</span><span class="when late">hace ' + y.venc + (y.venc === 1 ? ' día' : ' días') + '</span></span>', sub: al + 'Debía parir ' + A.fmt(y.P).slice(0, 5) + (l ? '<br>' + l : '') } :
               { right: '<span class="secrt"><span class="secpill ' + (y.porF ? 'pp">Por preñez' : 'pl">Por leche') + '</span><span class="when' + (y.porF && y.dp != null ? (y.dp < secMn ? ' late' : ' ok') : '') + '">' + (y.porF ? y.dp + ' días al parto' : l) + '</span></span>', sub: al + (y.P ? 'Parto ' + A.fmt(y.P).slice(0, 5) : 'Preñada') + (y.porF ? (l ? '<br>' + l : '') : y.dp != null && y.dp >= 0 ? '<br>' + y.dp + ' días al parto' : '') };
+            o.pie = ult3HTML(y);
           } else if (x.k === 'prep') {
             var c = ppCat(a), lc = ppLact(a);
             o = { right: '<span class="secrt"><span class="secpill ' + c[0] + '">' + c[1] + '</span><span class="when">' + y.dp + (y.dp === 1 ? ' día' : ' días') + '</span></span>', sub: 'Parto ' + A.fmt(y.P).slice(0, 5) + (lc ? '<br>' + lc : ''), sinCat: true };
@@ -3718,7 +3738,7 @@
     function cicComp(C, fin) { return C.filter(function (c) { return c.ini <= fin; }).map(function (c) { return [c.n, c.aptas, c.serv, c.sOk, c.sMal, c.pren, c.cerrado ? 1 : 0]; }); }
     // versión de las reglas reproductivas de la foto (22/12/2026, Dr. Torterolo): 2 = regla única (resultado del servicio, celo y pérdida de preñez).
     // Las fotos hechas con la regla anterior se rehacen con la nueva cuando el respaldo tiene la historia de esa zafra.
-    var FOTO_RG = 3; // 3: tacto vacía desde 28 días
+    var FOTO_RG = 4; // 4: los pases a otra unidad después del fin de la zafra no excluyen; 3: tacto vacía desde 28 días
     function fotoZafra(an, i0, f0, corte, pev, ref) {
       var A2 = anAl(an, corte, ref), Z = A.zafraPren(A2, esPren, esVacia, i0, f0, pev, corte);
       var Q = A.pren150(A2, esPren, esVacia, i0, f0 < corte ? f0 : corte, pev, corte), R = zafResumen(Z, i0, Q), Q2 = [];
@@ -3913,7 +3933,7 @@
         '<b>En curso</b> hasta el último servicio que cuenta; <b>provisoria</b> hasta que se cierra; <b>cerrada</b>: ' + (esCont() ? 'el 15 de marzo del año siguiente' : 'con el último tacto antes del primer servicio de la zafra siguiente') + '. Al cerrarse sus números se guardan fijos y ya no cambian. ' +
         '<b>Vacas en la zafra:</b> vacas con al menos un parto, en el rodeo al inicio de servicios o paridas después, no preñadas al inicio y paridas al menos ' + pev + ' días (espera voluntaria) antes del último servicio que cuenta. Las vaquillonas entran cuando paren. ' +
         '<b>Servidas:</b> vacas en la zafra con al menos un servicio. ' +
-        '<b>Excluidas:</b> descarte programado antes del fin de la zafra sin haberse preñado, las que se fueron antes de cumplir la espera voluntaria y, con varias unidades, las que pasaron vacías a otra unidad. Las que se fueron vacías después de la espera cuentan como no preñadas. ' +
+        '<b>Excluidas:</b> descarte programado antes del fin de la zafra sin haberse preñado, las que se fueron antes de cumplir la espera voluntaria y, con varias unidades, las que pasaron vacías a otra unidad antes del fin de la zafra. Las que se fueron vacías después de la espera cuentan como no preñadas. ' +
         '<b>Concepción:</b> servicios a vacas en la zafra que preñaron (por tacto positivo, aunque después se haya perdido) sobre los servicios con resultado. ' +
         '<b>Preñadas a 150 y a 200 días:</b> vacas que cumplieron esos días en leche en la zafra y se preñaron antes. ' +
         '<b>Parto–1er servicio:</b> real del tambo, todas las vacas servidas; aparte, el de las paridas en la zafra. <b>Parto–concepción:</b> solo de las preñadas. ' +
@@ -3993,7 +4013,7 @@
         '<p class="cap"><b>En curso</b> hasta el último servicio que cuenta; <b>provisoria</b> mientras falten tactar servicios; <b>cerrada</b> cuando no quedan servicios sin tacto (o son menos del 5%) y pasaron 35 días del fin. Al cerrarse, sus números se guardan fijos. La pérdida de preñez sigue sumando hasta el parto. ' +
           '<b>Vacas en la zafra:</b> vacas con al menos un parto, en el rodeo al inicio de servicios o paridas después, no preñadas al inicio y paridas al menos ' + pev + ' días (espera voluntaria) antes del último servicio que cuenta. Las vaquillonas entran cuando paren. ' +
           '<b>Preñez acumulada:</b> preñadas por tacto (o por el parto siguiente), ubicadas en la fecha del servicio que las preñó, sobre las vacas de la zafra ya paridas a esa fecha. La línea punteada suma las servidas que todavía no tienen tacto ni repitieron: es lo máximo que puede dar. ' +
-          '<b>Excluidas:</b> marcadas como descarte programado antes del fin de la zafra sin haberse preñado, las que se fueron antes de cumplir la espera voluntaria y, con varias unidades, las que pasaron vacías a otra unidad (cada vaca cuenta en la unidad donde estaba en cada fecha). Las que se fueron (venta o muerte) vacías después de la espera cuentan como no preñadas. ' +
+          '<b>Excluidas:</b> marcadas como descarte programado antes del fin de la zafra sin haberse preñado, las que se fueron antes de cumplir la espera voluntaria y, con varias unidades, las que pasaron vacías a otra unidad antes del fin de la zafra (cada vaca cuenta en la unidad donde estaba en cada fecha). Las que se fueron (venta o muerte) vacías después de la espera cuentan como no preñadas. ' +
           '<b>Preñadas a 150 días en leche:</b> vacas que cumplieron 150 días en leche en la zafra y se preñaron antes. ' +
           '<b>Parto – 1er servicio:</b> el real del tambo es el promedio de todas las vacas servidas (las paridas antes del inicio esperan a que empiecen los servicios); debajo, el de las paridas en la zafra. ' +
           '<b>Parto – concepción:</b> solo de las preñadas; leelo junto con las vacías. ' +
@@ -5652,6 +5672,16 @@
       var n = { id: vj ? vj.id : 'm' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), k: 'N', rp: vj ? vj.rp : M.rp, fn: vj ? vj.fn : (h && h.fn) || null, f: M.mf, q: [q], ts: Date.now() };
       mastCambiar(MAST.L.filter(function (x) { return x.id !== n.id; }).concat([n]), function () { M.hecho = 1; toast('Guardado: la ' + mastNro(M.rp) + ' quedó manca del ' + mastQN(q)); M.q = M.q.filter(function (x) { return x !== q || mastNegro(x) == null; }); if (M.de !== 'lista' && mastVacio()) mastSalir(); else mastMancaFin(); });
     }
+    // mastitis de la lactancia en la que cae la fecha (opción B, 29/12/2026): un renglón con la cantidad, que se abre con el +. Si no hubo, no aparece.
+    // Al corregir una, no se cuenta a sí misma. Las mancas no van: ya se ven en negro
+    function mastLacHTML() {
+      var M = state.mf, h = hist(M.rp); if (!h || !/^\d{4}-\d{2}-\d{2}$/.test(M.f)) return '';
+      var p = sanPartoAntes(h, M.f); if (!p) return '';
+      var L = (h.sa || []).filter(function (e) { return e[1] === 'M' && e[0] >= p[0] && sanPartoAntes(h, e[0]) === p && !(M.id && e[5] === M.id); }).reverse(), n = L.length; if (!n) return '';
+      var act = p === h.pa[h.pa.length - 1], on = !!M.vl;
+      return '<button type="button" class="mclb" data-mc="verlac" aria-expanded="' + on + '" aria-controls="mclacl"><span>' + (M.id ? (n === 1 ? 'Otra mastitis' : 'Otras ' + n + ' mastitis') : n + ' mastitis') + (act ? ' en esta lactancia' : p[1] ? ' en la lactancia ' + p[1] : ' en esa lactancia') + '</span><span class="sg" aria-hidden="true">' + (on ? '−' : '+') + '</span></button>' +
+        (on ? '<ul class="mcll" id="mclacl">' + L.map(function (e) { return '<li><span class="f">' + A.fmt(e[0]).slice(0, 5) + '</span><span><b>' + esc(cuartoTxt(e[2]) || 'Mastitis') + '</b>' + (e[3] ? '<small>' + esc(String(e[3]).replace(/\s*\+\s*/g, ' + ')) + (e[4] === 'L' && e[6] ? ' · ' + e[6] + (e[6] === 1 ? ' día' : ' días') : '') + '</small>' : '') + '</span><span class="d">' + A.diffDays(e[0], p[0]) + ' días en leche</span></li>'; }).join('') + '</ul>' : '');
+    }
     function mastForm() {
       var M = state.mf; $('#sheetXTitle').textContent = M.id ? 'Corregir mastitis' : 'Cargar mastitis';
       if (!M.rp) {
@@ -5659,7 +5689,7 @@
         $('#xbtns').innerHTML = '<button class="btn" data-mc="cerrar">Terminar</button>';
         $('#sheetX').hidden = false; var b = $('#mcb'); if (b) b.focus(); return;
       }
-      $('#xopts').innerHTML = '<div class="mch"><b>' + esc(mastNro(M.rp)) + '</b><span id="mcsub">' + mastSub() + '</span></div>' +
+      $('#xopts').innerHTML = '<div class="mch"><b>' + esc(mastNro(M.rp)) + '</b><span id="mcsub">' + mastSub() + '</span></div><div id="mclac">' + mastLacHTML() + '</div>' +
         '<div class="mc2c"><div><label class="mcl" for="mcf">Fecha</label><input class="mci" id="mcf" data-mci="f" type="date" max="' + today() + '" value="' + M.f + '"><label class="mcl" for="mcd">Días de tratamiento</label><input class="mci" id="mcd" data-mci="d" type="number" inputmode="numeric" min="1" max="30" value="' + esc(M.d) + '"></div>' +
         '<div><span class="mcl">Cuartos</span><div class="mcq" id="mcq">' + mastQHTML() + '</div></div></div><p class="cap mcay">Para mancar un cuarto, dejalo apretado 2 segundos.</p>' +
         '<label class="mcl" for="mcdr">Tratamiento</label><input class="mci" id="mcdr" data-mci="dr" type="text" maxlength="60" autocomplete="off" autocapitalize="words" value="' + esc(M.dr) + '"><div class="mcs" data-mcs="dr"></div>' +
@@ -5806,6 +5836,7 @@
       else if (!M) return;
       else if (k === 'vaca') { M.rp = v; mastForm(); }
       else if (k === 'otra') { M.rp = null; mastForm(); }
+      else if (k === 'verlac') { M.vl = !M.vl; $('#mclac').innerHTML = mastLacHTML(); var bl = $('#mclac button'); if (bl) bl.focus({ preventScroll: true }); }
       else if (k === 'mancar') mastMancar();
       else if (k === 'volverq') mastMancaFin();
       else if (k === 'nomanca') { if (confirm('¿Quitar la manca de la ' + mastNro(M.rp) + '?')) mastCambiar(mastTachar(M.mn), function () { M.hecho = 1; toast('Manca quitada'); mastMancaFin(); }); }
@@ -5822,7 +5853,7 @@
       if (e.target.id === 'mclq') { state.mcq = e.target.value; $('#mcl').innerHTML = mastMesesHTML(); return; }
       if (e.target.id === 'mcb') { mastBuscar(e.target.value); return; }
       var k = e.target.dataset && e.target.dataset.mci; if (!k || !state.mf) return;
-      state.mf[k] = e.target.value; $('#mce').textContent = ''; if (k === 'f') { $('#mcsub').textContent = mastSub(); $('#mcq').innerHTML = mastQHTML(); } if (k === 'dr' || k === 'ai') mastSug(k);
+      state.mf[k] = e.target.value; $('#mce').textContent = ''; if (k === 'f') { $('#mcsub').textContent = mastSub(); $('#mclac').innerHTML = mastLacHTML(); $('#mcq').innerHTML = mastQHTML(); } if (k === 'dr' || k === 'ai') mastSug(k);
     });
     // mastitis clínica (20/12/2026: indicadores de Ruegg, Michigan State University, más los que pidió la Dra. Mette Bouman).
     // Un caso es mastitis en uno o más cuartos de la vaca. Otro registro de la misma vaca dentro de 14 días del anterior (misma
@@ -6801,6 +6832,14 @@
     function shImagen(w) {
       Array.prototype.forEach.call(w.querySelectorAll('.vtag'), function (x) { x.remove(); });
       document.body.appendChild(w);
+      // html2canvas copia el margen del gráfico dentro del dibujo: lo corría hacia abajo y cortaba las fechas de seca y parto de la ficha
+      // (31/12/2026). El margen pasa a un recuadro alrededor
+      Array.prototype.forEach.call(w.querySelectorAll('svg.fbar,svg.lvsvg,svg.lchart'), function (g) {
+        var cs = getComputedStyle(g), m = document.createElement('div'); m.style.cssText = 'padding:' + cs.marginTop + ' 0 ' + cs.marginBottom;
+        g.parentNode.insertBefore(m, g); m.appendChild(g); g.style.margin = '0';
+        // la barra de gestación lleva el «hoy» apenas por encima del dibujo cuando está cerca del secado: se le da ese lugar arriba
+        if (g.classList.contains('fbar')) { var vb = g.getAttribute('viewBox').split(' '); g.setAttribute('viewBox', '0 -6 ' + vb[2] + ' ' + (+vb[3] + 6)); m.style.paddingTop = '4px'; }
+      });
       return cargarH2C().then(function (h2c) {
         return h2c(w, { scale: 2.7, backgroundColor: '#F0F2F3', logging: false,
           onclone: function (doc) {
@@ -9735,7 +9774,7 @@
        Todo se guarda en el almacenamiento grande del equipo (IndexedDB), no en el chico (localStorage). */
     var POBE = null;
     // versión de las cuentas del informe: subirla cuando cambia un cálculo, así los informes móviles guardados se rearman solos
-    var EJ_VER = 9; // 9: tacto vacía desde 28 días; 8: 8: regla única de resultado del servicio, celo y pérdida de preñez (22/12/2026); 7: vaca masa sin las vaquillonas antes de su primer parto
+    var EJ_VER = 10; // 10: los pases a otra unidad después del fin de la zafra no excluyen; 9: tacto vacía desde 28 días; 8: 8: regla única de resultado del servicio, celo y pérdida de preñez (22/12/2026); 7: vaca masa sin las vaquillonas antes de su primer parto
     // 6: // 6: servidas y preñez general de las mismas vacas que la cascada
     // 5: la cascada cuenta las servidas // 4: en parición continua, servidas, preñez general e intervalos de enero a diciembre
     var EJ_MARGEN = 90, EJ_MES0 = null, EJ_SIN21 = false, EJ_FUERA21 = ['serv', 'serv3', 'pren', 'prenA', 'prenP'];
@@ -10464,13 +10503,13 @@
         if (C === AYU.secar && a.cat === 'seca') return;
         var P = A.derive(a, hoy).partoProb; if (!P || A.diffDays(P, hoy) < 0) return;
         var ideal = A.addDays(P, -L), x = { a: a, P: P, ideal: ideal };
-        // secado con la leche del último control (si es de los últimos 45 días): menos de 14 litros → se puede adelantar hasta
-        // 90 días antes del parto (su mes pasa a ser el del primer día posible); más de 22 litros → lo más tarde dentro del rango
+        // secado con la leche del último control (si es de los últimos 45 días): menos litros que el límite elegido → se adelanta,
+        // falten los días que falten para el parto (29/12/2026, sin el tope de 90 días que tenía; igual que Para secar); más de 22 litros → lo más tarde dentro del rango
         if (C.rango) {
           var c = ctLac(a), u = c.length ? c[c.length - 1] : null;
           if (u && A.diffDays(hoy, u[0]) <= AYU_CTRL) {
             x.lt = u[1];
-            if (u[1] < ayuBaja()) { x.baja = true; var e = A.addDays(P, -AYU_MAXSECA); x.ideal = e < hoy ? hoy : e; if (x.ideal > ideal) x.ideal = ideal; }
+            if (u[1] < ayuBaja()) { x.baja = true; x.ctl = u[0]; if (ideal > hoy) x.ideal = hoy; }
             else if (u[1] > AYU_ALTA) x.alta = true;
           }
         }
@@ -10479,19 +10518,21 @@
       });
       var T = {}; F.forEach(function (d) { T[d] = { d: d, v: [] }; });
       // Programar secados (dic 2026): el productor marca los días y todas las vacas que ese día están a 70 días o menos del parto
-      // (o al máximo del rango si es mayor) entran; las de leche baja entran desde 90 días. Cada vaca va al día marcado que la deja
+      // (o al máximo del rango si es mayor) entran; las de leche baja entran siempre, sin tope de días (29/12/2026). Cada vaca va al día marcado que la deja
       // más cerca de la seca óptima (en el medio del rango si se puede); las de leche baja, al primer día que les sirve. Ninguna
       // vaca que entra queda sin día. Verde en el rango, azul con más días, rojo con menos.
       var CAP = Math.max(70, mx), mid0 = (mn + mx) / 2;
+      // un día ya pasado cuenta como hecho; la de leche baja, solo si ese día es posterior al control y al respaldo (si no, sigue en ordeñe sin secar)
+      var refD = DB.fuente === 'syscaw' ? (DB.fecha || hoy) : (DB.cargada || hoy);
       if (C.rango) vacas.forEach(function (x) {
         var t = null;
-        F.forEach(function (d) { var n = A.diffDays(x.P, d); if (d < hoy && n >= mn && n <= (x.baja ? AYU_MAXSECA : CAP)) t = d; });
+        F.forEach(function (d) { var n = A.diffDays(x.P, d); if (d < hoy && n >= mn && (x.baja ? d >= x.ctl && d > refD : n <= CAP)) t = d; });
         if (!t) {
           var bs = null;
           F.forEach(function (d) {
             if (d < hoy) return;
             var n = A.diffDays(x.P, d), sc; if (n < 0) return;
-            if (x.baja) { if (n > AYU_MAXSECA) return; sc = n >= mn ? 0 : mn - n; }
+            if (x.baja) sc = n >= mn ? 0 : mn - n;
             else { if (n > CAP) return; sc = n < mn ? mn - n : n > mx ? n - mx : Math.abs(n - mid0) / 100; }
             if (bs === null || sc < bs) { bs = sc; t = d; }
           });
@@ -10528,13 +10569,14 @@
       var marcoMes = F.some(function (d) { return d.slice(0, 7) === M.m; });
       // secado con días marcados en el mes: cuentan las vacas que quedaron en los días del mes; las que todavía no llegan a 70 días
       // del parto en el último día marcado pasan a la tanda siguiente
-      var despues = 0;
+      var despues = 0, bajaSin = 0;
       if (C.rango && marcoMes) {
         var enMes = vacas.filter(function (x) { return x.d && x.d.slice(0, 7) === M.m; });
-        despues = delMes.filter(function (x) { return !x.d; }).length;
+        despues = delMes.filter(function (x) { return !x.d && !x.baja; }).length;
+        bajaSin = delMes.filter(function (x) { return !x.d && x.baja; }).length;
         delMes = enMes;
       }
-      var sinDia = C.rango && marcoMes ? 0 : delMes.filter(function (x) { return !x.d; }).length;
+      var sinDia = C.rango && marcoMes ? bajaSin : delMes.filter(function (x) { return !x.d; }).length;
       var otroMes = delMes.filter(function (x) { return x.d && x.d.slice(0, 7) !== M.m; }).length;
       // días sugeridos (solo secado): la menor cantidad de días del mes con los que todas las vacas del mes que todavía no tienen
       // un día dentro del rango queden secadas entre el mínimo y el máximo (p.ej. 50 a 60 días antes del parto)
@@ -10607,10 +10649,10 @@
       D.T.forEach(function (t) { cnt[t.d] = t.v.length; });
       var MN = C.min(), MX = C.max(), col = function (n) { return n < MN ? 'r' : n > MX ? 'z' : 'v'; };
       var h = '<div class="ayu">' + volver + '<h1 class="ptitle">' + C.t + '</h1>' + ayuMesesHTML() + (k === 'secar' ? ayuReglasHTML() : '') +
-        '<p class="secnote">' + (k === 'secar' && D.T.length ? D.vacas.length + (D.vacas.length === 1 ? ' vaca para secar' : ' vacas para secar') + ' en los días marcados de ' + mesN + ': entran las que ese día están a ' + D.cap + ' días o menos del parto y las de menos de ' + ayuBaja() + ' litros. Cada una va al día que la deja más cerca de ' + C.min() + ' a ' + C.max() + ' días.'
+        '<p class="secnote">' + (k === 'secar' && D.T.length ? D.vacas.length + (D.vacas.length === 1 ? ' vaca para secar' : ' vacas para secar') + ' en los días marcados de ' + mesN + ': entran las que ese día están a ' + D.cap + ' días o menos del parto y todas las de menos de ' + ayuBaja() + ' litros, falten los días que falten. Cada una va al día que la deja más cerca de ' + C.min() + ' a ' + C.max() + ' días; las de poca leche, al primero.'
           : D.vacas.length + (D.vacas.length === 1 ? ' preñada llega ' : ' preñadas llegan ') + C.vb + ' en ' + mesN + ' (de ' + C.min() + ' a ' + C.max() + ' días del parto).') + ' Tocá en el almanaque los días; tocá de nuevo para sacarlo.</p>' +
         ayuCalHTML(M, function (f) { if (cnt[f] != null) return { c: 'on', s: cnt[f] + ' v' }; var g = D.sug.filter(function (y) { return y.d === f; })[0]; return g ? { c: 'sug', s: g.n + ' v' } : null; });
-      if (D.sug.length) h += '<p class="cap aysugl"><i></i>Sugerido: con estos días todas quedan de ' + MN + ' a ' + MX + ' días ' + C.u + (C.rango ? '; las de menos de ' + ayuBaja() + ' litros, lo antes posible (hasta ' + AYU_MAXSECA + ' días); las de más de ' + AYU_ALTA + ' litros, lo más tarde' : '') + '</p><button class="btn ayusug" data-a="ayusug">Usar los días sugeridos</button>';
+      if (D.sug.length) h += '<p class="cap aysugl"><i></i>Sugerido: con estos días todas quedan de ' + MN + ' a ' + MX + ' días ' + C.u + (C.rango ? '; las de menos de ' + ayuBaja() + ' litros, lo antes posible; las de más de ' + AYU_ALTA + ' litros, lo más tarde' : '') + '</p><button class="btn ayusug" data-a="ayusug">Usar los días sugeridos</button>';
       if (D.otroMes || D.sinDia || D.difer || D.despues) h += '<p class="cap ayinfo">' + [D.despues ? D.despues + (D.despues === 1 ? ' vaca todavía no llega' : ' vacas todavía no llegan') + ' a ' + D.cap + ' días del parto en el último día marcado: ' + (D.despues === 1 ? 'pasa' : 'pasan') + ' a la tanda siguiente' : '',D.otroMes ? D.otroMes + ' ya ' + (D.otroMes === 1 ? 'quedó' : 'quedaron') + ' en una tanda de otro mes' : '', D.difer ? D.difer + ' de leche baja ' + (D.difer === 1 ? 'pasa' : 'pasan') + ' a la primera tanda del mes que viene' : '', D.sinDia ? '<b>' + D.sinDia + ' sin día todavía</b>' : ''].filter(Boolean).join(' · ') + '</p>';
       if (!D.T.length) h += '<p class="hint">' + (D.vacas.length ? 'Marcá en el almanaque los días y la app reparte las vacas.' : 'No hay preñadas que lleguen ' + C.vb + ' en ' + mesN + '.') + '</p>';
       D.T.forEach(function (t) {
@@ -10950,11 +10992,18 @@
     function idTraz(a) { var d = String(a.idElec || '').replace(/\D/g, ''); return d.length >= 8 ? '8580000' + d.slice(-8) : ''; }
     // vacas marcadas hoy en Tareas › Para secar (la misma fecha, rango y litros que se ven ahí)
     function secarMarcadas() { var M = {}; listaSecar(fechaSecado(), secLts()).filter(secSel).forEach(function (x) { M[x.a.rp] = x; }); return M; }
+    /* caravana en las planillas de tacto (29/12/2026, Dr. Torterolo): solo el número, sin la unidad ni el año ("6852 · MARGAT" → 6852).
+       El agregado queda únicamente si en la misma planilla hay dos vacas con el mismo número. */
+    function rpPlanilla(L) {
+      var n = {}, num = function (a) { return String(a.rp).split(' · ')[0]; };
+      L.forEach(function (a) { var k = num(a); n[k] = (n[k] || 0) + 1; });
+      return function (a) { var k = num(a); return n[k] > 1 ? String(a.rp) : k; };
+    }
     function planillaBaston(refV) {
       var ref = refV || today(), L = DB.animales.filter(function (a) { return a.cat === 'vaca'; }).sort(numRp);
       if (!L.length) { toast('No hay vacas en ordeñe en este tambo.'); return; }
-      var SM = secarMarcadas(), desc = function (a) { var f = planillaFila(a, ref, false, SM); return (/^\d\d-\d\d-\d\d$/.test(f[0]) ? 'PARTO ' : '') + f[0] + (f[1] !== '' ? ' ' + String(f[1]).replace('.', ',') : ''); };
-      var filas = L.map(function (a) { return [idTraz(a), /^\d+$/.test(a.rp) ? +a.rp : a.rp, desc(a)]; }), sinId = filas.filter(function (f) { return !f[0]; }).length;
+      var RPN = rpPlanilla(L), SM = secarMarcadas(), desc = function (a) { var f = planillaFila(a, ref, false, SM); return (/^\d\d-\d\d-\d\d$/.test(f[0]) ? 'PARTO ' : '') + f[0] + (f[1] !== '' ? ' ' + String(f[1]).replace('.', ',') : ''); };
+      var filas = L.map(function (a) { var n = RPN(a); return [idTraz(a), /^\d+$/.test(n) ? +n : n, desc(a)]; }), sinId = filas.filter(function (f) { return !f[0]; }).length;
       var blob = xlsxSimple('Baston', ['ID', 'Caravana', 'Tacto'], filas, [20, 11, 18]);
       var nombre = ('Baston ' + (PERFIL.nombre || '') + ' ' + ref).replace(/[\\/:*?"<>|]+/g, '').trim() + '.xlsx', file = null;
       try { file = new File([blob], nombre, { type: blob.type }); } catch (e) {}
@@ -10975,6 +11024,7 @@
       if (!L.length) { toast('No hay vacas para la planilla.'); return; }
       var X = function (v) { return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
       var col = function (i) { return String.fromCharCode(65 + i); };
+      var RPN = rpPlanilla(L);
       // 45 vacas por columna, 135 por hoja; la hoja se escala al papel (alto y ancho)
       var FP = PLT_FILAS;
       var pags = Math.ceil(L.length / (FP * 3)), filas = [];
@@ -10983,15 +11033,17 @@
         for (var c = 0; c < 3; c++) {
           var a = L[pg * FP * 3 + c * FP + r]; if (!a) continue; hay = true;
           var f = F[a.rp], fila = pg * FP + r + 1, b = c * 4;
-          celdas.push(/^\d+$/.test(a.rp) ? '<c r="' + col(b) + fila + '" s="1"><v>' + (+a.rp) + '</v></c>' : '<c r="' + col(b) + fila + '" s="1" t="inlineStr"><is><t>' + X(a.rp) + '</t></is></c>');
+          var rn = String(a.rp).split(' · ')[0], dup = RPN(a) !== rn ? String(a.rp).slice(rn.length + 3) : '';
+          celdas.push(/^\d+$/.test(rn) ? '<c r="' + col(b) + fila + '" s="1"><v>' + (+rn) + '</v></c>' : '<c r="' + col(b) + fila + '" s="1" t="inlineStr"><is><t>' + X(rn) + '</t></is></c>');
           celdas.push('<c r="' + col(b + 1) + fila + '" s="' + (f[2] ? 5 : 2) + '" t="inlineStr"><is><t>' + X(f[0]) + '</t></is></c>');
           if (f[1] !== '') celdas.push('<c r="' + col(b + 2) + fila + '" s="' + (f[2] ? 6 : 3) + '"><v>' + f[1] + '</v></c>');
-          celdas.push('<c r="' + col(b + 3) + fila + '" s="4"/>');
+          celdas.push('<c r="' + col(b + 3) + fila + '" s="4"' + (dup ? ' t="inlineStr"><is><t>' + X(dup) + '</t></is></c>' : '/>'));
         }
         if (hay) filas.push('<row r="' + (pg * FP + r + 1) + '" ht="@HT@" customHeight="1">' + celdas.join('') + '</row>');
       }
       // ancho de la caravana según el largo (4 cifras como SysCaw; 5 o más en DelPro)
-      var lmax = 0; L.forEach(function (a) { if (a.rp.length > lmax) lmax = a.rp.length; });
+      // (si hay dos vacas con el mismo número en la hoja, la unidad va en la columna en blanco: en la caravana ensanchaba la columna y achicaba toda la hoja)
+      var lmax = 0; L.forEach(function (a) { var n = String(a.rp).split(' · ')[0].length; if (n > lmax) lmax = n; });
       var ws = [Math.max(6.33, lmax * 1.45 + 0.6), 12, 4.5, 12], cols = '';
       for (var k = 0; k < 12; k++) cols += '<col min="' + (k + 1) + '" max="' + (k + 1) + '" width="' + ws[k % 4] + '" customWidth="1"/>';
       /* Escala fija (no "ajustar a página"): con ajustar a página Excel ignora los saltos manuales y rellena cada hoja con
@@ -11037,7 +11089,7 @@
         (nAl ? '<p class="ralerta">⚠ ' + nAl + (nAl === 1 ? ' vaca preñada tiene' : ' vacas preñadas tienen') + ' celo o servicio después del tacto (en rojo en la planilla).</p>' : '') +
         '<details class="nota"><summary>Qué dice cada vaca</summary><p class="cap">' + (simple ? '' : 'Preñada: fecha probable de parto · ') + 'REVISAR: servida hace ' + A.DX_TAC + ' días o más · PARCHE: servida hace menos de ' + A.DX_TAC + ' días (el número son los días de servida) · PARIDA: sin servicio ni tacto, con los días de parida · con tacto sin preñez: el resultado y los días de parida · ' + 'SECAR: marcada en Tareas › Para secar por preñez (días al parto) · SECAR LTS: marcada por leche (litros del último control) · ' + (simple ? '' : 'DESCARTE · ') + 'PREÑ+CELO / PREÑ+SERV: preñada con celo o servicio después del tacto (días desde ese celo o servicio) · SECAR+CELO / SECAR+SERV: lo mismo, en una vaca que hay que secar' + '. Al lado de cada vaca queda una columna en blanco para anotar.</p></details>' +
         '<p class="cap">' + ['Revisar', 'Parche', 'Paridas', 'Con tacto sin preñez', 'Para secar', 'Preñadas con celo o servicio', 'Preñadas', 'Descarte'].filter(function (k) { return cu[k]; }).map(function (k) { return '<b>' + cu[k] + '</b> ' + k.toLowerCase(); }).join(' · ') + '</p>' +
-        '<div class="xprev">' + L.map(function (a) { var f = F[a.rp]; return '<div><b>' + esc(a.rp) + '</b><span' + (f[2] ? ' style="color:var(--vacia);font-weight:700"' : '') + '>' + esc(f[0] + (f[1] !== '' ? ' ' + String(f[1]).replace('.', ',') : '')) + '</span></div>'; }).join('') + '</div><p class="cap">Archivo: ' + esc(nombre) + '</p>';
+        '<div class="xprev">' + L.map(function (a) { var f = F[a.rp]; return '<div><b>' + esc(RPN(a)) + '</b><span' + (f[2] ? ' style="color:var(--vacia);font-weight:700"' : '') + '>' + esc(f[0] + (f[1] !== '' ? ' ' + String(f[1]).replace('.', ',') : '')) + '</span></div>'; }).join('') + '</div><p class="cap">Archivo: ' + esc(nombre) + '</p>';
       var puede = !!(navigator.share && file);
       $('#xbtns').innerHTML = (puede ? '<button class="btn primary big" data-a="xshare">Compartir Excel (WhatsApp, mail…)</button>' : '') + '<button class="btn' + (puede ? '' : ' primary big') + '" data-a="xsave">Guardar Excel en el teléfono</button><button class="btn" data-a="xcancel">Cerrar</button>';
       $('#sheetX').hidden = false;
