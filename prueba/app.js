@@ -6832,6 +6832,14 @@
     function shImagen(w) {
       Array.prototype.forEach.call(w.querySelectorAll('.vtag'), function (x) { x.remove(); });
       document.body.appendChild(w);
+      // html2canvas copia el margen del gráfico dentro del dibujo: lo corría hacia abajo y cortaba las fechas de seca y parto de la ficha
+      // (31/12/2026). El margen pasa a un recuadro alrededor
+      Array.prototype.forEach.call(w.querySelectorAll('svg.fbar,svg.lvsvg,svg.lchart'), function (g) {
+        var cs = getComputedStyle(g), m = document.createElement('div'); m.style.cssText = 'padding:' + cs.marginTop + ' 0 ' + cs.marginBottom;
+        g.parentNode.insertBefore(m, g); m.appendChild(g); g.style.margin = '0';
+        // la barra de gestación lleva el «hoy» apenas por encima del dibujo cuando está cerca del secado: se le da ese lugar arriba
+        if (g.classList.contains('fbar')) { var vb = g.getAttribute('viewBox').split(' '); g.setAttribute('viewBox', '0 -6 ' + vb[2] + ' ' + (+vb[3] + 6)); m.style.paddingTop = '4px'; }
+      });
       return cargarH2C().then(function (h2c) {
         return h2c(w, { scale: 2.7, backgroundColor: '#F0F2F3', logging: false,
           onclone: function (doc) {
