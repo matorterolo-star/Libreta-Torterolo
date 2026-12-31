@@ -2598,13 +2598,23 @@
       var c = (x.a.pr || []).slice(0, 3).filter(function (l) { return typeof l === 'number' && l > 0; }).reverse(); if (!c.length) return '';
       return '<span class="ult3"><span>' + (c.length === 1 ? 'Único control' : 'Controles') + '</span><span class="u3v">' + c.map(function (l, i) { return i === c.length - 1 ? '<b>' + nf(l, 1) + '</b>' : nf(l, 1); }).join(' <i>→</i> ') + '</span></span>';
     }
+    /* alerta «Revisar» del Excel de Para secar (31/12/2026): solo por leche, si el último control bajó 40 % o más contra el anterior
+       y el anterior estaba en el límite de litros o por encima (si ya venía por debajo, son dos controles bajos: sin alerta).
+       El 40 % sale de los respaldos del banco: desde ahí, la mitad vuelve a pasar el límite en el control siguiente; con menos, una de cada tres */
+    var SEC_BAJA = 0.4;
+    function secRevisar(x) {
+      if (!x.porL || x.porF || x.venc) return '';
+      var c = (x.a.pr || []).slice(0, 3), u = c[0], p = c[1];
+      if (typeof u !== 'number' || typeof p !== 'number' || u <= 0 || p < secLts() || (p - u) / p < SEC_BAJA - 1e-9) return '';
+      return 'Revisar: ' + c.filter(function (l) { return typeof l === 'number' && l > 0; }).reverse().map(function (l) { return nf(l, 1); }).join(' → ');
+    }
     // Para secar por litros: vacas preñadas en ordeñe con menos de N litros en el último control
     /* Para secar en Excel (17/12/2026, opción A, en lugar de la imagen: para tambos grandes): solo las
        marcadas (25/12/2026), sin la columna «Para secar» */
     function secarExcel() {
       var L = (state.secarLista || []).filter(secSel); if (!L.length) return;
       var fs = fechaSecado(), head = ['Caravana', 'Trazabilidad', 'Motivo', 'Parto probable', 'Días al parto', 'Litros último control', 'Lactancia', 'Alerta'];
-      var fila = function (x) { var pt = postTacto(x.a); return [/^\d+$/.test(x.a.rp) ? +x.a.rp : x.a.rp, idTraz(x.a) ? x.a.idElec : '', x.venc ? 'Parto vencido' : x.porF ? 'Por preñez' : 'Por leche', x.P ? A.fmt(x.P) : '', x.venc ? '' : x.dp != null ? x.dp : '', x.lt != null ? Math.round(x.lt * 10) / 10 : '', x.a.pN || '', [x.venc ? 'Parto vencido hace ' + x.venc + (x.venc === 1 ? ' día' : ' días') : '', pt ? (pt[1] === 'S' ? 'Preñada + servicio' : 'Preñada + celo') + (pt[0] ? ' ' + A.fmt(pt[0]) : '') : ''].filter(Boolean).join(' · ')]; };
+      var fila = function (x) { var pt = postTacto(x.a); return [/^\d+$/.test(x.a.rp) ? +x.a.rp : x.a.rp, idTraz(x.a) ? x.a.idElec : '', x.venc ? 'Parto vencido' : x.porF ? 'Por preñez' : 'Por leche', x.P ? A.fmt(x.P) : '', x.venc ? '' : x.dp != null ? x.dp : '', x.lt != null ? Math.round(x.lt * 10) / 10 : '', x.a.pN || '', [x.venc ? 'Parto vencido hace ' + x.venc + (x.venc === 1 ? ' día' : ' días') : '', secRevisar(x), pt ? (pt[1] === 'S' ? 'Preñada + servicio' : 'Preñada + celo') + (pt[0] ? ' ' + A.fmt(pt[0]) : '') : ''].filter(Boolean).join(' · ')]; };
       var tit = 'Para secar el ' + A.fmt(fs), anchos = [10, 17, 11, 12, 9, 10, 9, 22], filas = L.map(fila);
       // Trazabilidad en lugar de Nombre (28/12/2026): el ID electrónico (los incompletos, con menos de 8 números, van en blanco); si ninguna vaca de la lista lo tiene, la columna no sale
       if (!filas.some(function (f) { return f[1]; })) { head.splice(1, 1); anchos.splice(1, 1); filas.forEach(function (f) { f.splice(1, 1); }); }
